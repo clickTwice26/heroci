@@ -24,6 +24,8 @@ func TestValidationRules(t *testing.T) {
 		{"bad env name", "  a:\n    env: {1X: y}\n    steps: [{run: x}]\n", errcode.ConfigInvalid, "not a valid environment variable"},
 		{"reserved env", "  a:\n    steps:\n      - run: x\n        env: {HERO_SHA: y}\n", errcode.ConfigInvalid, "reserved"},
 		{"empty matrix", "  a:\n    matrix: {go: []}\n    steps: [{run: x}]\n", errcode.ConfigInvalid, "at least one value"},
+		{"bad job if", "  a:\n    if: branch ==\n    steps: [{run: x}]\n", errcode.ExpressionSyntax, "line 4: jobs.a.if: expression ends too early"},
+		{"bad step if", "  a:\n    steps:\n      - run: x\n        if: (true\n", errcode.ExpressionSyntax, "missing ')'"},
 		{"negative timeout", "  a:\n    timeout: -1m\n    steps: [{run: x}]\n", errcode.ConfigInvalid, "must be positive"},
 	}
 	for _, tt := range tests {

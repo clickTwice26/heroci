@@ -1,12 +1,14 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/clickTwice26/heroci/internal/errcode"
+	"github.com/clickTwice26/heroci/internal/expr"
 )
 
 var (
@@ -34,6 +36,7 @@ func (c *checker) checkJob(f *File, name string) {
 		c.add(errcode.ConfigInvalid, at(path, "timeout"), "must be positive")
 	}
 	c.checkEnv(at(path, "env"), job.Env)
+	c.checkIf(at(path, "if"), job.If)
 	c.checkNeeds(f, name, job.Needs)
 	c.checkMatrix(at(path, "matrix"), job.Matrix)
 
@@ -82,6 +85,18 @@ func (c *checker) checkStep(path []string, step *Step) {
 		c.add(errcode.ConfigInvalid, at(path, "timeout"), "must be positive")
 	}
 	c.checkEnv(at(path, "env"), step.Env)
+	c.checkIf(at(path, "if"), step.If)
+}
+
+// checkIf catches syntax errors early. Names are checked when the
+// expression runs, because they depend on the run (branch, matrix, ...).
+func (c *checker) checkIf(path []string, src string) {
+	if src == "" {
+		return
+	}
+	if _, err := expr.Compile(src); err != nil {
+		c.add(errcode.ExpressionSyntax, path, "%v", errors.Unwrap(err))
+	}
 }
 
 func (c *checker) checkEnv(path []string, env map[string]string) {
