@@ -68,6 +68,7 @@ func validate(f *File, root *yaml.Node) error {
 	for _, name := range JobNames(f) {
 		c.checkJob(f, name)
 	}
+	c.checkCycles(f)
 
 	if len(c.problems) == 0 {
 		return nil
