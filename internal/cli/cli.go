@@ -38,6 +38,7 @@ type command struct {
 func (a *App) commands() []command {
 	return []command{
 		{"validate", "", "Check hero.yml for mistakes", runValidate},
+		{"plan", "[job...]", "Show which jobs would run, in which order", runPlan},
 		{"version", "", "Print the hero version", runVersion},
 		{"explain", "[code]", "Explain an error code, or list all codes", runExplain},
 		{"help", "[command]", "Show help for hero or a command", runHelp},
