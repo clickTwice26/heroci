@@ -1,0 +1,154 @@
+package runner
+
+import (
+	"context"
+	"runtime"
+	"time"
+
+	"github.com/clickTwice26/heroci/internal/pipeline"
+)
+
+// JobResult is the outcome of one job.
+type JobResult struct {
+	ID       string        `json:"id"`
+	Status   Status        `json:"status"`
+	Allowed  bool          `json:"allowed_failure,omitempty"` // failed, but allow_failure is set
+	Duration time.Duration `json:"duration"`
+	Error    string        `json:"error,omitempty"`
+}
+
+// succeeded reports whether jobs that need this one may run by default.
+func (r JobResult) succeeded() bool {
+	return r.Status == Success || (r.Status == Failed && r.Allowed)
+}
+
+// Result is the outcome of a whole run, with jobs in plan order.
+type Result struct {
+	Jobs     []JobResult   `json:"jobs"`
+	Duration time.Duration `json:"duration"`
+}
+
+// OK reports whether the run passed: no job failed (unless allowed to)
+// and nothing was cancelled. Skipped jobs do not fail a run.
+func (r Result) OK() bool {
+	for _, job := range r.Jobs {
+		if (job.Status == Failed && !job.Allowed) || job.Status == Cancelled {
+			return false
+		}
+	}
+	return true
+}
+
+// Run executes plan. A job starts as soon as every job it needs has
+// finished, with at most opts.Parallel jobs running at once.
+func Run(ctx context.Context, plan *pipeline.Plan, opts Options) Result {
+	start := time.Now()
+	parallel := opts.Parallel
+	if parallel <= 0 {
+		parallel = runtime.NumCPU()
+	}
+
+	results := map[string]JobResult{}
+	started := map[string]bool{}
+	done := make(chan JobResult)
+	running := 0
+
+	for len(results) < len(plan.Jobs) {
+		progressed := false
+		for _, job := range plan.Jobs {
+			if started[job.ID] || running >= parallel || !needsFinished(job, results) {
+				continue
+			}
+			started[job.ID] = true
+			progressed = true
+
+			if result, decided := decideWithoutRunning(ctx, job, results, opts); decided {
+				results[job.ID] = result
+				continue
+			}
+			running++
+			go func() { done <- runAndTime(ctx, job, opts) }()
+		}
+		if progressed {
+			continue // a skip may have unblocked other jobs; look again
+		}
+		if running == 0 {
+			// Nothing runs and nothing can start: a job needs an unknown job.
+			// Validated plans never get here; fail safe instead of waiting forever.
+			skipUnstarted(plan, started, results, opts)
+			break
+		}
+		result := <-done
+		running--
+		results[result.ID] = result
+	}
+
+	final := Result{Duration: time.Since(start)}
+	for _, job := range plan.Jobs {
+		final.Jobs = append(final.Jobs, results[job.ID])
+	}
+	return final
+}
+
+func skipUnstarted(plan *pipeline.Plan, started map[string]bool, results map[string]JobResult, opts Options) {
+	for _, job := range plan.Jobs {
+		if !started[job.ID] {
+			opts.Log.Printf(job.ID, "✗ job can never start: it needs a job that is not in the plan")
+			results[job.ID] = JobResult{ID: job.ID, Status: Failed, Error: "needs a job that is not in the plan"}
+		}
+	}
+}
+
+func needsFinished(job *pipeline.Job, results map[string]JobResult) bool {
+	for _, need := range job.Needs {
+		if _, ok := results[need]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// decideWithoutRunning returns a result for a job that must not run:
+// because the run was cancelled, its `if:` is false, or a job it needs
+// did not succeed.
+func decideWithoutRunning(ctx context.Context, job *pipeline.Job, results map[string]JobResult, opts Options) (JobResult, bool) {
+	if ctx.Err() != nil {
+		return JobResult{ID: job.ID, Status: Cancelled}, true
+	}
+
+	before := outcome{success: true}
+	for _, need := range job.Needs {
+		r := results[need]
+		before.success = before.success && r.succeeded()
+		before.failure = before.failure || (r.Status == Failed && !r.Allowed) || r.Status == Cancelled
+	}
+
+	run, err := shouldRun(job.If, before, exprVars(job, opts))
+	if err != nil {
+		opts.Log.Printf(job.ID, "✗ cannot evaluate if: %v", err)
+		return JobResult{ID: job.ID, Status: Failed, Error: err.Error()}, true
+	}
+	if !run {
+		opts.Log.Printf(job.ID, "- job skipped")
+		return JobResult{ID: job.ID, Status: Skipped}, true
+	}
+	return JobResult{}, false
+}
+
+func runAndTime(ctx context.Context, job *pipeline.Job, opts Options) JobResult {
+	opts.Log.Printf(job.ID, "job started")
+	start := time.Now()
+	status, err := runJob(ctx, job, opts)
+
+	result := JobResult{
+		ID:       job.ID,
+		Status:   status,
+		Allowed:  status == Failed && job.AllowFailure,
+		Duration: time.Since(start),
+	}
+	if err != nil {
+		result.Error = err.Error()
+	}
+	opts.Log.Printf(job.ID, "job %s in %s", status, result.Duration.Round(time.Millisecond))
+	return result
+}

@@ -1,0 +1,32 @@
+# heroci's own pipeline. Run it with: hero run
+version: 1
+
+on:
+  push: { branches: [main] }
+  pull_request: { branches: [main] }
+
+env:
+  CGO_ENABLED: "0"
+
+jobs:
+  format:
+    steps:
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || (gofmt -l .; exit 1)
+
+  vet:
+    steps:
+      - run: go vet ./...
+
+  test:
+    timeout: 10m
+    env: { CGO_ENABLED: "1" } # the race detector needs cgo
+    steps:
+      - run: go test -race ./...
+
+  build:
+    needs: [format, vet, test]
+    steps:
+      - run: go build -trimpath -o bin/hero ./cmd/hero
+      - name: smoke test
+        run: ./bin/hero validate

@@ -1,0 +1,36 @@
+// Command hero is the single binary of heroci: the CLI on a developer's
+// computer and, later, the daemon and agent on servers.
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/clickTwice26/heroci/internal/cli"
+)
+
+// version is set at build time with -ldflags "-X main.version=...".
+var version = "dev"
+
+func main() {
+	os.Exit(run())
+}
+
+// run is separate from main so deferred calls run before os.Exit.
+func run() int {
+	// Ctrl-C or SIGTERM cancels the context; running steps are then stopped cleanly.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	dir, err := os.Getwd()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "hero: cannot read the working directory: %v\n", err)
+		return cli.ExitFailure
+	}
+
+	app := &cli.App{Version: version, Dir: dir, Stdout: os.Stdout, Stderr: os.Stderr}
+	return app.Run(ctx, os.Args[1:])
+}

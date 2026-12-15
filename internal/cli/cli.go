@@ -1,0 +1,129 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/clickTwice26/heroci/internal/errcode"
+)
+
+// Exit codes. See doc.go.
+const (
+	ExitOK            = 0
+	ExitFailure       = 1
+	ExitUsage         = 2
+	ExitInvalidConfig = 3
+)
+
+// App holds everything commands need from the outside world, so commands
+// never touch globals such as os.Stdout and are easy to test.
+type App struct {
+	Version string
+	Dir     string // working directory
+	Stdout  io.Writer
+	Stderr  io.Writer
+}
+
+type command struct {
+	name    string
+	usage   string // arguments shown after the name, e.g. "[code]"
+	summary string
+	run     func(ctx context.Context, app *App, args []string) error
+}
+
+func (a *App) commands() []command {
+	return []command{
+		{"validate", "", "Check hero.yml for mistakes", runValidate},
+		{"plan", "[job...]", "Show which jobs would run, in which order", runPlan},
+		{"run", "[job...]", "Run the pipeline on this machine", runRun},
+		{"version", "", "Print the hero version", runVersion},
+		{"explain", "[code]", "Explain an error code, or list all codes", runExplain},
+		{"help", "[command]", "Show help for hero or a command", runHelp},
+	}
+}
+
+// Run executes the command named by args[0] and returns the exit code.
+func (a *App) Run(ctx context.Context, args []string) int {
+	if len(args) == 0 {
+		a.printUsage()
+		return ExitUsage
+	}
+	name, rest := args[0], args[1:]
+	switch name {
+	case "-h", "--help":
+		name = "help"
+	case "-v", "--version":
+		name = "version"
+	}
+
+	cmd, ok := a.find(name)
+	if !ok {
+		fmt.Fprintf(a.Stderr, "hero: unknown command %q\n\n", name)
+		a.printUsage()
+		return ExitUsage
+	}
+	return a.exitCode(cmd.run(ctx, a, rest))
+}
+
+func (a *App) find(name string) (command, bool) {
+	for _, c := range a.commands() {
+		if c.name == name {
+			return c, true
+		}
+	}
+	return command{}, false
+}
+
+// exitCode prints err (if any) and maps it to an exit code.
+func (a *App) exitCode(err error) int {
+	if err == nil || errors.Is(err, flag.ErrHelp) {
+		return ExitOK
+	}
+	fmt.Fprintf(a.Stderr, "error: %v\n", err)
+
+	code, ok := errcode.Of(err)
+	if !ok {
+		return ExitFailure
+	}
+	fmt.Fprintf(a.Stderr, "  %s — run `hero explain %s` or see %s\n", code, code, errcode.DocsURL(code))
+
+	switch {
+	case code == errcode.Usage:
+		return ExitUsage
+	case strings.HasPrefix(string(code), "HERO-E1"):
+		return ExitInvalidConfig
+	default:
+		return ExitFailure
+	}
+}
+
+func (a *App) printUsage() {
+	fmt.Fprintln(a.Stderr, "Usage: hero <command> [flags] [arguments]")
+	fmt.Fprintln(a.Stderr, "\nCommands:")
+	for _, c := range a.commands() {
+		fmt.Fprintf(a.Stderr, "  %-10s %s\n", c.name, c.summary)
+	}
+	fmt.Fprintln(a.Stderr, "\nRun `hero help <command>` for details.")
+}
+
+// newFlags returns a flag set that reports errors instead of exiting.
+func (a *App) newFlags(cmd string) *flag.FlagSet {
+	fs := flag.NewFlagSet("hero "+cmd, flag.ContinueOnError)
+	fs.SetOutput(a.Stderr)
+	return fs
+}
+
+// parseFlags parses args and turns flag errors into usage errors.
+func parseFlags(fs *flag.FlagSet, args []string) error {
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return err
+		}
+		return errcode.Wrap(errcode.Usage, err, "bad flags")
+	}
+	return nil
+}

@@ -1,0 +1,199 @@
+package pipeline
+
+import (
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/clickTwice26/heroci/internal/config"
+	"github.com/clickTwice26/heroci/internal/errcode"
+)
+
+// Default timeouts, used when hero.yml does not set one. Nothing in heroci
+// may run without a time limit.
+const (
+	DefaultJobTimeout  = 60 * time.Minute
+	DefaultStepTimeout = 15 * time.Minute
+)
+
+// Plan is the list of jobs to run, ordered so every job comes after the
+// jobs it needs.
+type Plan struct {
+	Jobs []*Job `json:"jobs"`
+}
+
+// Job is one runnable job: a config job with one matrix combination applied.
+type Job struct {
+	ID           string            `json:"id"`   // unique, e.g. "test[go=1.26]"
+	Name         string            `json:"name"` // the key in hero.yml, e.g. "test"
+	Matrix       Combination       `json:"matrix,omitempty"`
+	Needs        []string          `json:"needs,omitempty"` // IDs of jobs that must finish first
+	If           string            `json:"if,omitempty"`
+	Env          map[string]string `json:"env,omitempty"` // pipeline env + job env + matrix env
+	Timeout      time.Duration     `json:"timeout"`
+	AllowFailure bool              `json:"allow_failure,omitempty"`
+	WorkingDir   string            `json:"working_dir,omitempty"`
+	Stage        int               `json:"stage"` // 0 for jobs that need nothing; for display only
+	Steps        []Step            `json:"steps"`
+}
+
+// Step is one shell command of a job.
+type Step struct {
+	Name         string            `json:"name"`
+	Run          string            `json:"run"`
+	If           string            `json:"if,omitempty"`
+	Env          map[string]string `json:"env,omitempty"`
+	Timeout      time.Duration     `json:"timeout"`
+	AllowFailure bool              `json:"allow_failure,omitempty"`
+	WorkingDir   string            `json:"working_dir,omitempty"`
+}
+
+// Build makes a plan from a validated file. If only is not empty, the plan
+// holds just those jobs and everything they need.
+func Build(f *config.File, only []string) (*Plan, error) {
+	names, err := selectJobs(f, only)
+	if err != nil {
+		return nil, err
+	}
+
+	expanded := map[string][]*Job{} // job name → its matrix variants
+	for _, name := range names {
+		expanded[name] = expandJob(f, name)
+	}
+
+	plan := &Plan{}
+	for _, name := range orderByNeeds(f, names) {
+		for _, job := range expanded[name] {
+			for _, need := range f.Jobs[name].Needs {
+				for _, dep := range expanded[need] {
+					job.Needs = append(job.Needs, dep.ID)
+					job.Stage = max(job.Stage, dep.Stage+1)
+				}
+			}
+			plan.Jobs = append(plan.Jobs, job)
+		}
+	}
+	return plan, nil
+}
+
+// selectJobs returns the requested job names plus everything they need.
+func selectJobs(f *config.File, only []string) ([]string, error) {
+	if len(only) == 0 {
+		return config.JobNames(f), nil
+	}
+	selected := map[string]bool{}
+	var add func(name string)
+	add = func(name string) {
+		if selected[name] {
+			return
+		}
+		selected[name] = true
+		for _, need := range f.Jobs[name].Needs {
+			add(need)
+		}
+	}
+	for _, name := range only {
+		if f.Jobs[name] == nil {
+			return nil, errcode.New(errcode.UnknownJob, "unknown job %q (jobs: %v)", name, config.JobNames(f))
+		}
+		add(name)
+	}
+	return slices.Sorted(maps.Keys(selected)), nil
+}
+
+// orderByNeeds sorts names so every job comes after the jobs it needs.
+// Validation guarantees there are no cycles. Ties keep alphabetical order.
+func orderByNeeds(f *config.File, names []string) []string {
+	placed := map[string]bool{}
+	var ordered []string
+	for len(ordered) < len(names) {
+		for _, name := range names {
+			if placed[name] || !allPlaced(f.Jobs[name].Needs, placed) {
+				continue
+			}
+			placed[name] = true
+			ordered = append(ordered, name)
+		}
+	}
+	return ordered
+}
+
+func allPlaced(needs []string, placed map[string]bool) bool {
+	for _, need := range needs {
+		if !placed[need] {
+			return false
+		}
+	}
+	return true
+}
+
+// expandJob makes one Job per matrix combination of the named config job.
+func expandJob(f *config.File, name string) []*Job {
+	cj := f.Jobs[name]
+	var jobs []*Job
+	for _, combo := range Expand(cj.Matrix) {
+		job := &Job{
+			ID:           name,
+			Name:         name,
+			Matrix:       combo,
+			If:           cj.If,
+			Env:          mergeEnv(f.Env, cj.Env),
+			Timeout:      orDefault(cj.Timeout, DefaultJobTimeout),
+			AllowFailure: cj.AllowFailure,
+			WorkingDir:   cj.WorkingDir,
+		}
+		if len(combo) > 0 {
+			job.ID = name + "[" + combo.Label() + "]"
+			for key, value := range combo {
+				job.Env[EnvName(key)] = value
+			}
+		}
+		for _, cs := range cj.Steps {
+			job.Steps = append(job.Steps, buildStep(cs))
+		}
+		jobs = append(jobs, job)
+	}
+	return jobs
+}
+
+func buildStep(cs *config.Step) Step {
+	name := cs.Name
+	if name == "" {
+		name = firstLine(cs.Run)
+	}
+	return Step{
+		Name:         name,
+		Run:          cs.Run,
+		If:           cs.If,
+		Env:          maps.Clone(cs.Env),
+		Timeout:      orDefault(cs.Timeout, DefaultStepTimeout),
+		AllowFailure: cs.AllowFailure,
+		WorkingDir:   cs.WorkingDir,
+	}
+}
+
+// mergeEnv returns a new map with later maps overriding earlier ones.
+func mergeEnv(layers ...map[string]string) map[string]string {
+	env := map[string]string{}
+	for _, layer := range layers {
+		maps.Copy(env, layer)
+	}
+	return env
+}
+
+// firstLine shortens a command to a readable step name.
+func firstLine(cmd string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(cmd), "\n")
+	if len(line) > 60 {
+		line = line[:57] + "..."
+	}
+	return line
+}
+
+func orDefault(d config.Duration, fallback time.Duration) time.Duration {
+	if d == 0 {
+		return fallback
+	}
+	return time.Duration(d)
+}
