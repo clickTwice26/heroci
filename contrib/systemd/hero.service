@@ -1,0 +1,41 @@
+# systemd unit for `hero serve`. Install to /etc/systemd/system/hero.service,
+# then: systemctl daemon-reload && systemctl enable --now hero
+[Unit]
+Description=heroci server
+Documentation=https://github.com/clickTwice26/heroci/blob/main/docs/server.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+ExecStart=/usr/local/bin/hero serve --config /etc/hero/server.yml
+User=hero
+Group=hero
+
+# Reliability: restart on any exit, and when the daemon stops answering.
+Restart=always
+RestartSec=2s
+WatchdogSec=60s
+# hero serve gives running runs shutdown_grace (server.yml) to finish; keep
+# this longer so systemd does not kill it first.
+TimeoutStopSec=6min
+# If hero dies, kill every build it started too; recovery retries the run.
+KillMode=control-group
+
+# Hardening: hero needs to write only its data directory.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths=/var/lib/hero
+StateDirectory=hero
+StateDirectoryMode=0750
+
+[Install]
+WantedBy=multi-user.target

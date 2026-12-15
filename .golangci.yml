@@ -23,6 +23,8 @@ linters:
         - fmt.Fprintf
         - fmt.Fprintln
         - fmt.Fprint
+        # Read errors are reported by rows.Err(), which we always check.
+        - (*database/sql.Rows).Close
     gosec:
       excludes:
         - G204 # running user-defined commands is the purpose of a CI runner

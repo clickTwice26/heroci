@@ -3,6 +3,8 @@ package workspace
 import (
 	"bytes"
 	"context"
+	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -32,15 +34,27 @@ func Detect(ctx context.Context, dir string) Info {
 
 // git runs a git command and returns its trimmed output, or "" on any error.
 func git(ctx context.Context, dir string, args ...string) string {
-	ctx, cancel := context.WithTimeout(ctx, gitTimeout)
+	out, err := runGit(ctx, gitTimeout, dir, args...)
+	if err != nil {
+		return ""
+	}
+	return out
+}
+
+// runGit runs git in dir with a timeout. Errors include git's own message.
+// Git never prompts for credentials: on a server nobody could answer.
+func runGit(ctx context.Context, timeout time.Duration, dir string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
-	var out bytes.Buffer
-	cmd.Stdout = &out
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		return ""
+		return "", fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(stderr.String()))
 	}
-	return strings.TrimSpace(out.String())
+	return strings.TrimSpace(stdout.String()), nil
 }

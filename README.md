@@ -6,9 +6,9 @@ heroci runs on your own server, listens to GitHub, builds and tests your code on
 and deploys it safely with automatic rollback. You control it from your laptop with the same
 `hero` binary — or let an AI agent do it through the built-in MCP server.
 
-> **Status: early development.** Milestones M0 (foundation) and M1 (local pipeline engine) are
-> in progress. Nothing here is ready for production yet. See [PLAN.md](PLAN.md) for the full
-> design and roadmap.
+> **Status: early development.** Done: M0 (foundation), M1 (local pipeline engine) and M2
+> (reliable server core: webhooks, queue, crash recovery). Nothing here is ready for
+> production yet. See [PLAN.md](PLAN.md) for the full design and roadmap.
 
 ## Why
 
@@ -44,6 +44,11 @@ jobs:
     steps:
       - run: go build -o bin/app ./cmd/app
 ```
+
+## Run the server
+
+`hero serve` builds every push GitHub sends it, and survives crashes without losing a push.
+See [docs/server.md](docs/server.md).
 
 ## Contributing
 

@@ -40,6 +40,7 @@ func (a *App) commands() []command {
 		{"validate", "", "Check hero.yml for mistakes", runValidate},
 		{"plan", "[job...]", "Show which jobs would run, in which order", runPlan},
 		{"run", "[job...]", "Run the pipeline on this machine", runRun},
+		{"serve", "", "Run the heroci server daemon", runServe},
 		{"version", "", "Print the hero version", runVersion},
 		{"explain", "[code]", "Explain an error code, or list all codes", runExplain},
 		{"help", "[command]", "Show help for hero or a command", runHelp},

@@ -6,6 +6,7 @@ package errcode
 //	E1xxx  pipeline configuration (hero.yml)
 //	E12xx  expressions (if:)
 //	E2xxx  running jobs and steps
+//	E3xxx  server: webhooks, state, workspaces
 const (
 	Usage Code = "HERO-E0001"
 
@@ -22,6 +23,11 @@ const (
 	StepTimeout Code = "HERO-E2002"
 	JobSkipped  Code = "HERO-E2003"
 	RunFailed   Code = "HERO-E2004"
+
+	WebhookSignature Code = "HERO-E3001"
+	WebhookPayload   Code = "HERO-E3002"
+	ServerConfig     Code = "HERO-E3003"
+	GitFetch         Code = "HERO-E3004"
 )
 
 // table is the documentation of every code. Keep it sorted by code.
@@ -54,4 +60,13 @@ var table = []Info{
 		"A job is skipped when a job it needs failed, or when its `if:` condition is false."},
 	{RunFailed, "The pipeline failed",
 		"At least one job failed. The summary lists which ones; their logs explain why."},
+
+	{WebhookSignature, "Webhook signature is missing or wrong",
+		"The webhook secret in GitHub must equal `webhook_secret` for the repository in server.yml. Copy it again into the GitHub webhook settings."},
+	{WebhookPayload, "Webhook payload could not be read",
+		"Set the GitHub webhook content type to application/json. Payloads over the size limit are rejected."},
+	{ServerConfig, "Server configuration is invalid",
+		"Fix the reported problem in server.yml, then restart hero serve. `hero serve --check` validates without starting."},
+	{GitFetch, "Could not fetch the repository",
+		"Check that the server can reach the clone URL and has read access (deploy key or token)."},
 }
