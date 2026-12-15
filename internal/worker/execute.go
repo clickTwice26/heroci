@@ -1,0 +1,152 @@
+package worker
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/clickTwice26/heroci/internal/config"
+	"github.com/clickTwice26/heroci/internal/pipeline"
+	"github.com/clickTwice26/heroci/internal/runner"
+	"github.com/clickTwice26/heroci/internal/state"
+	"github.com/clickTwice26/heroci/internal/store"
+	"github.com/clickTwice26/heroci/internal/workspace"
+)
+
+// Deps is everything a worker needs.
+type Deps struct {
+	DB       *store.DB
+	Mirrors  *workspace.Mirrors
+	CloneURL func(repo string) (url string, ok bool) // from server.yml, never from the webhook
+	WorkDir  string                                  // worktrees, one per run
+	LogDir   string                                  // run logs
+	Grace    time.Duration                           // see runner.Command.Grace; 0 = default
+}
+
+// outcome is how a run ended, before it is written to the store.
+type outcome struct {
+	state  state.Run
+	reason string
+}
+
+// execute runs one claimed run and reports how it ended. It never moves
+// the run's state itself; the caller records the outcome.
+func (d Deps) execute(ctx context.Context, run store.Run) outcome {
+	logFile, err := d.openLog(run)
+	if err != nil {
+		return outcome{state.Failed, err.Error()}
+	}
+	defer func() {
+		// The outcome is recorded in the database either way; a log that
+		// cannot be flushed is not a reason to change it.
+		_ = logFile.Sync()
+		_ = logFile.Close()
+	}()
+	log := runner.NewLog(logFile)
+	log.Printf("hero", "run %d, attempt %d: %s %s@%s", run.ID, run.Attempt, run.Repo, run.Ref, run.SHA)
+
+	work := filepath.Join(d.WorkDir, strconv.FormatInt(run.ID, 10))
+	defer func() {
+		// Cleanup must happen even when ctx is cancelled.
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+		defer cancel()
+		if err := d.Mirrors.Remove(cleanupCtx, run.Repo, work); err != nil {
+			log.Printf("hero", "warning: could not remove worktree: %v", err)
+		}
+	}()
+
+	result := d.prepareAndRun(ctx, run, work, log)
+	log.Printf("hero", "run %s %s", result.state, result.reason)
+	return result
+}
+
+func (d Deps) prepareAndRun(ctx context.Context, run store.Run, work string, log *runner.Log) outcome {
+	url, ok := d.CloneURL(run.Repo)
+	if !ok {
+		return outcome{state.Failed, fmt.Sprintf("repository %s is not configured in server.yml", run.Repo)}
+	}
+	if err := d.Mirrors.Sync(ctx, run.Repo, url); err != nil {
+		return failure(ctx, err)
+	}
+	if err := d.Mirrors.Checkout(ctx, run.Repo, run.SHA, work); err != nil {
+		return failure(ctx, err)
+	}
+
+	f, err := config.Load(filepath.Join(work, config.FileName))
+	if err != nil {
+		return outcome{state.Failed, err.Error()}
+	}
+	if ok, reason := pipeline.Triggered(f, run.Event, run.Ref); !ok {
+		return outcome{state.Skipped, reason}
+	}
+	plan, err := pipeline.Build(f, nil)
+	if err != nil {
+		return outcome{state.Failed, err.Error()}
+	}
+
+	result := runner.Run(ctx, plan, runner.Options{
+		Dir:   work,
+		Env:   safeEnv(),
+		Info:  workspace.Info{SHA: run.SHA, ShortSHA: run.SHA[:min(7, len(run.SHA))], Branch: run.Ref},
+		Event: run.Event,
+		Log:   log,
+		Grace: d.Grace,
+	})
+	switch {
+	case ctx.Err() != nil:
+		return outcome{state.Interrupted, "heroci stopped during the run"}
+	case result.OK():
+		return outcome{state.Success, ""}
+	default:
+		return outcome{state.Failed, "failed jobs: " + strings.Join(failedJobs(result), ", ")}
+	}
+}
+
+// failure turns an error into an outcome. If heroci is stopping, the error
+// is a side effect of that, and the run should be retried, not failed.
+func failure(ctx context.Context, err error) outcome {
+	if ctx.Err() != nil || errors.Is(err, context.Canceled) {
+		return outcome{state.Interrupted, "heroci stopped during the run"}
+	}
+	return outcome{state.Failed, err.Error()}
+}
+
+func failedJobs(result runner.Result) []string {
+	var ids []string
+	for _, job := range result.Jobs {
+		if (job.Status == runner.Failed && !job.Allowed) || job.Status == runner.Cancelled {
+			ids = append(ids, job.ID)
+		}
+	}
+	return ids
+}
+
+// LogPath is where the log of one attempt of a run is written.
+func LogPath(logDir string, runID int64, attempt int) string {
+	return filepath.Join(logDir, strconv.FormatInt(runID, 10), fmt.Sprintf("attempt-%d.log", attempt))
+}
+
+func (d Deps) openLog(run store.Run) (*os.File, error) {
+	path := LogPath(d.LogDir, run.ID, run.Attempt)
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		return nil, fmt.Errorf("create log directory: %w", err)
+	}
+	return os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o640) //nolint:gosec // path is built from numeric IDs
+}
+
+// safeEnv is the environment builds start from. It passes only what tools
+// need to work, never the daemon's whole environment, which may hold secrets.
+func safeEnv() []string {
+	var env []string
+	for _, key := range []string{"PATH", "HOME", "USER", "LANG", "LC_ALL", "TMPDIR", "TZ"} {
+		if value, ok := os.LookupEnv(key); ok {
+			env = append(env, key+"="+value)
+		}
+	}
+	return env
+}
