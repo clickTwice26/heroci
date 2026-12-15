@@ -179,3 +179,28 @@ func (db *DB) Transitions(ctx context.Context, runID int64) ([]Transition, error
 	}
 	return list, rows.Err()
 }
+
+// ClaimNextRun moves the oldest queued run to running and returns it.
+// ok is false when nothing is queued. The database is the queue, so queued
+// work survives any restart.
+func (db *DB) ClaimNextRun(ctx context.Context, actor string) (run Run, ok bool, err error) {
+	err = db.tx(ctx, func(tx *sql.Tx) error {
+		row := tx.QueryRowContext(ctx,
+			"SELECT "+runColumns+" FROM runs WHERE state = ? ORDER BY id LIMIT 1", state.Queued)
+		run, err = scanRun(row)
+		if errors.Is(err, ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if err := moveRun(ctx, tx, run.ID, Move{From: state.Queued, To: state.Running, Actor: actor}); err != nil {
+			return err
+		}
+		ok = true
+		run.State = state.Running
+		run.Attempt++
+		return nil
+	})
+	return run, ok, err
+}

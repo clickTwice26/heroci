@@ -89,3 +89,19 @@ func TestRunsInState(t *testing.T) {
 		t.Errorf("err = %v, want ErrNotFound", err)
 	}
 }
+
+func TestClaimNextRunTakesOldestFirst(t *testing.T) {
+	ctx := context.Background()
+	db := openTest(t)
+	first, second := createRun(t, db), createRun(t, db)
+
+	for _, want := range []int64{first, second} {
+		run, ok, err := db.ClaimNextRun(ctx, "worker-1")
+		if err != nil || !ok || run.ID != want || run.State != state.Running || run.Attempt != 1 {
+			t.Fatalf("claim = %+v, %v, %v; want run %d running", run, ok, err, want)
+		}
+	}
+	if _, ok, err := db.ClaimNextRun(ctx, "worker-1"); ok || err != nil {
+		t.Fatalf("empty queue: ok=%v err=%v", ok, err)
+	}
+}
