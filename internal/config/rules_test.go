@@ -1,0 +1,50 @@
+package config
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/clickTwice26/heroci/internal/errcode"
+)
+
+func TestValidationRules(t *testing.T) {
+	tests := []struct {
+		name     string
+		jobs     string // YAML for the jobs: section, indented by two spaces
+		wantCode errcode.Code
+		wantMsg  string
+	}{
+		{"no steps", "  a: {}\n", errcode.ConfigInvalid, "jobs.a: at least one step"},
+		{"empty job", "  a:\n", errcode.ConfigInvalid, "job is empty"},
+		{"step without run", "  a:\n    steps:\n      - name: x\n", errcode.ConfigInvalid, "line 5: jobs.a.steps.[0]: step needs a `run:`"},
+		{"bad job name", "  'a b':\n    steps: [{run: x}]\n", errcode.ConfigInvalid, "job name may only use"},
+		{"unknown need", "  a:\n    needs: [b]\n    steps: [{run: x}]\n", errcode.UnknownJob, `line 4: jobs.a.needs: unknown job "b"`},
+		{"needs itself", "  a:\n    needs: [a]\n    steps: [{run: x}]\n", errcode.DependencyCycle, "cannot need itself"},
+		{"need listed twice", "  a:\n    steps: [{run: x}]\n  b:\n    needs: [a, a]\n    steps: [{run: x}]\n", errcode.ConfigInvalid, "listed twice"},
+		{"bad env name", "  a:\n    env: {1X: y}\n    steps: [{run: x}]\n", errcode.ConfigInvalid, "not a valid environment variable"},
+		{"reserved env", "  a:\n    steps:\n      - run: x\n        env: {HERO_SHA: y}\n", errcode.ConfigInvalid, "reserved"},
+		{"empty matrix", "  a:\n    matrix: {go: []}\n    steps: [{run: x}]\n", errcode.ConfigInvalid, "at least one value"},
+		{"negative timeout", "  a:\n    timeout: -1m\n    steps: [{run: x}]\n", errcode.ConfigInvalid, "must be positive"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := Parse([]byte("version: 1\njobs:\n" + tt.jobs))
+			if err == nil {
+				t.Fatal("expected an error")
+			}
+			if code, _ := errcode.Of(err); code != tt.wantCode {
+				t.Errorf("code = %s, want %s (error: %v)", code, tt.wantCode, err)
+			}
+			if !strings.Contains(err.Error(), tt.wantMsg) {
+				t.Errorf("error %q does not contain %q", err, tt.wantMsg)
+			}
+		})
+	}
+}
+
+func TestJobNamesAreSorted(t *testing.T) {
+	f := &File{Jobs: map[string]*Job{"b": {}, "a": {}, "c": {}}}
+	if got := strings.Join(JobNames(f), ","); got != "a,b,c" {
+		t.Errorf("JobNames = %s", got)
+	}
+}

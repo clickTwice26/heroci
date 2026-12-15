@@ -64,6 +64,10 @@ func validate(f *File, root *yaml.Node) error {
 	if len(f.Jobs) == 0 {
 		c.add(errcode.ConfigInvalid, []string{"jobs"}, "at least one job is required")
 	}
+	c.checkEnv([]string{"env"}, f.Env)
+	for _, name := range JobNames(f) {
+		c.checkJob(f, name)
+	}
 
 	if len(c.problems) == 0 {
 		return nil

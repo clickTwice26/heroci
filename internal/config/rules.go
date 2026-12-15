@@ -1,0 +1,117 @@
+package config
+
+import (
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/clickTwice26/heroci/internal/errcode"
+)
+
+var (
+	// Job and matrix names appear in logs, file paths and env vars, so keep them simple.
+	namePattern   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
+	envKeyPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+)
+
+// JobNames returns the job names of f, sorted, so output is always in the same order.
+func JobNames(f *File) []string {
+	return sortedKeys(f.Jobs)
+}
+
+func (c *checker) checkJob(f *File, name string) {
+	path := []string{"jobs", name}
+	job := f.Jobs[name]
+	if job == nil {
+		c.add(errcode.ConfigInvalid, path, "job is empty; add `steps:`")
+		return
+	}
+	if !namePattern.MatchString(name) {
+		c.add(errcode.ConfigInvalid, path, "job name may only use letters, digits, '-' and '_'")
+	}
+	if job.Timeout < 0 {
+		c.add(errcode.ConfigInvalid, at(path, "timeout"), "must be positive")
+	}
+	c.checkEnv(at(path, "env"), job.Env)
+	c.checkNeeds(f, name, job.Needs)
+	c.checkMatrix(at(path, "matrix"), job.Matrix)
+
+	if len(job.Steps) == 0 {
+		c.add(errcode.ConfigInvalid, path, "at least one step is required")
+	}
+	for i, step := range job.Steps {
+		c.checkStep(at(path, "steps", fmt.Sprintf("[%d]", i)), step)
+	}
+}
+
+func (c *checker) checkNeeds(f *File, job string, needs []string) {
+	path := []string{"jobs", job, "needs"}
+	seen := map[string]bool{}
+	for _, need := range needs {
+		switch {
+		case need == job:
+			c.add(errcode.DependencyCycle, path, "job %q cannot need itself", job)
+		case !hasKey(f.Jobs, need):
+			c.add(errcode.UnknownJob, path, "unknown job %q", need)
+		case seen[need]:
+			c.add(errcode.ConfigInvalid, path, "%q is listed twice", need)
+		}
+		seen[need] = true
+	}
+}
+
+func (c *checker) checkMatrix(path []string, matrix map[string][]string) {
+	for _, key := range sortedKeys(matrix) {
+		values := matrix[key]
+		if !namePattern.MatchString(key) {
+			c.add(errcode.ConfigInvalid, at(path, key), "matrix key may only use letters, digits, '-' and '_'")
+		}
+		if len(values) == 0 {
+			c.add(errcode.ConfigInvalid, at(path, key), "needs at least one value")
+		}
+	}
+}
+
+func (c *checker) checkStep(path []string, step *Step) {
+	if step == nil || strings.TrimSpace(step.Run) == "" {
+		c.add(errcode.ConfigInvalid, path, "step needs a `run:` command")
+		return
+	}
+	if step.Timeout < 0 {
+		c.add(errcode.ConfigInvalid, at(path, "timeout"), "must be positive")
+	}
+	c.checkEnv(at(path, "env"), step.Env)
+}
+
+func (c *checker) checkEnv(path []string, env map[string]string) {
+	for _, key := range sortedKeys(env) {
+		if !envKeyPattern.MatchString(key) {
+			c.add(errcode.ConfigInvalid, at(path, key), "%q is not a valid environment variable name", key)
+		}
+		if strings.HasPrefix(key, "HERO_") {
+			c.add(errcode.ConfigInvalid, at(path, key), "names starting with HERO_ are reserved for heroci")
+		}
+	}
+}
+
+// hasKey reports whether a job key exists, even with an empty (nil) body.
+func hasKey(jobs map[string]*Job, name string) bool {
+	_, ok := jobs[name]
+	return ok
+}
+
+// sortedKeys returns the keys of m in order, so problems are reported in a stable order.
+func sortedKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+// at returns a new path with more segments appended. It never changes path.
+func at(path []string, more ...string) []string {
+	return append(slices.Clone(path), more...)
+}
