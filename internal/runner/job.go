@@ -34,7 +34,8 @@ func runJob(ctx context.Context, job *pipeline.Job, opts Options) (Status, error
 	var firstErr error
 	for i := range job.Steps {
 		step := &job.Steps[i]
-		run, err := shouldRun(step.If, firstErr != nil, exprVars(job, opts))
+		before := outcome{success: firstErr == nil, failure: firstErr != nil}
+		run, err := shouldRun(step.If, before, exprVars(job, opts))
 		if err != nil {
 			return Failed, err
 		}
@@ -86,11 +87,19 @@ func runStep(ctx context.Context, job *pipeline.Job, step *pipeline.Step, opts O
 	return err
 }
 
+// outcome is what happened before a job or step: the answers to the
+// success() and failure() functions of `if:`. Both are false when a needed
+// job was skipped or cancelled.
+type outcome struct {
+	success bool // everything before succeeded
+	failure bool // something before failed
+}
+
 // shouldRun evaluates an `if:` condition. Without one, a step or job runs
-// only when nothing before it failed, like `if: success()`.
-func shouldRun(condition string, somethingFailed bool, vars map[string]string) (bool, error) {
+// only when everything before it succeeded, like `if: success()`.
+func shouldRun(condition string, before outcome, vars map[string]string) (bool, error) {
 	if condition == "" {
-		return !somethingFailed, nil
+		return before.success, nil
 	}
 	e, err := expr.Compile(condition)
 	if err != nil {
@@ -99,8 +108,8 @@ func shouldRun(condition string, somethingFailed bool, vars map[string]string) (
 	return e.Eval(expr.Env{
 		Vars: vars,
 		Funcs: map[string]func() bool{
-			"success": func() bool { return !somethingFailed },
-			"failure": func() bool { return somethingFailed },
+			"success": func() bool { return before.success },
+			"failure": func() bool { return before.failure },
 			"always":  func() bool { return true },
 		},
 	})
