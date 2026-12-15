@@ -108,3 +108,15 @@ func TestInvalidErrorListsProblems(t *testing.T) {
 		t.Errorf("got %d problems, want 2: %v", len(invalid.Problems), invalid.Problems)
 	}
 }
+
+func FuzzParse(f *testing.F) {
+	f.Add([]byte(validFile))
+	f.Add([]byte("version: 1\njobs:\n  a:\n    needs: [a]\n"))
+	f.Add([]byte("jobs: [1, 2]"))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		file, err := Parse(data)
+		if err == nil && len(file.Jobs) == 0 {
+			t.Fatal("a valid file must have at least one job")
+		}
+	})
+}
