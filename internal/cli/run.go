@@ -58,7 +58,7 @@ func printSummary(w io.Writer, result runner.Result) {
 		if job.Allowed {
 			status += " (allowed)"
 		}
-		fmt.Fprintf(w, "  %-10s %-24s %s\n", symbol(job.Status), job.ID, status)
+		fmt.Fprintf(w, "  %s %-24s %s\n", symbol(job.Status), job.ID, status)
 	}
 	fmt.Fprintf(w, "Finished in %s\n", result.Duration.Round(time.Millisecond))
 }
