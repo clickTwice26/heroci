@@ -137,7 +137,7 @@ func moveRun(ctx context.Context, tx *sql.Tx, id int64, m Move) error {
 			updated_at  = ?,
 			attempt     = attempt + CASE WHEN ? = 'running' THEN 1 ELSE 0 END,
 			started_at  = CASE WHEN ? = 'running' THEN ? ELSE started_at END,
-			finished_at = CASE WHEN ? IN ('success', 'failed', 'cancelled') THEN ? ELSE finished_at END,
+			finished_at = CASE WHEN ? IN ('success', 'failed', 'cancelled', 'skipped') THEN ? ELSE finished_at END,
 			error       = CASE WHEN ? IN ('failed', 'interrupted') THEN ? ELSE error END
 		WHERE id = ? AND state = ?`,
 		m.To, t, m.To, m.To, t, m.To, t, m.To, m.Reason, id, m.From)

@@ -2,12 +2,12 @@ package state
 
 import "testing"
 
-var all = []Run{Queued, Running, Interrupted, Success, Failed, Cancelled}
+var all = []Run{Queued, Running, Interrupted, Success, Failed, Cancelled, Skipped}
 
 func TestAllowedMoves(t *testing.T) {
 	allowed := map[[2]Run]bool{
 		{Queued, Running}: true, {Queued, Cancelled}: true,
-		{Running, Success}: true, {Running, Failed}: true, {Running, Cancelled}: true, {Running, Interrupted}: true,
+		{Running, Success}: true, {Running, Failed}: true, {Running, Cancelled}: true, {Running, Skipped}: true, {Running, Interrupted}: true,
 		{Interrupted, Queued}: true, {Interrupted, Failed}: true,
 	}
 	// Check every pair, so adding a move without updating this test fails.
