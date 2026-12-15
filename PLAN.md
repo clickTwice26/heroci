@@ -133,7 +133,7 @@ Fine-grained PAT as a simple alternative.
   releases/<app>/<env>/<id>/      # deployed releases (rollback)
   backups/                        # automatic DB snapshots
 /etc/hero/
-  hero.toml                       # server config (validated, versioned)
+  server.yml                      # server config (validated, versioned)
   secrets.key                     # master key (0600) or systemd credential
 ```
 
@@ -392,7 +392,7 @@ purge, post-deploy smoke tests.
 ### 9.2 heroci's own upgrades (never break, never lose data)
 - **DB schema migrations** embedded in the binary, numbered, forward-only, each in a transaction,
   with a DB backup taken first. Tested by upgrading from **every previous minor release**.
-- **Config versioning:** `version: 1` in `hero.yml` and `hero.toml`. A new config version comes
+- **Config versioning:** `version: 1` in `hero.yml` and `server.yml`. A new config version comes
   with `hero migrate config` (automatic rewrite + diff). Old versions keep working for at least
   one major release.
 - **Protocol versioning:** CLI, agents and controller negotiate the protocol version; a newer CLI
@@ -478,7 +478,7 @@ debug heroci by itself**, by reading the docs and calling safe tools.
 - **`/llms.txt`** and **`/llms-full.txt`** — the standard entry points for AI agents.
 - Every page also served as raw Markdown (`/docs/deploy/blue-green.md`).
 - **`/api/search?q=`** returns JSON results.
-- **JSON Schema** for `hero.yml` and `hero.toml` (`hero schema`), so agents validate before committing.
+- **JSON Schema** for `hero.yml` and `server.yml` (`hero schema`), so agents validate before committing.
 - **Stable error codes** (`HERO-E1042`). Every error message prints its code and a docs link;
   `hero explain HERO-E1042` prints the fix. Each code has its own docs page.
 - Every CLI command: `--json` output, non-interactive mode (`--yes` only where safe), documented
@@ -562,7 +562,7 @@ heroci/
 ├── cmd/hero/main.go           # tiny: parse args, call cli.Run
 ├── internal/
 │   ├── cli/                   # one file per command
-│   ├── config/                # hero.yml / hero.toml parsing, validation, schema, config migrations
+│   ├── config/                # hero.yml / server.yml parsing, validation, schema, config migrations
 │   ├── expr/                  # tiny safe expression evaluator
 │   ├── pipeline/              # DAG, matrix expansion, planning, skipping
 │   ├── state/                 # state machines + transition table
