@@ -1,0 +1,46 @@
+package pipeline
+
+import (
+	"fmt"
+	"path"
+
+	"github.com/clickTwice26/heroci/internal/config"
+)
+
+// Events a run can be started by.
+const (
+	EventManual = "manual" // hero run, or a person asking the server
+	EventPush   = "push"
+)
+
+// Triggered reports whether f asks to run for event on branch. When it
+// does not, reason says why, for the run's record.
+//
+// Manual runs always run. A push runs only when hero.yml has `on.push`
+// and the branch matches one of its patterns (or it lists none).
+// Patterns use shell globs: "release/*" matches "release/1.2".
+func Triggered(f *config.File, event, branch string) (ok bool, reason string) {
+	switch event {
+	case EventManual:
+		return true, ""
+	case EventPush:
+		return branchMatches(f.On.Push, branch, "on.push")
+	default:
+		return false, fmt.Sprintf("hero.yml does not handle %q events yet", event)
+	}
+}
+
+func branchMatches(filter *config.BranchFilter, branch, key string) (bool, string) {
+	if filter == nil {
+		return false, fmt.Sprintf("hero.yml has no `%s`", key)
+	}
+	if len(filter.Branches) == 0 {
+		return true, ""
+	}
+	for _, pattern := range filter.Branches {
+		if matched, err := path.Match(pattern, branch); err == nil && matched {
+			return true, ""
+		}
+	}
+	return false, fmt.Sprintf("branch %q does not match %s.branches %v", branch, key, filter.Branches)
+}
