@@ -1,0 +1,55 @@
+# heroci
+
+**Fast, reliable, self-hosted CI/CD and deploys — in one Go binary.**
+
+heroci runs on your own server, listens to GitHub, builds and tests your code on warm machines,
+and deploys it safely with automatic rollback. You control it from your laptop with the same
+`hero` binary — or let an AI agent do it through the built-in MCP server.
+
+> **Status: early development.** Milestones M0 (foundation) and M1 (local pipeline engine) are
+> in progress. Nothing here is ready for production yet. See [PLAN.md](PLAN.md) for the full
+> design and roadmap.
+
+## Why
+
+GitHub Actions spends most of its time waiting for runners, reinstalling dependencies,
+cloning repositories and moving artifacts around. heroci keeps everything warm and local:
+
+- jobs start in milliseconds on machines you already own,
+- caches are local folders, not network uploads,
+- independent jobs run in parallel and unchanged steps are skipped,
+- deploys switch atomically and roll back by themselves when a health check fails.
+
+## Try the local engine
+
+```bash
+make build
+./bin/hero validate        # check hero.yml
+./bin/hero plan            # show what would run, in which order
+./bin/hero run             # run the pipeline on this machine
+```
+
+A minimal `hero.yml`:
+
+```yaml
+version: 1
+
+jobs:
+  test:
+    steps:
+      - run: go test ./...
+
+  build:
+    needs: [test]
+    steps:
+      - run: go build -o bin/app ./cmd/app
+```
+
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) and [STYLE.md](STYLE.md). Readability and reliability
+come first; commits stay small.
+
+## License
+
+[Apache-2.0](LICENSE)
