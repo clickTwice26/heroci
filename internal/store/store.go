@@ -73,3 +73,9 @@ func (db *DB) Backup(ctx context.Context, dest string) error {
 func now() int64 {
 	return time.Now().UnixMilli()
 }
+
+// Ping checks that the database answers a query.
+func (db *DB) Ping(ctx context.Context) error {
+	var one int
+	return db.sql.QueryRowContext(ctx, "SELECT 1").Scan(&one)
+}
