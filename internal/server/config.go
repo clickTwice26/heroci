@@ -1,0 +1,151 @@
+package server
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"slices"
+	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/clickTwice26/heroci/internal/config"
+	"github.com/clickTwice26/heroci/internal/errcode"
+	"github.com/clickTwice26/heroci/internal/workspace"
+)
+
+// DefaultConfigPath is where hero serve looks for its configuration.
+const DefaultConfigPath = "/etc/hero/server.yml"
+
+// Config is server.yml.
+type Config struct {
+	Version       int              `yaml:"version"`
+	Listen        string           `yaml:"listen"`         // webhook address, e.g. "127.0.0.1:8080"
+	DataDir       string           `yaml:"data_dir"`       // database, mirrors, logs, inbox
+	Workers       int              `yaml:"workers"`        // runs at the same time
+	MaxAttempts   int              `yaml:"max_attempts"`   // tries for a run interrupted by a crash
+	ShutdownGrace config.Duration  `yaml:"shutdown_grace"` // time running runs get to finish on stop
+	Repos         map[string]*Repo `yaml:"repos"`          // "owner/name" → settings
+}
+
+// Repo is one repository heroci builds.
+type Repo struct {
+	CloneURL          string `yaml:"clone_url"`
+	WebhookSecretFile string `yaml:"webhook_secret_file"`
+
+	secret []byte // read from WebhookSecretFile by LoadConfig
+}
+
+// Secret is the webhook secret, loaded from WebhookSecretFile.
+func (r *Repo) Secret() []byte { return r.secret }
+
+// LoadConfig reads, completes and validates server.yml, and loads the
+// webhook secrets it points to.
+func LoadConfig(path string) (*Config, error) {
+	data, err := os.ReadFile(path) //nolint:gosec // the operator's own config file
+	if err != nil {
+		return nil, errcode.Wrap(errcode.ServerConfig, err, "read %s", path)
+	}
+	var c Config
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	if err := dec.Decode(&c); err != nil {
+		return nil, errcode.Wrap(errcode.ServerConfig, err, "%s", path)
+	}
+	c.fillDefaults()
+	if problems := c.validate(); len(problems) > 0 {
+		return nil, errcode.New(errcode.ServerConfig, "%s:\n  %s", path, strings.Join(problems, "\n  "))
+	}
+	return &c, nil
+}
+
+func (c *Config) fillDefaults() {
+	if c.Listen == "" {
+		c.Listen = "127.0.0.1:8080"
+	}
+	if c.DataDir == "" {
+		c.DataDir = "/var/lib/hero"
+	}
+	if c.Workers == 0 {
+		c.Workers = 2
+	}
+	if c.MaxAttempts == 0 {
+		c.MaxAttempts = 2
+	}
+	if c.ShutdownGrace == 0 {
+		c.ShutdownGrace = config.Duration(5 * time.Minute)
+	}
+}
+
+// validate returns every problem, and loads secrets as it goes.
+func (c *Config) validate() []string {
+	var problems []string
+	if c.Version != 1 {
+		problems = append(problems, fmt.Sprintf("version: must be 1 (got %d)", c.Version))
+	}
+	if c.Workers < 1 || c.MaxAttempts < 1 || c.ShutdownGrace < 0 {
+		problems = append(problems, "workers and max_attempts must be at least 1, shutdown_grace positive")
+	}
+	if len(c.Repos) == 0 {
+		problems = append(problems, "repos: at least one repository is required")
+	}
+	for _, name := range slices.Sorted(maps.Keys(c.Repos)) {
+		problems = append(problems, c.validateRepo(name)...)
+	}
+	return problems
+}
+
+func (c *Config) validateRepo(name string) []string {
+	repo := c.Repos[name]
+	prefix := "repos." + name + ": "
+	switch {
+	case !workspace.ValidRepo(name):
+		return []string{prefix + `name must be "owner/name"`}
+	case repo == nil || repo.CloneURL == "":
+		return []string{prefix + "clone_url is required"}
+	case repo.WebhookSecretFile == "":
+		return []string{prefix + "webhook_secret_file is required"}
+	}
+	secret, err := readSecret(repo.WebhookSecretFile)
+	if err != nil {
+		return []string{prefix + err.Error()}
+	}
+	repo.secret = secret
+	return nil
+}
+
+// readSecret reads a secret file and refuses one other users can read.
+func readSecret(path string) ([]byte, error) {
+	info, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("webhook_secret_file %s does not exist", path)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if info.Mode().Perm()&0o077 != 0 {
+		return nil, fmt.Errorf("webhook_secret_file %s can be read by other users; run: chmod 600 %s", path, path)
+	}
+	data, err := os.ReadFile(path) //nolint:gosec // path comes from the operator's config
+	if err != nil {
+		return nil, err
+	}
+	secret := bytes.TrimSpace(data)
+	if len(secret) < 16 {
+		return nil, fmt.Errorf("webhook secret in %s is shorter than 16 characters", path)
+	}
+	return secret, nil
+}
+
+// CloneURL returns the configured clone URL of a repository.
+func (c *Config) CloneURL(repo string) (string, bool) {
+	r, ok := c.Repos[repo]
+	if !ok || r == nil {
+		return "", false
+	}
+	return r.CloneURL, true
+}

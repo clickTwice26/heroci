@@ -47,8 +47,13 @@ func (m *Mirrors) lock(repo string) func() {
 	return l.Unlock
 }
 
+// ValidRepo reports whether name is a safe "owner/name" repository name.
+func ValidRepo(name string) bool {
+	return repoName.MatchString(name) && !strings.Contains(name, "..")
+}
+
 func (m *Mirrors) gitDir(repo string) (string, error) {
-	if !repoName.MatchString(repo) || strings.Contains(repo, "..") {
+	if !ValidRepo(repo) {
 		return "", fmt.Errorf("invalid repository name %q", repo)
 	}
 	return filepath.Join(m.root, repo+".git"), nil
