@@ -163,7 +163,7 @@ func TestDocsTools(t *testing.T) {
 	if _, errText := call(t, s, "get_doc", map[string]any{"slug": "nope"}); !strings.Contains(errText, "no page") {
 		t.Errorf("get_doc of a missing page: %q", errText)
 	}
-	if out, _ := call(t, s, "explain_error", map[string]any{"code": "HERO-E1003"}); out["Help"] == "" {
+	if out, _ := call(t, s, "explain_error", map[string]any{"code": "HERO-E1003"}); out["help"] == "" {
 		t.Errorf("explain_error = %v", out)
 	}
 	if out, _ := call(t, s, "get_schema", map[string]any{"name": "server"}); !json.Valid([]byte(out["schema"].(string))) {

@@ -11,9 +11,9 @@ type Code string
 
 // Info documents a code.
 type Info struct {
-	Code  Code
-	Title string // short, one line
-	Help  string // how to fix it
+	Code  Code   `json:"code"`
+	Title string `json:"title"` // short, one line
+	Help  string `json:"help"`  // how to fix it
 }
 
 // DocsURL is where the documentation page of a code lives.
