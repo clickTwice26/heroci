@@ -27,6 +27,9 @@ type Options struct {
 	// Secrets holds the values of secrets, by name. A job gets only those
 	// its `secrets:` lists; a listed name missing here fails the job.
 	Secrets map[string]string
+	// SkipDir keeps the fingerprints of steps with `inputs:`, so unchanged
+	// steps are skipped in later runs. Empty: steps are never skipped.
+	SkipDir string
 }
 
 // runJob runs the steps of one job in order and returns its status.
@@ -52,7 +55,7 @@ func runJob(ctx context.Context, job *pipeline.Job, opts Options) (Status, error
 			continue
 		}
 
-		err = runStep(jobCtx, job, step, opts)
+		err = runOrSkip(jobCtx, job, i, opts)
 		switch {
 		case ctx.Err() != nil:
 			return Cancelled, ctx.Err()
@@ -66,6 +69,35 @@ func runJob(ctx context.Context, job *pipeline.Job, opts Options) (Status, error
 		return Failed, firstErr
 	}
 	return Success, nil
+}
+
+// runOrSkip runs step i of job, unless its inputs are unchanged since
+// its last success.
+func runOrSkip(ctx context.Context, job *pipeline.Job, i int, opts Options) error {
+	step := &job.Steps[i]
+	skip := newSkipper(opts.SkipDir)
+	if skip == nil || len(step.Inputs) == 0 {
+		return runStep(ctx, job, step, opts)
+	}
+	fp, err := skip.fingerprint(job, step, opts.Dir)
+	if err != nil {
+		opts.Log.Printf(job.ID, "! %s: cannot check inputs, running it: %v", step.Name, err)
+		return runStep(ctx, job, step, opts)
+	}
+	if skip.unchanged(job, i, fp) {
+		opts.Log.Printf(job.ID, "✓ %s (inputs unchanged, skipped)", step.Name)
+		return nil
+	}
+
+	err = runStep(ctx, job, step, opts)
+	if err != nil {
+		skip.forget(job, i)
+		return err
+	}
+	if werr := skip.remember(job, i, fp); werr != nil {
+		opts.Log.Printf(job.ID, "! %s: cannot record inputs: %v", step.Name, werr)
+	}
+	return nil
 }
 
 func runStep(ctx context.Context, job *pipeline.Job, step *pipeline.Step, opts Options) error {
