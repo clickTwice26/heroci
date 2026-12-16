@@ -162,3 +162,46 @@ func TestPoolCancelStopsOneRun(t *testing.T) {
 		t.Error("Cancel of a finished run reported true")
 	}
 }
+
+// A burst of three pushes in one concurrency group, with three workers
+// (a waiting run holds its worker):
+// one of the first two runs, the other is superseded, the newest runs.
+func TestPoolConcurrencyGroupBuildsNewest(t *testing.T) {
+	e := newEnv(t)
+	sha := e.commit(`version: 1
+on: { push: { branches: [main] } }
+concurrency: { group: "build-${branch}" }
+jobs:
+  test:
+    steps:
+      - run: sleep 1
+`)
+	var ids []int64
+	for range 3 {
+		id, err := e.deps.DB.CreateRun(context.Background(), store.NewRun{Repo: "acme/app", Event: "push", Ref: "main", SHA: sha}, "test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+
+	stop, stopNow := context.WithCancel(context.Background())
+	defer stopNow()
+	pool := NewPool(e.deps, 3, quiet)
+	go pool.Run(stop, context.Background())
+	pool.Wake()
+
+	runs := waitFor(t, e.deps.DB, ids, 30*time.Second)
+	// Which of the first two is superseded depends on which worker enters
+	// the group first; either way one of them is, and the newest is built.
+	cancelled := 0
+	for _, id := range ids[:2] {
+		if runs[id].State == state.Cancelled {
+			cancelled++
+		}
+	}
+	if cancelled != 1 || runs[ids[2]].State != state.Success {
+		t.Errorf("states = %s, %s, %s; want one of the first two cancelled and the last a success",
+			runs[ids[0]].State, runs[ids[1]].State, runs[ids[2]].State)
+	}
+}
