@@ -15,6 +15,11 @@ import (
 // version is set at build time with -ldflags "-X main.version=...".
 var version = "dev"
 
+// releaseKey is the release signing public key (base64 Ed25519), set at
+// build time with -ldflags "-X main.releaseKey=...". Without it, hero
+// upgrade installs only a binary given with --binary.
+var releaseKey = ""
+
 func main() {
 	os.Exit(run())
 }
@@ -38,6 +43,8 @@ func run() int {
 		Stdout:  os.Stdout,
 		Stderr:  os.Stderr,
 		Getenv:  os.Getenv,
+
+		ReleaseKey: releaseKey,
 	}
 	return app.Run(ctx, os.Args[1:])
 }

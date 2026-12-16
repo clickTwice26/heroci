@@ -127,3 +127,39 @@ func TestStepEnvLayers(t *testing.T) {
 		}
 	}
 }
+
+func TestJobGetsOnlyItsSecrets(t *testing.T) {
+	var out bytes.Buffer
+	opts := testOptions(t, &out)
+	opts.Secrets = map[string]string{"DB": "postgres://x", "OTHER": "nope"}
+	job := &pipeline.Job{ID: "j", Name: "j", Timeout: time.Minute, Secrets: []string{"DB"},
+		Steps: []pipeline.Step{step("show", `echo "db=${DB:-unset} other=${OTHER:-unset}"`)}}
+	if status, err := runJob(context.Background(), job, opts); status != Success {
+		t.Fatalf("status %v: %v\n%s", status, err, out.String())
+	}
+	if !strings.Contains(out.String(), "db=postgres://x other=unset") {
+		t.Errorf("log:\n%s", out.String())
+	}
+}
+
+func TestMissingSecretFailsTheJobBeforeAnyStep(t *testing.T) {
+	var out bytes.Buffer
+	opts := testOptions(t, &out)
+	job := &pipeline.Job{ID: "j", Name: "j", Timeout: time.Minute, Secrets: []string{"DB", "KEY"},
+		Steps: []pipeline.Step{step("never", "echo ran")}}
+	status, err := runJob(context.Background(), job, opts)
+	if code, _ := errcode.Of(err); status != Failed || code != errcode.SecretMissing || !strings.Contains(err.Error(), "DB, KEY") {
+		t.Errorf("status %v, err %v", status, err)
+	}
+	if strings.Contains(out.String(), "ran") {
+		t.Error("a step ran without its secrets")
+	}
+}
+
+func TestSecretsFromEnv(t *testing.T) {
+	plan := &pipeline.Plan{Jobs: []*pipeline.Job{{Secrets: []string{"DB", "MISSING"}}}}
+	got := SecretsFromEnv(plan, []string{"DB=x=y", "PATH=/bin"})
+	if len(got) != 1 || got["DB"] != "x=y" {
+		t.Errorf("got %v", got)
+	}
+}

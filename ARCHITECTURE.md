@@ -36,6 +36,12 @@ internal/server     hero serve: server.yml, webhooks, reconciliation, badges, CL
 internal/handbook   the embedded docs: search, safe HTML, llms.txt, the local docs web UI
 internal/schema     JSON Schemas of hero.yml and server.yml, checked against the Go structs
 internal/mcpserver  hero mcp: MCP tools for AI agents, in tiers, on top of rpc and handbook
+internal/secrets    the secrets key, sealing (AES-256-GCM) and masking of secret values in logs
+internal/backup     backup archives of a live server, and restore that checks before it changes
+internal/doctor     health check results, and the checks that do not depend on heroci itself
+internal/support    support bundles, every secret value masked
+internal/upgrade    signed-release checks, atomic binary swap, rollback of binary and database
+contrib             files installed on servers (the systemd unit), embedded for hero connect
 test/chaos          kills a real hero serve with SIGKILL and checks recovery
 test/e2e            drives a real hero serve with the real CLI
 ```
@@ -49,8 +55,10 @@ cli ──▶ server ──▶ worker ──▶ runner ──▶ pipeline ──
  │        │          ├──▶ store ──▶ state
  │        │          └──▶ workspace
  │        ├──▶ report ──▶ github, store
- │        ├──▶ inbox, github, systemd, rpc
- ├──▶ mcpserver ──▶ handbook, schema, rpc, pipeline
+ │        ├──▶ inbox, github, systemd, rpc, secrets, doctor
+ ├──▶ mcpserver ──▶ handbook, schema, rpc, pipeline, doctor
+ ├──▶ backup, upgrade ──▶ store
+ ├──▶ support ──▶ server, store, secrets
  └──▶ runner, pipeline, workspace, rpc
 (errcode is used by all)
 ```

@@ -1,0 +1,57 @@
+# Builds and signs a release when a v* tag is pushed. docs/upgrade.md
+# explains the signing key; hero upgrade trusts only what it signed.
+#
+# Needs: repository variable RELEASE_PUBLIC_KEY (base64 Ed25519 public
+# key, built into hero) and secret RELEASE_SIGNING_KEY (its private key,
+# PEM). The release stays a draft if anything fails.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write # create the release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+          check-latest: true
+      - name: Test
+        run: go test -race ./...
+      - name: Build
+        env:
+          VERSION: ${{ github.ref_name }}
+          RELEASE_KEY: ${{ vars.RELEASE_PUBLIC_KEY }}
+        run: |
+          test -n "$RELEASE_KEY" || { echo "RELEASE_PUBLIC_KEY is not set"; exit 1; }
+          mkdir dist
+          for platform in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
+            os=${platform%/*}; arch=${platform#*/}
+            ext=""; [ "$os" = windows ] && ext=".exe"
+            GOOS=$os GOARCH=$arch CGO_ENABLED=0 go build -trimpath \
+              -ldflags "-s -w -X main.version=$VERSION -X main.releaseKey=$RELEASE_KEY" \
+              -o "dist/hero_${os}_${arch}${ext}" ./cmd/hero
+          done
+      - name: Sign
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          RELEASE_KEY: ${{ vars.RELEASE_PUBLIC_KEY }}
+        run: |
+          cd dist
+          sha256sum hero_* > SHA256SUMS
+          umask 077
+          printf '%s\n' "$RELEASE_SIGNING_KEY" > "$RUNNER_TEMP/signing.pem"
+          openssl pkeyutl -sign -rawin -inkey "$RUNNER_TEMP/signing.pem" -in SHA256SUMS | base64 -w0 > SHA256SUMS.sig
+          rm "$RUNNER_TEMP/signing.pem"
+          # Check the signature with the key built into hero before publishing.
+          go run ../internal/upgrade/cmd/verify "$RELEASE_KEY" SHA256SUMS SHA256SUMS.sig
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" dist/* --draft --generate-notes --verify-tag && gh release edit "${{ github.ref_name }}" --draft=false

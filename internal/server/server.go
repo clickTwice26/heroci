@@ -33,6 +33,7 @@ type Server struct {
 	api       *api
 	reporter  *report.Reporter
 	reconcile *reconciler
+	snapshots *snapshotter
 	listener  net.Listener // webhooks (TCP)
 	control   net.Listener // CLI requests (unix socket)
 }
@@ -66,7 +67,12 @@ func (s *Server) prepare(ctx context.Context, dirs map[string]string) error {
 	if err != nil {
 		return err
 	}
+	vault, err := openVault(s.db, s.cfg.SecretsKeyFile)
+	if err != nil {
+		return err
+	}
 	deps := worker.Deps{
+		Secrets:  vault.resolve,
 		DB:       s.db,
 		Mirrors:  workspace.NewMirrors(dirs["repos"]),
 		CloneURL: s.cfg.CloneURL,
@@ -84,12 +90,15 @@ func (s *Server) prepare(ctx context.Context, dirs map[string]string) error {
 	}
 	s.pool = worker.NewPool(deps, s.cfg.Workers, s.logger)
 	s.intake = newIntake(s.cfg, in, s.db, s.pool.Wake, s.logger)
+	s.snapshots = &snapshotter{db: s.db, dir: filepath.Join(s.cfg.DataDir, "backups"), logger: s.logger, now: time.Now}
 	s.reconcile = &reconciler{cfg: s.cfg, db: s.db, heads: workspace.RemoteHeads, wake: s.pool.Wake, logger: s.logger}
 	s.reporter = &report.Reporter{
 		DB: s.db, API: s.cfg.API(), Enabled: s.cfg.Reports,
 		LogDir: dirs["logs"], WorkDir: dirs["work"], Logger: s.logger,
 	}
 	s.api = &api{
+		vault:   vault,
+		logger:  s.logger,
 		cfg:     s.cfg,
 		version: s.version,
 		db:      s.db,
@@ -132,6 +141,7 @@ func (s *Server) Serve(ctx context.Context) error {
 
 	intakeDone := goDone(func() { s.intake.processLoop(stopIntake) })
 	reconcileDone := goDone(func() { s.reconcile.loop(stopIntake) })
+	snapshotsDone := goDone(func() { s.snapshots.loop(stopIntake) })
 	poolDone := goDone(func() { s.pool.Run(stopClaiming, killRuns) })
 	stopControl, stopControlNow := context.WithCancel(background)
 	defer stopControlNow()
@@ -168,6 +178,7 @@ func (s *Server) Serve(ctx context.Context) error {
 	stopIntakeNow()
 	<-intakeDone
 	<-reconcileDone
+	<-snapshotsDone
 	stopClaimingNow() // running runs may finish...
 	select {
 	case <-poolDone:

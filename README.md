@@ -7,8 +7,8 @@ and deploys it safely with automatic rollback. You control it from your laptop w
 `hero` binary — or let an AI agent do it through the built-in MCP server.
 
 > **Status: early development.** Done: M0 (foundation), M1 (local pipeline engine), M2
-> (reliable server core), M3 (CLI ↔ server over SSH), M4 (safe deploys), M5 (GitHub checks)
-> and M6 (docs and MCP for AI agents).
+> (reliable server core), M3 (CLI ↔ server over SSH), M4 (safe deploys), M5 (GitHub checks),
+> M6 (docs and MCP for AI agents) and M7 (install, secrets, backups, upgrades).
 > Nothing here is ready for production yet. See [PLAN.md](PLAN.md) for the full design and roadmap.
 
 ## Why
@@ -49,6 +49,12 @@ jobs:
 ## Run the server
 
 `hero serve` builds every push GitHub sends it, and survives crashes without losing a push.
+Set a Linux server up from your computer in one command, which shows each step first:
+
+```bash
+hero connect you@ci.example.com
+```
+
 See [docs/server.md](docs/server.md). Then watch and control it from your computer over SSH:
 
 ```bash
@@ -61,6 +67,12 @@ hero cancel 42
 ```
 
 See [docs/cli.md](docs/cli.md).
+
+Secrets are stored encrypted on the server and shown as `***` in every log
+([docs/secrets.md](docs/secrets.md)). `hero backup`, `hero restore`, `hero doctor` and
+`hero support-bundle` keep the server safe and healthy ([docs/backup.md](docs/backup.md)), and
+`hero upgrade` installs signed releases, rolling back by itself if one does not start
+([docs/upgrade.md](docs/upgrade.md)).
 
 With a GitHub App, every run shows up as a `heroci` check on its commit and pull request,
 failing lines are marked in the diff, and a badge is one line of markdown away. See

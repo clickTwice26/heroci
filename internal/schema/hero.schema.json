@@ -44,7 +44,13 @@
       "type": "object",
       "additionalProperties": { "type": "string" }
     },
-    "expression": {
+    "secrets": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^(?!HERO_)[A-Za-z_][A-Za-z0-9_]*$" },
+      "description": "Secret names. Values are masked as *** in logs."
+    },
+        "expression": {
       "type": "string",
       "description": "A condition: ==, !=, &&, ||, !, parentheses, 'strings', true/false; names event, branch, sha (and job, matrix.<key> in `if`); functions success(), failure(), always()."
     },
@@ -73,6 +79,7 @@
         "timeout": { "$ref": "#/$defs/duration", "description": "Default 60m." },
         "allow_failure": { "type": "boolean", "description": "A failure does not fail the run." },
         "working_dir": { "type": "string", "description": "Directory for every step, relative to the repository." },
+        "secrets": { "$ref": "#/$defs/secrets", "description": "Secrets every step of the job gets as environment variables, from the server (hero secrets set). Locally, from your environment." },
         "steps": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/step" } }
       }
     },
@@ -100,6 +107,7 @@
         "provider": { "enum": ["release", "script"] },
         "timeout": { "$ref": "#/$defs/duration", "description": "The whole deploy. Default 30m." },
         "health": { "$ref": "#/$defs/health" },
+        "secrets": { "$ref": "#/$defs/secrets", "description": "Secrets the deploy commands get as environment variables." },
         "files": { "type": "array", "items": { "type": "string" }, "description": "release: paths in the repository copied into each release." },
         "to": { "type": "string", "description": "release: absolute directory holding releases/ and the current symlink." },
         "migrate": { "type": "string", "description": "Command run in the new release before it goes live." },

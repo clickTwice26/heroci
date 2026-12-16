@@ -16,6 +16,7 @@ type job struct {
 	provider Provider
 	log      *runner.Log
 	prefix   string
+	env      []string // for deploy commands: the engine's, plus secrets
 }
 
 // run does the steps and returns the final state and why.
@@ -38,7 +39,7 @@ func (j *job) run(ctx context.Context, req Request) (state, reason string) {
 	}
 	if req.Config.Migrate != "" {
 		err := j.step(ctx, stepMigrate, func() error {
-			return shell{env: j.engine.Env, out: j.log.Writer(j.prefix)}.run(ctx, req.Config.Migrate, dir, release...)
+			return shell{env: j.env, out: j.log.Writer(j.prefix)}.run(ctx, req.Config.Migrate, dir, release...)
 		})
 		if err != nil {
 			return store.DeployFailed, "migration failed, the old release stays live: " + err.Error()
@@ -52,7 +53,7 @@ func (j *job) run(ctx context.Context, req Request) (state, reason string) {
 	}
 	if req.Config.Health != nil {
 		err := j.step(ctx, stepVerify, func() error {
-			return newHealthCheck(req.Config.Health, dir, append(append([]string(nil), j.engine.Env...), release...)).wait(ctx)
+			return newHealthCheck(req.Config.Health, dir, append(append([]string(nil), j.env...), release...)).wait(ctx)
 		})
 		if err != nil {
 			return j.rollback(ctx, "health check: "+err.Error())

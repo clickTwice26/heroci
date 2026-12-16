@@ -7,6 +7,7 @@ import (
 
 	"github.com/clickTwice26/heroci/internal/config"
 	"github.com/clickTwice26/heroci/internal/deploy"
+	"github.com/clickTwice26/heroci/internal/errcode"
 	"github.com/clickTwice26/heroci/internal/expr"
 	"github.com/clickTwice26/heroci/internal/pipeline"
 	"github.com/clickTwice26/heroci/internal/runner"
@@ -18,7 +19,7 @@ import (
 // at a time in name order. It returns a failed outcome for the first deploy
 // that did not succeed, and stops there: a later environment (say
 // production after staging) must not get what failed in an earlier one.
-func (d Deps) deployAll(ctx context.Context, f *config.File, run store.Run, work string, jobs runner.Result, log *runner.Log) (outcome, bool) {
+func (d Deps) deployAll(ctx context.Context, f *config.File, run store.Run, work string, jobs runner.Result, log *runner.Log, secrets map[string]string) (outcome, bool) {
 	if d.Deployer == nil || len(f.Deploy) == 0 {
 		return outcome{}, true
 	}
@@ -34,9 +35,14 @@ func (d Deps) deployAll(ctx context.Context, f *config.File, run store.Run, work
 			log.Printf("deploy:"+env, "not deploying: %s", why)
 			continue
 		}
+		if missing := missingSecrets(settings.Secrets, secrets); len(missing) > 0 {
+			err := errcode.New(errcode.SecretMissing, "secrets not set: %s", strings.Join(missing, ", "))
+			log.Printf("deploy:"+env, "not deploying: %v", err)
+			return outcome{state.Failed, fmt.Sprintf("deploy to %s: %v", env, err)}, false
+		}
 		result, err := d.Deployer.Deploy(ctx, deploy.Request{
 			RunID: run.ID, Repo: run.Repo, Env: env, SHA: run.SHA, Source: work,
-			Config: settings, Auto: run.Event == pipeline.EventPush,
+			Config: settings, Auto: run.Event == pipeline.EventPush, Secrets: secrets,
 		}, log)
 		switch {
 		case err != nil:
@@ -46,6 +52,16 @@ func (d Deps) deployAll(ctx context.Context, f *config.File, run store.Run, work
 		}
 	}
 	return outcome{}, true
+}
+
+func missingSecrets(names []string, values map[string]string) []string {
+	var missing []string
+	for _, name := range names {
+		if _, ok := values[name]; !ok {
+			missing = append(missing, name)
+		}
+	}
+	return missing
 }
 
 // shouldDeploy decides whether an environment is deployed after the jobs.

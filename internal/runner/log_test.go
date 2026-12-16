@@ -48,3 +48,17 @@ func TestLogKeepsParallelLinesWhole(t *testing.T) {
 		}
 	}
 }
+
+func TestLogMask(t *testing.T) {
+	var out bytes.Buffer
+	l := NewLog(&out)
+	l.Mask(func(s string) string { return strings.ReplaceAll(s, "hunter2", "***") })
+	w := l.Writer("build")
+	_, _ = w.Write([]byte("password=hunter2\npartial hun"))
+	_, _ = w.Write([]byte("ter2"))
+	w.Flush()
+	l.Printf("hero", "status %s", "hunter2")
+	if strings.Contains(out.String(), "hunter2") {
+		t.Errorf("secret in log:\n%s", out.String())
+	}
+}

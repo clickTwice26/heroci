@@ -8,6 +8,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/clickTwice26/heroci/internal/doctor"
 	"github.com/clickTwice26/heroci/internal/errcode"
 	"github.com/clickTwice26/heroci/internal/server"
 	"github.com/clickTwice26/heroci/internal/store"
@@ -51,6 +52,18 @@ type deploysOut struct {
 	Deploys []store.Deploy `json:"deploys"`
 }
 
+type secretNamesIn struct {
+	Repo string `json:"repo,omitempty" jsonschema:"owner/name; default every repository"`
+}
+
+type doctorOut struct {
+	Checks []doctor.Check `json:"checks"` // status ok, warn or fail; fix says what to do
+}
+
+type secretNamesOut struct {
+	Secrets []store.SecretInfo `json:"secrets"` // names and who set them; never values
+}
+
 type envsOut struct {
 	Environments []store.Environment `json:"environments"`
 }
@@ -89,6 +102,26 @@ func (h *handlers) addRunTools(s *mcp.Server) {
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in listDeploysIn) (*mcp.CallToolResult, deploysOut, error) {
 		out := deploysOut{Deploys: []store.Deploy{}}
 		err := h.call(ctx, req, "deploys.list", store.DeployFilter{Repo: in.Repo, Env: in.Env, State: in.State, Limit: in.Limit}, &out.Deploys)
+		return nil, out, err
+	})
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "list_secret_names",
+		Description: "List which secrets are set on the server (names, when and by whom). Values are never readable.",
+		Annotations: readOnly,
+	}, func(ctx context.Context, req *mcp.CallToolRequest, in secretNamesIn) (*mcp.CallToolResult, secretNamesOut, error) {
+		out := secretNamesOut{Secrets: []store.SecretInfo{}}
+		err := h.call(ctx, req, "secrets.list", server.SecretParams{Repo: in.Repo}, &out.Secrets)
+		return nil, out, err
+	})
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "server_doctor",
+		Description: "Check the server's health: database, secrets key, disk, git, backups, GitHub. Each problem says how to fix it.",
+		Annotations: readOnly,
+	}, func(ctx context.Context, req *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, doctorOut, error) {
+		out := doctorOut{Checks: []doctor.Check{}}
+		err := h.call(ctx, req, "doctor", nil, &out.Checks)
 		return nil, out, err
 	})
 

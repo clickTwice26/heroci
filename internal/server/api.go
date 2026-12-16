@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/clickTwice26/heroci/internal/errcode"
@@ -29,6 +30,8 @@ type api struct {
 	wake    func()
 	logDir  string
 	poll    time.Duration // how often to look for changes while waiting
+	vault   *vault
+	logger  *slog.Logger
 }
 
 // Hello is the reply to "hello".
@@ -53,6 +56,8 @@ func (a *api) handle(ctx context.Context, method string, params json.RawMessage,
 	switch method {
 	case "hello":
 		return Hello{Version: a.version, Protocol: rpc.Version}, nil
+	case "doctor":
+		return a.doctor(ctx), nil
 	case "runs.list":
 		var f store.RunFilter
 		if err := decode(params, &f); err != nil {
@@ -83,6 +88,9 @@ func (a *api) handle(ctx context.Context, method string, params json.RawMessage,
 		return a.logs(ctx, p, send)
 	}
 	if result, ok, err := a.handleDeploys(ctx, method, params); ok {
+		return result, err
+	}
+	if result, ok, err := a.handleSecrets(ctx, method, params); ok {
 		return result, err
 	}
 	return nil, errcode.New(errcode.UnsupportedRequest, "the server does not know the request %q", method)

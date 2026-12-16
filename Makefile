@@ -2,7 +2,9 @@
 
 BINARY  := bin/hero
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-LDFLAGS := -s -w -X main.version=$(VERSION)
+# The release signing public key (docs/upgrade.md); empty for local builds.
+RELEASE_KEY ?=
+LDFLAGS := -s -w -X main.version=$(VERSION) -X main.releaseKey=$(RELEASE_KEY)
 
 .PHONY: help build test lint fmt check clean
 

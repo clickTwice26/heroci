@@ -33,6 +33,16 @@ ProtectKernelModules=true
 ProtectControlGroups=true
 RestrictSUIDSGID=true
 LockPersonality=true
+ProtectHostname=true
+ProtectClock=true
+ProtectKernelLogs=true
+RestrictRealtime=true
+SystemCallArchitectures=native
+# Files hero creates (logs, mirrors) are not world-readable.
+UMask=0027
+# Secrets key (docs/secrets.md). To keep it readable only by root on disk,
+# hand it over as a credential instead:
+#LoadCredential=secrets.key:/etc/hero/secrets.key
 ReadWritePaths=/var/lib/hero
 StateDirectory=hero
 StateDirectoryMode=0750

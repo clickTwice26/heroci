@@ -26,6 +26,10 @@ func TestValidationRules(t *testing.T) {
 		{"empty matrix", "  a:\n    matrix: {go: []}\n    steps: [{run: x}]\n", errcode.ConfigInvalid, "at least one value"},
 		{"bad job if", "  a:\n    if: branch ==\n    steps: [{run: x}]\n", errcode.ExpressionSyntax, "line 4: jobs.a.if: expression ends too early"},
 		{"bad step if", "  a:\n    steps:\n      - run: x\n        if: (true\n", errcode.ExpressionSyntax, "missing ')'"},
+		{"bad secret name", "  a:\n    secrets: [db-url]\n    steps: [{run: x}]\n", errcode.ConfigInvalid, "line 4: jobs.a.secrets: \"db-url\" is not a valid"},
+		{"reserved secret", "  a:\n    secrets: [HERO_X]\n    steps: [{run: x}]\n", errcode.ConfigInvalid, "reserved"},
+		{"secret twice", "  a:\n    secrets: [DB, DB]\n    steps: [{run: x}]\n", errcode.ConfigInvalid, "DB is listed twice"},
+		{"secret also in env", "  a:\n    env: {DB: x}\n    secrets: [DB]\n    steps: [{run: x}]\n", errcode.ConfigInvalid, "also set in env"},
 		{"negative timeout", "  a:\n    timeout: -1m\n    steps: [{run: x}]\n", errcode.ConfigInvalid, "must be positive"},
 	}
 	for _, tt := range tests {
@@ -41,6 +45,13 @@ func TestValidationRules(t *testing.T) {
 				t.Errorf("error %q does not contain %q", err, tt.wantMsg)
 			}
 		})
+	}
+}
+
+func TestSecretsReachThePlanParsed(t *testing.T) {
+	f, err := Parse([]byte("version: 1\njobs:\n  a:\n    secrets: [DB, API_KEY]\n    steps: [{run: x}]\n"))
+	if err != nil || len(f.Jobs["a"].Secrets) != 2 {
+		t.Fatalf("secrets = %v, %v", f, err)
 	}
 }
 

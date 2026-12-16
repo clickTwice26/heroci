@@ -1,12 +1,32 @@
 # Running the heroci server
 
 `hero serve` receives GitHub webhooks, queues a run for each push, and runs the pipeline
-from that commit's `hero.yml` on the server. This page sets it up by hand; `hero connect`
-(milestone M7) will do the same steps for you.
+from that commit's `hero.yml` on the server.
 
-> Status: milestone M3. Results are not reported back to GitHub yet (M5), and private
-> repositories need a clone URL the server can already read (for example a deploy key in
-> `~hero/.ssh`). To watch and control runs from your computer, see [cli.md](cli.md).
+## The quick way: `hero connect`
+
+From your computer, in a checkout of the repository to build:
+
+```bash
+hero connect alice@ci.example.com
+```
+
+It shows every step and asks before changing anything, then, over SSH and with sudo on the
+server: installs this `hero` binary (or `--binary` for another OS or CPU), creates the `hero`
+user and directories, the secrets key and a webhook secret, writes a starter `server.yml` for
+this repository, installs the systemd unit, checks the config and starts `hero serve`, and adds
+your user to the `hero` group so the CLI can reach it. It never overwrites `server.yml` or a
+key, so running it again upgrades the binary and changes nothing else. The server needs Linux
+with systemd, and `sudo` for your user.
+
+Then follow steps 5 and 6 below (the webhook and `on.push`), put a TLS proxy in front of
+`127.0.0.1:8080`, and run `hero doctor --server alice@ci.example.com`.
+
+The rest of this page does the same by hand, and explains each piece.
+
+> Private repositories need a clone URL the server can already read (for example a deploy key
+> in `~hero/.ssh`). To watch and control runs from your computer, see [cli.md](cli.md); for
+> backups, health checks and upgrades, see [backup.md](backup.md) and [upgrade.md](upgrade.md).
 
 ## 1. Install
 
@@ -58,7 +78,10 @@ journalctl -u hero -f
 ```
 
 The unit restarts heroci if it exits or stops answering its watchdog, kills any build left
-running if heroci dies, and only lets heroci write to `/var/lib/hero`.
+running if heroci dies, and only lets heroci write to `/var/lib/hero`. It also runs it
+without new privileges, with a read-only system, private `/tmp` and devices, no access to
+home directories, kernel settings, the clock or the hostname, and `UMask=0027` so logs and
+repository mirrors are not world-readable. Builds run under the same rules.
 
 ## 5. Add the webhook on GitHub
 
@@ -113,6 +136,8 @@ never the daemon's own.
 | `systemctl stop hero` | No new webhooks or runs; running runs get `shutdown_grace`, then are interrupted and retried at the next start. |
 | A database upgrade on a new version | The database is copied to `hero.db.backup-v<N>-<time>` first. |
 | heroci hangs | The watchdog stops being fed and systemd restarts it. |
+| The disk dies | Restore the newest backup copied off the machine: [backup.md](backup.md). A daily snapshot is in `data_dir/backups/`. |
+| An upgrade does not start | `hero upgrade` puts the previous binary (and database) back by itself: [upgrade.md](upgrade.md). |
 
 ## Endpoints
 
@@ -135,4 +160,5 @@ The CLI does not use HTTP: it reaches the daemon over SSH through the unix socke
   repos/<owner>/<repo>.git   bare mirrors
   work/<run>/        worktree of a running run
   logs/<run>/attempt-<n>.log
+  backups/           daily snapshots (last 7) and hero backup archives
 ```
