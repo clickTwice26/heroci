@@ -34,7 +34,8 @@ type Job struct {
 	Timeout      time.Duration     `json:"timeout"`
 	AllowFailure bool              `json:"allow_failure,omitempty"`
 	WorkingDir   string            `json:"working_dir,omitempty"`
-	Stage        int               `json:"stage"` // 0 for jobs that need nothing; for display only
+	Secrets      []string          `json:"secrets,omitempty"` // names; values come from the runner
+	Stage        int               `json:"stage"`             // 0 for jobs that need nothing; for display only
 	Steps        []Step            `json:"steps"`
 }
 
@@ -142,6 +143,7 @@ func expandJob(f *config.File, name string) []*Job {
 			Timeout:      orDefault(cj.Timeout, DefaultJobTimeout),
 			AllowFailure: cj.AllowFailure,
 			WorkingDir:   cj.WorkingDir,
+			Secrets:      slices.Clone(cj.Secrets),
 		}
 		if len(combo) > 0 {
 			job.ID = name + "[" + combo.Label() + "]"

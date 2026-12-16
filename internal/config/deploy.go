@@ -36,6 +36,7 @@ func (c *checker) checkDeploy(f *File, env string) {
 		}
 	}
 	c.checkIf(at(p, "when"), d.When)
+	c.checkSecrets(at(p, "secrets"), d.Secrets)
 	if d.Timeout < 0 {
 		c.add(errcode.ConfigInvalid, at(p, "timeout"), "must be positive")
 	}

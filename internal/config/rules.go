@@ -36,6 +36,7 @@ func (c *checker) checkJob(f *File, name string) {
 		c.add(errcode.ConfigInvalid, at(path, "timeout"), "must be positive")
 	}
 	c.checkEnv(at(path, "env"), job.Env)
+	c.checkSecrets(at(path, "secrets"), job.Secrets, f.Env, job.Env)
 	c.checkIf(at(path, "if"), job.If)
 	c.checkNeeds(f, name, job.Needs)
 	c.checkMatrix(at(path, "matrix"), job.Matrix)
@@ -106,6 +107,28 @@ func (c *checker) checkEnv(path []string, env map[string]string) {
 		}
 		if strings.HasPrefix(key, "HERO_") {
 			c.add(errcode.ConfigInvalid, at(path, key), "names starting with HERO_ are reserved for heroci")
+		}
+	}
+}
+
+// checkSecrets checks secret names. A name may not also be set in env:
+// which value a step got would be a guess.
+func (c *checker) checkSecrets(path []string, names []string, envs ...map[string]string) {
+	seen := map[string]bool{}
+	for _, name := range names {
+		switch {
+		case !envKeyPattern.MatchString(name):
+			c.add(errcode.ConfigInvalid, path, "%q is not a valid environment variable name", name)
+		case strings.HasPrefix(name, "HERO_"):
+			c.add(errcode.ConfigInvalid, path, "names starting with HERO_ are reserved for heroci")
+		case seen[name]:
+			c.add(errcode.ConfigInvalid, path, "%s is listed twice", name)
+		}
+		seen[name] = true
+		for _, env := range envs {
+			if _, ok := env[name]; ok {
+				c.add(errcode.ConfigInvalid, path, "%s is also set in env; remove one of them", name)
+			}
 		}
 	}
 }

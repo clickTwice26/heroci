@@ -48,6 +48,7 @@ type Job struct {
 	Timeout      Duration            `yaml:"timeout"`
 	AllowFailure bool                `yaml:"allow_failure"`
 	WorkingDir   string              `yaml:"working_dir"`
+	Secrets      []string            `yaml:"secrets"` // names given to every step, from the server's secret store
 	Steps        []*Step             `yaml:"steps"`
 }
 
@@ -70,6 +71,7 @@ type Deploy struct {
 	Provider string   `yaml:"provider"` // "release" or "script"
 	Timeout  Duration `yaml:"timeout"`  // whole deploy, health checks included (default 30m)
 	Health   *Health  `yaml:"health"`   // must pass, or the deploy is rolled back
+	Secrets  []string `yaml:"secrets"`  // names given to the deploy commands
 
 	// release provider: atomic symlink releases.
 	Files   []string `yaml:"files"`   // paths in the repository, copied into each release

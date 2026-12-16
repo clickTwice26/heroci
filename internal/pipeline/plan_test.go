@@ -106,3 +106,19 @@ func TestBuildUnknownJob(t *testing.T) {
 		t.Fatalf("code = %q, want %s", code, errcode.UnknownJob)
 	}
 }
+
+func TestBuildCarriesSecretNames(t *testing.T) {
+	f, err := config.Parse([]byte("version: 1\njobs:\n  a:\n    secrets: [DB]\n    matrix: {go: ['1', '2']}\n    steps: [{run: x}]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := Build(f, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, job := range plan.Jobs {
+		if len(job.Secrets) != 1 || job.Secrets[0] != "DB" {
+			t.Errorf("%s secrets = %v", job.ID, job.Secrets)
+		}
+	}
+}
