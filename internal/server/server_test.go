@@ -5,6 +5,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/clickTwice26/heroci/internal/github"
+	"github.com/clickTwice26/heroci/internal/rpc"
 	"github.com/clickTwice26/heroci/internal/state"
 	"github.com/clickTwice26/heroci/internal/store"
 )
@@ -59,7 +61,7 @@ func TestServerEndToEnd(t *testing.T) {
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
-	srv, err := New(ctx, cfg, quiet)
+	srv, err := New(ctx, cfg, "test", quiet)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,6 +93,24 @@ func TestServerEndToEnd(t *testing.T) {
 	log, _ := os.ReadFile(filepath.Join(dataDir, "logs", "1", "attempt-1.log"))
 	if !strings.Contains(string(log), "hello from hero") {
 		t.Errorf("run log:\n%s", log)
+	}
+
+	// The CLI's view, through the control socket.
+	conn, err := net.Dial("unix", SocketPath(dataDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := rpc.NewClient(conn)
+	var runs []store.Run
+	if err := client.Call(ctx, "runs.list", nil, &runs); err != nil || len(runs) != 1 || runs[0].State != state.Success {
+		t.Errorf("runs.list over the socket = %+v, %v", runs, err)
+	}
+	_ = client.Close()
+
+	// A second daemon on the same data directory must refuse to start.
+	if second, err := New(ctx, cfg, "test", quiet); err == nil {
+		_ = second.db.Close()
+		t.Error("a second hero serve started on the same data directory")
 	}
 
 	cancel()
