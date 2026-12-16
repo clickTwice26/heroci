@@ -61,6 +61,10 @@ hero cancel 42
 
 See [docs/cli.md](docs/cli.md).
 
+With a GitHub App, every run shows up as a `heroci` check on its commit and pull request,
+failing lines are marked in the diff, and a badge is one line of markdown away. See
+[docs/github.md](docs/github.md).
+
 ## Deploy
 
 Add a `deploy:` section and passing runs go live: copied into a new release, migrated,

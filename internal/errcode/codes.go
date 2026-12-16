@@ -73,7 +73,7 @@ var table = []Info{
 		"At least one job failed. The summary lists which ones; their logs explain why."},
 
 	{WebhookSignature, "Webhook signature is missing or wrong",
-		"The webhook secret in GitHub must equal `webhook_secret` for the repository in server.yml. Copy it again into the GitHub webhook settings."},
+		"The webhook secret in GitHub must equal the content of `webhook_secret_file` for the repository in server.yml. Copy it again into the GitHub webhook settings."},
 	{WebhookPayload, "Webhook payload could not be read",
 		"Set the GitHub webhook content type to application/json. Payloads over the size limit are rejected."},
 	{ServerConfig, "Server configuration is invalid",
