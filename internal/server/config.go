@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -31,9 +32,13 @@ type Config struct {
 	ShutdownGrace config.Duration `yaml:"shutdown_grace"` // time running runs get to finish on stop
 	// ReconcileEvery is how often branch heads are compared with what was
 	// built, to catch pushes whose webhook never arrived.
-	ReconcileEvery config.Duration  `yaml:"reconcile_every"`
-	GitHub         *GitHub          `yaml:"github"` // optional: report runs as check runs
-	Repos          map[string]*Repo `yaml:"repos"`  // "owner/name" → settings
+	ReconcileEvery config.Duration `yaml:"reconcile_every"`
+	GitHub         *GitHub         `yaml:"github"` // optional: report runs as check runs
+	// SecretsKeyFile is the key that seals secrets (hero keygen). Default:
+	// the systemd credential secrets.key if there is one, else
+	// /etc/hero/secrets.key. Without it, secrets cannot be set or used.
+	SecretsKeyFile string           `yaml:"secrets_key_file"`
+	Repos          map[string]*Repo `yaml:"repos"` // "owner/name" → settings
 }
 
 // Repo is one repository heroci builds.
@@ -88,6 +93,21 @@ func (c *Config) fillDefaults() {
 	if c.ShutdownGrace == 0 {
 		c.ShutdownGrace = config.Duration(5 * time.Minute)
 	}
+	if c.SecretsKeyFile == "" {
+		c.SecretsKeyFile = defaultKeyFile(os.Getenv("CREDENTIALS_DIRECTORY"))
+	}
+}
+
+// defaultKeyFile prefers the key systemd hands over with
+// LoadCredential=secrets.key: it can stay readable only by root on disk.
+func defaultKeyFile(credentialsDir string) string {
+	if credentialsDir != "" {
+		path := filepath.Join(credentialsDir, "secrets.key")
+		if _, err := os.Stat(path); err == nil { //nolint:gosec // systemd sets CREDENTIALS_DIRECTORY, not a user
+			return path
+		}
+	}
+	return "/etc/hero/secrets.key"
 }
 
 // validate returns every problem, and loads secrets as it goes.

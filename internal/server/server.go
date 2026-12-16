@@ -66,7 +66,12 @@ func (s *Server) prepare(ctx context.Context, dirs map[string]string) error {
 	if err != nil {
 		return err
 	}
+	vault, err := openVault(s.db, s.cfg.SecretsKeyFile)
+	if err != nil {
+		return err
+	}
 	deps := worker.Deps{
+		Secrets:  vault.resolve,
 		DB:       s.db,
 		Mirrors:  workspace.NewMirrors(dirs["repos"]),
 		CloneURL: s.cfg.CloneURL,
@@ -90,6 +95,8 @@ func (s *Server) prepare(ctx context.Context, dirs map[string]string) error {
 		LogDir: dirs["logs"], WorkDir: dirs["work"], Logger: s.logger,
 	}
 	s.api = &api{
+		vault:   vault,
+		logger:  s.logger,
 		cfg:     s.cfg,
 		version: s.version,
 		db:      s.db,
