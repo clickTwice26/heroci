@@ -40,7 +40,7 @@ jobs:
 | `needs` | job | Jobs that must succeed first. |
 | `if` | job, step | A condition; see Conditions below. |
 | `env` | file, job, step | Environment variables. Later ones win: file, then job, then step. |
-| `matrix` | job | Runs the job once per combination, e.g. `{ go: ["1.26", "1.27"] }`. Each value is in `$MATRIX_GO`. |
+| `matrix` | job | Runs the job once per combination, e.g. `{ go: ["1.26", "1.27"] }`. Each value is in `$HERO_MATRIX_GO`. |
 | `timeout` | job, step | Default 60m for a job, 15m for a step. Nothing runs without a time limit. |
 | `allow_failure` | job, step | A failure is shown, but does not fail the run. |
 | `working_dir` | job, step | Directory to run in, relative to the repository. |
@@ -53,6 +53,7 @@ Every step also gets `CI=true` and `HERO_*` variables:
 - `HERO_BRANCH`
 - `HERO_JOB` and `HERO_JOB_ID`
 - `HERO_WORKSPACE`
+- `HERO_MATRIX_<KEY>` for each matrix value
 
 ## Conditions
 
