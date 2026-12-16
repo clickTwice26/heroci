@@ -24,14 +24,15 @@ internal/workspace  git: facts about a checkout, bare mirrors, per-run worktrees
 internal/errcode    stable error codes (HERO-Exxxx) shown to users and documented
 
 internal/state      the run life cycle as an explicit state machine (pure, no I/O)
-internal/store      SQLite: runs, audit trail, deliveries, deploys, environments; migrations
-internal/github     webhook signature check and push event parsing
+internal/store      SQLite: runs, audit trail, deliveries, outbox, deploys, environments; migrations
+internal/github     webhooks (signature, push, pull_request), App sign-in, check runs, annotations
+internal/report     delivers the outbox to GitHub as check runs, with retries
 internal/inbox      durable on-disk inbox of webhook deliveries
 internal/worker     claims queued runs and executes them, then deploys; crash recovery at startup
 internal/deploy     deploy engine: providers, health checks, rollback, deploy crash recovery
 internal/systemd    sd_notify: ready, watchdog, stopping
 internal/rpc        JSON-lines protocol between the CLI and hero serve
-internal/server     hero serve: server.yml, webhook endpoint, CLI API, wiring, shutdown
+internal/server     hero serve: server.yml, webhooks, reconciliation, badges, CLI API, shutdown
 test/chaos          kills a real hero serve with SIGKILL and checks recovery
 test/e2e            drives a real hero serve with the real CLI
 ```
@@ -44,6 +45,7 @@ cli ──▶ server ──▶ worker ──▶ runner ──▶ pipeline ──
  │        │          ├──▶ deploy ──▶ store, runner, config
  │        │          ├──▶ store ──▶ state
  │        │          └──▶ workspace
+ │        ├──▶ report ──▶ github, store
  │        ├──▶ inbox, github, systemd, rpc
  └──▶ runner, pipeline, workspace, rpc
 (errcode is used by all)
@@ -72,7 +74,9 @@ cli ──▶ server ──▶ worker ──▶ runner ──▶ pipeline ──
    back to `queued` or to `failed` after `max_attempts`, and removes leftover worktrees.
 
 Every state change goes through `store.MoveRun`, which checks `state.CanMove` and writes an
-audit entry in the same transaction.
+audit entry and an outbox row in the same transaction. `report.Reporter` drains the outbox,
+creating or updating the run's GitHub check run from the run's current state.
+`server.reconciler` compares branch heads with what was built and queues missed pushes.
 
 ## Flow of a CLI command (`hero logs -f 42`)
 
