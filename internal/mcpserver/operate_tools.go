@@ -19,10 +19,11 @@ type changeRunIn struct {
 }
 
 type triggerIn struct {
-	Repo   string `json:"repo" jsonschema:"owner/name, as in server.yml"`
-	Branch string `json:"branch" jsonschema:"runs the commit this branch points to now"`
-	Reason string `json:"reason" jsonschema:"why, in a few words; recorded in the audit trail"`
-	DryRun bool   `json:"dry_run,omitempty" jsonschema:"only say what would happen"`
+	Repo   string            `json:"repo" jsonschema:"owner/name, as in server.yml"`
+	Branch string            `json:"branch" jsonschema:"runs the commit this branch points to now"`
+	Reason string            `json:"reason" jsonschema:"why, in a few words; recorded in the audit trail"`
+	Inputs map[string]string `json:"inputs,omitempty" jsonschema:"values for hero.yml's on.manual.inputs, by name"`
+	DryRun bool              `json:"dry_run,omitempty" jsonschema:"only say what would happen"`
 }
 
 type envIn struct {
@@ -57,7 +58,7 @@ func (h *handlers) addOperateTools(s *mcp.Server) {
 			return nil, changeOut{DryRun: true, WouldDo: fmt.Sprintf("queue a run of %s at the commit %s points to now, then deploy as hero.yml says", in.Repo, in.Branch)}, nil
 		}
 		var run store.Run
-		err := h.call(ctx, req, "runs.trigger", server.TriggerParams{Repo: in.Repo, Branch: in.Branch, Reason: in.Reason}, &run)
+		err := h.call(ctx, req, "runs.trigger", server.TriggerParams{Repo: in.Repo, Branch: in.Branch, Reason: in.Reason, Inputs: in.Inputs}, &run)
 		return nil, changeOut{Run: &run}, err
 	})
 
