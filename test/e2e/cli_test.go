@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -117,8 +118,9 @@ func (w *world) git(dir string, args ...string) {
 	}
 }
 
-// serve starts hero serve and waits until it is ready.
-func (w *world) serve() {
+// serve starts hero serve and waits until it is ready. stop ends it the
+// way systemd does, with SIGTERM.
+func (w *world) serve() (stop func()) {
 	w.t.Helper()
 	cmd := exec.Command(heroBinary, "serve", "--config", filepath.Join(w.dir, "server.yml"))
 	stderr, err := cmd.StderrPipe()
@@ -143,6 +145,7 @@ func (w *world) serve() {
 	case <-time.After(30 * time.Second):
 		w.t.Fatal("hero serve did not become ready")
 	}
+	return func() { _ = cmd.Process.Signal(syscall.SIGTERM); _ = cmd.Wait() }
 }
 
 // hero runs a CLI command and returns its exit code and output.
