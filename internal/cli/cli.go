@@ -151,6 +151,12 @@ func (a *App) newFlags(cmd string) *flag.FlagSet {
 	return fs
 }
 
+// listFlag is a flag that may be given more than once, like --input.
+type listFlag []string
+
+func (l *listFlag) String() string     { return strings.Join(*l, ", ") }
+func (l *listFlag) Set(v string) error { *l = append(*l, v); return nil }
+
 // parseFlags parses args and turns flag errors into usage errors.
 func parseFlags(fs *flag.FlagSet, args []string) error {
 	if err := fs.Parse(args); err != nil {

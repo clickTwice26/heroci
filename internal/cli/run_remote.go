@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/clickTwice26/heroci/internal/errcode"
+	"github.com/clickTwice26/heroci/internal/pipeline"
 	"github.com/clickTwice26/heroci/internal/server"
 	"github.com/clickTwice26/heroci/internal/store"
 	"github.com/clickTwice26/heroci/internal/workspace"
@@ -14,8 +15,9 @@ import (
 // commit a branch points to there, and follow its log.
 type remoteRun struct {
 	remote remoteFlags
-	repo   string // default: from the origin remote
-	branch string // default: the checked-out branch
+	repo   string   // default: from the origin remote
+	branch string   // default: the checked-out branch
+	inputs []string // --input name=value
 }
 
 func (r remoteRun) run(ctx context.Context, app *App, jobs []string) error {
@@ -29,13 +31,18 @@ func (r remoteRun) run(ctx context.Context, app *App, jobs []string) error {
 		return errcode.New(errcode.Usage, "cannot tell which repository and branch to run: pass --repo owner/name and --branch name")
 	}
 
+	inputs, err := pipeline.ParseInputs(r.inputs)
+	if err != nil {
+		return err
+	}
+
 	client, err := r.remote.connect(ctx, app)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = client.Close() }()
 	var run store.Run
-	if err := client.Call(ctx, "runs.trigger", server.TriggerParams{Repo: repo, Branch: branch}, &run); err != nil {
+	if err := client.Call(ctx, "runs.trigger", server.TriggerParams{Repo: repo, Branch: branch, Inputs: inputs}, &run); err != nil {
 		return err
 	}
 

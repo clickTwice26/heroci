@@ -152,3 +152,30 @@ func TestExecuteCancelledIsInterrupted(t *testing.T) {
 		t.Errorf("outcome = %+v, want interrupted", got)
 	}
 }
+
+func TestExecuteManualInputs(t *testing.T) {
+	const withInputs = `version: 1
+on: { manual: { inputs: { level: { default: quick, options: [quick, full] } } } }
+jobs:
+  test:
+    steps:
+      - run: test "$HERO_INPUT_LEVEL" = full
+`
+	e := newEnv(t)
+	sha := e.commit(withInputs)
+	for _, tt := range []struct {
+		inputs store.Inputs
+		want   state.Run
+		reason string
+	}{
+		{store.Inputs{"level": "full"}, state.Success, ""},
+		{nil, state.Failed, "failed jobs"}, // default "quick" fails the step
+		{store.Inputs{"level": "huge"}, state.Failed, "not one of"},
+	} {
+		run := e.queue("acme/app", sha)
+		run.Event, run.Inputs = "manual", tt.inputs
+		if got := e.deps.execute(context.Background(), run); got.state != tt.want || !strings.Contains(got.reason, tt.reason) {
+			t.Errorf("inputs %v: outcome = %+v, want %s (%q)", tt.inputs, got, tt.want, tt.reason)
+		}
+	}
+}

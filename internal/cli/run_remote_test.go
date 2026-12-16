@@ -5,6 +5,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -32,11 +33,11 @@ func TestRunRemote(t *testing.T) {
 	}))
 	env := map[string]string{"HERO_SERVER": target}
 
-	code, out, errOut := remoteCLI(t, env, "run", "--remote", "--repo", "acme/app", "--branch", "release/1.0")
+	code, out, errOut := remoteCLI(t, env, "run", "--remote", "--repo", "acme/app", "--branch", "release/1.0", "--input", "level=full")
 	if code != ExitOK {
 		t.Fatalf("exit %d: %s", code, errOut)
 	}
-	if got != (server.TriggerParams{Repo: "acme/app", Branch: "release/1.0"}) {
+	if !reflect.DeepEqual(got, server.TriggerParams{Repo: "acme/app", Branch: "release/1.0", Inputs: map[string]string{"level": "full"}}) {
 		t.Errorf("trigger params = %+v", got)
 	}
 	if out != "build | done\n" || !strings.Contains(errOut, "queued run 50") {

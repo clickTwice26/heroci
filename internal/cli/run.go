@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/clickTwice26/heroci/internal/errcode"
+	"github.com/clickTwice26/heroci/internal/pipeline"
 	"github.com/clickTwice26/heroci/internal/runner"
 	"github.com/clickTwice26/heroci/internal/secrets"
 	"github.com/clickTwice26/heroci/internal/workspace"
@@ -23,6 +24,8 @@ func runRun(ctx context.Context, app *App, args []string) error {
 	file := fileFlag(fs)
 	parallel := fs.Int("parallel", 0, "most jobs to run at once (default: number of CPUs)")
 	asJSON := fs.Bool("json", false, "print the result as JSON on stdout (logs go to stderr)")
+	var inputs listFlag
+	fs.Var(&inputs, "input", "`name=value` for one of hero.yml's on.manual.inputs; repeat for more")
 	noSkip := fs.Bool("no-skip", false, "run steps with `inputs:` even when their inputs are unchanged")
 	remote := fs.Bool("remote", false, "run on the server instead of this machine, for the commit the branch points to there")
 	var r remoteRun
@@ -34,10 +37,23 @@ func runRun(ctx context.Context, app *App, args []string) error {
 	}
 	if *remote {
 		r.remote.json = *asJSON
+		r.inputs = inputs
 		return r.run(ctx, app, fs.Args())
 	}
 
-	plan, err := app.buildPlan(*file, fs.Args())
+	f, err := app.loadConfig(*file)
+	if err != nil {
+		return err
+	}
+	given, err := pipeline.ParseInputs(inputs)
+	if err != nil {
+		return err
+	}
+	resolved, err := pipeline.ResolveInputs(f, pipeline.EventManual, given)
+	if err != nil {
+		return err
+	}
+	plan, err := pipeline.Build(f, fs.Args())
 	if err != nil {
 		return err
 	}
@@ -61,6 +77,7 @@ func runRun(ctx context.Context, app *App, args []string) error {
 		Log:      log,
 		Secrets:  values,
 		SkipDir:  localSkipDir(app.Dir, *noSkip),
+		Inputs:   resolved,
 	})
 
 	if *asJSON {

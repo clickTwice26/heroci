@@ -95,6 +95,10 @@ func (d Deps) prepareAndRun(ctx context.Context, run store.Run, work string, log
 	if ok, reason := pipeline.Triggered(f, run.Event, run.Ref, run.Base); !ok {
 		return outcome{state.Skipped, reason}
 	}
+	inputs, err := pipeline.ResolveInputs(f, run.Event, run.Inputs)
+	if err != nil {
+		return outcome{state.Failed, err.Error()}
+	}
 	plan, err := pipeline.Build(f, nil)
 	if err != nil {
 		return outcome{state.Failed, err.Error()}
@@ -120,6 +124,7 @@ func (d Deps) prepareAndRun(ctx context.Context, run store.Run, work string, log
 		Log:     log,
 		Grace:   d.Grace,
 		SkipDir: d.skipDir(run.Repo),
+		Inputs:  inputs,
 	})
 	if ctx.Err() != nil {
 		return stopped(ctx)
