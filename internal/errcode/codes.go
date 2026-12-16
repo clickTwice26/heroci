@@ -36,6 +36,9 @@ const (
 	RunNotFound        Code = "HERO-E4004"
 	RunFinished        Code = "HERO-E4005"
 	Internal           Code = "HERO-E4006"
+
+	GitHubAuth Code = "HERO-E5001"
+	GitHubAPI  Code = "HERO-E5002"
 )
 
 // table is the documentation of every code. Keep it sorted by code.
@@ -90,4 +93,9 @@ var table = []Info{
 		"Only queued or running runs can be cancelled. Use `hero rerun` to run it again."},
 	{Internal, "The server could not complete the request",
 		"Something failed on the server. Its log has the details: `journalctl -u hero`."},
+
+	{GitHubAuth, "Could not sign in to GitHub",
+		"Check `github.app_id` and `github.private_key_file` (or `github.token_file`) in server.yml, and that the GitHub App is installed on the repository."},
+	{GitHubAPI, "GitHub refused a request",
+		"heroci keeps retrying temporary failures. A permanent one usually means the GitHub App lacks a permission: it needs checks:write and contents:read."},
 }
