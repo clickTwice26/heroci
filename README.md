@@ -7,7 +7,8 @@ and deploys it safely with automatic rollback. You control it from your laptop w
 `hero` binary — or let an AI agent do it through the built-in MCP server.
 
 > **Status: early development.** Done: M0 (foundation), M1 (local pipeline engine), M2
-> (reliable server core: webhooks, queue, crash recovery) and M3 (CLI ↔ server over SSH).
+> (reliable server core), M3 (CLI ↔ server over SSH), M4 (safe deploys), M5 (GitHub checks)
+> and M6 (docs and MCP for AI agents).
 > Nothing here is ready for production yet. See [PLAN.md](PLAN.md) for the full design and roadmap.
 
 ## Why
@@ -87,6 +88,17 @@ hero freeze production --reason "launch day"
 ```
 
 See [docs/deploy.md](docs/deploy.md).
+
+## Docs and AI agents
+
+```bash
+hero docs                          # all docs in your browser, offline, for this exact version
+hero docs --search "rollback"      # or in the terminal
+claude mcp add heroci -- hero mcp --server hero@ci.example.com
+```
+
+`hero mcp` lets an AI agent search the docs, validate `hero.yml`, read runs and logs and, if
+you allow it, rerun or cancel. See [docs/agents.md](docs/agents.md).
 
 ## Contributing
 
