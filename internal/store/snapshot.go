@@ -67,3 +67,16 @@ func KnownSchema() int {
 	}
 	return len(list)
 }
+
+// QuickCheck runs SQLite's quick integrity check on the open database and
+// returns its schema version. It is fast enough to run while serving.
+func (db *DB) QuickCheck(ctx context.Context) (schema int, err error) {
+	var result string
+	if err := db.sql.QueryRowContext(ctx, "PRAGMA quick_check").Scan(&result); err != nil {
+		return 0, fmt.Errorf("check database: %w", err)
+	}
+	if result != "ok" {
+		return 0, fmt.Errorf("database is damaged: %s", result)
+	}
+	return db.SchemaVersion(ctx)
+}

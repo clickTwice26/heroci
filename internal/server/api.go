@@ -56,6 +56,8 @@ func (a *api) handle(ctx context.Context, method string, params json.RawMessage,
 	switch method {
 	case "hello":
 		return Hello{Version: a.version, Protocol: rpc.Version}, nil
+	case "doctor":
+		return a.doctor(ctx), nil
 	case "runs.list":
 		var f store.RunFilter
 		if err := decode(params, &f); err != nil {

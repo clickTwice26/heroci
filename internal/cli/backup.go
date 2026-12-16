@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	iofs "io/fs"
-	"net"
 	"os"
 	"path/filepath"
 	"time"
@@ -112,7 +111,7 @@ func runRestore(ctx context.Context, app *App, args []string) error {
 	r, err := backup.Restore(ctx, archive, backup.Target{
 		DBPath:     filepath.Join(cfg.DataDir, "hero.db"),
 		ConfigPath: *configPath,
-		Running:    func() bool { return serverRunning(server.SocketPath(cfg.DataDir)) },
+		Running:    func() bool { return server.Running(cfg.DataDir) },
 		KeyPaths: func() ([]string, error) {
 			data, err := os.ReadFile(*configPath)
 			if err != nil {
@@ -137,14 +136,4 @@ func runRestore(ctx context.Context, app *App, args []string) error {
 	}
 	fmt.Fprintln(app.Stdout, "Next: hero doctor, then sudo systemctl start hero")
 	return nil
-}
-
-// serverRunning reports whether hero serve answers on its control socket.
-func serverRunning(socket string) bool {
-	conn, err := net.DialTimeout("unix", socket, time.Second)
-	if err != nil {
-		return false
-	}
-	_ = conn.Close()
-	return true
 }
