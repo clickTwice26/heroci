@@ -24,8 +24,8 @@ func (g *GitHub) validate() []string {
 	if g.APIURL == "" {
 		g.APIURL = github.DefaultAPIURL
 	}
-	if u, err := url.Parse(g.APIURL); err != nil || u.Scheme != "https" || u.Host == "" {
-		return []string{prefix + "api_url must be an https:// URL"}
+	if !secureURL(g.APIURL) {
+		return []string{prefix + "api_url must be an https:// URL (http:// only on this machine)"}
 	}
 	app := g.AppID != 0 || g.PrivateKeyFile != ""
 	switch {
@@ -65,4 +65,18 @@ func (c *Config) API() *github.API {
 func (c *Config) Reports(repo string) bool {
 	r := c.Repos[repo]
 	return c.GitHub != nil && r != nil && (r.Report == nil || *r.Report)
+}
+
+// secureURL accepts https, and plain http only to this machine: tokens
+// must never cross a network unencrypted.
+func secureURL(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	switch u.Hostname() {
+	case "127.0.0.1", "::1", "localhost":
+		return u.Scheme == "https" || u.Scheme == "http"
+	}
+	return u.Scheme == "https"
 }

@@ -91,3 +91,20 @@ func TestRepoReportOff(t *testing.T) {
 		t.Error("report: false ignored")
 	}
 }
+
+func TestSecureURL(t *testing.T) {
+	for raw, want := range map[string]bool{
+		"https://api.github.com":         true,
+		"https://ghe.example.com/api/v3": true,
+		"http://127.0.0.1:9000":          true,
+		"http://localhost:9000":          true,
+		"http://ghe.example.com":         false,
+		"http://127.0.0.1.evil.com":      false,
+		"ftp://localhost":                false,
+		"not a url":                      false,
+	} {
+		if got := secureURL(raw); got != want {
+			t.Errorf("secureURL(%q) = %v", raw, got)
+		}
+	}
+}
