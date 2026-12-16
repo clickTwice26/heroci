@@ -30,6 +30,8 @@ type Options struct {
 	// SkipDir keeps the fingerprints of steps with `inputs:`, so unchanged
 	// steps are skipped in later runs. Empty: steps are never skipped.
 	SkipDir string
+	// Inputs are the run's resolved inputs (pipeline.ResolveInputs).
+	Inputs map[string]string
 }
 
 // runJob runs the steps of one job in order and returns its status.
@@ -166,6 +168,9 @@ func exprVars(job *pipeline.Job, opts Options) map[string]string {
 	for key, value := range job.Matrix {
 		vars["matrix."+key] = value
 	}
+	for name, value := range opts.Inputs {
+		vars["inputs."+name] = value
+	}
 	return vars
 }
 
@@ -203,7 +208,7 @@ func SecretsFromEnv(plan *pipeline.Plan, env []string) map[string]string {
 }
 
 // stepEnv builds a step's environment. Later layers win:
-// base environment, HERO_* variables, job env (with matrix), step env,
+// base environment, HERO_* variables and inputs, job env (with matrix), step env,
 // then the job's secrets.
 func stepEnv(job *pipeline.Job, step *pipeline.Step, opts Options) []string {
 	env := map[string]string{}
@@ -223,6 +228,9 @@ func stepEnv(job *pipeline.Job, step *pipeline.Step, opts Options) []string {
 		"HERO_JOB_ID":    job.ID,
 		"HERO_WORKSPACE": opts.Dir,
 	})
+	for name, value := range opts.Inputs {
+		env[pipeline.InputEnvName(name)] = value
+	}
 	maps.Copy(env, job.Env)
 	maps.Copy(env, step.Env)
 	for _, name := range job.Secrets { // validation keeps these apart from env
