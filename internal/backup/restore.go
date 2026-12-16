@@ -202,7 +202,7 @@ func replaceDB(newDB, dbPath string) (old string, err error) {
 	if err := os.Rename(newDB, dbPath); err != nil {
 		return old, fmt.Errorf("put the restored database in place: %w", err)
 	}
-	matchOwner(dbPath, filepath.Dir(dbPath))
+	MatchOwner(dbPath, filepath.Dir(dbPath))
 	return old, nil
 }
 
@@ -224,7 +224,7 @@ func placeFile(src, dest string, mode os.FileMode, ownerOf string) (string, erro
 		if err := os.WriteFile(dest, data, mode); err != nil { //nolint:gosec // dest is the config path or a key path server.yml names
 			return "", fmt.Errorf("restore %s: %w", dest, err)
 		}
-		matchOwner(dest, ownerOf) // hero serve must be able to read it
+		MatchOwner(dest, ownerOf) // hero serve must be able to read it
 		return "restored " + dest, nil
 	case err != nil:
 		return "", fmt.Errorf("read %s: %w", dest, err)

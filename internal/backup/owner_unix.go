@@ -7,9 +7,9 @@ import (
 	"syscall"
 )
 
-// matchOwner gives path the owner of dir, when run as root: restore runs
+// MatchOwner gives path the owner of dir, when run as root: restore runs
 // with sudo, but hero serve must be able to write the database.
-func matchOwner(path, dir string) {
+func MatchOwner(path, dir string) {
 	info, err := os.Stat(dir)
 	if err != nil || os.Geteuid() != 0 {
 		return

@@ -2,4 +2,5 @@
 
 package backup
 
-func matchOwner(string, string) {}
+// MatchOwner does nothing on this system.
+func MatchOwner(string, string) {}
