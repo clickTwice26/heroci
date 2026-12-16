@@ -61,6 +61,10 @@ type Step struct {
 	Timeout      Duration          `yaml:"timeout"`
 	AllowFailure bool              `yaml:"allow_failure"`
 	WorkingDir   string            `yaml:"working_dir"`
+	// Inputs are file patterns. When set, the step is skipped if the files
+	// matching them, the command and its env are the same as at the step's
+	// last success.
+	Inputs []string `yaml:"inputs"`
 }
 
 // Deploy says how to deploy a successful run to one environment. Deploys

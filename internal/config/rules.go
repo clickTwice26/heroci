@@ -9,6 +9,7 @@ import (
 
 	"github.com/clickTwice26/heroci/internal/errcode"
 	"github.com/clickTwice26/heroci/internal/expr"
+	"github.com/clickTwice26/heroci/internal/glob"
 )
 
 var (
@@ -87,6 +88,16 @@ func (c *checker) checkStep(path []string, step *Step) {
 	}
 	c.checkEnv(at(path, "env"), step.Env)
 	c.checkIf(at(path, "if"), step.If)
+	c.checkPatterns(at(path, "inputs"), step.Inputs)
+}
+
+// checkPatterns checks file patterns such as inputs, cache and artifact paths.
+func (c *checker) checkPatterns(path []string, patterns []string) {
+	for _, pattern := range patterns {
+		if err := glob.Valid(pattern); err != nil {
+			c.add(errcode.ConfigInvalid, path, "%v", err)
+		}
+	}
 }
 
 // checkIf catches syntax errors early. Names are checked when the

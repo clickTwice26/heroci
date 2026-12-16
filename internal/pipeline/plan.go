@@ -48,6 +48,7 @@ type Step struct {
 	Timeout      time.Duration     `json:"timeout"`
 	AllowFailure bool              `json:"allow_failure,omitempty"`
 	WorkingDir   string            `json:"working_dir,omitempty"`
+	Inputs       []string          `json:"inputs,omitempty"` // file patterns; see config.Step
 }
 
 // Build makes a plan from a validated file. If only is not empty, the plan
@@ -172,6 +173,7 @@ func buildStep(cs *config.Step) Step {
 		Timeout:      orDefault(cs.Timeout, DefaultStepTimeout),
 		AllowFailure: cs.AllowFailure,
 		WorkingDir:   cs.WorkingDir,
+		Inputs:       slices.Clone(cs.Inputs),
 	}
 }
 

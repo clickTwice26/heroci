@@ -94,7 +94,11 @@
         "env": { "$ref": "#/$defs/env" },
         "timeout": { "$ref": "#/$defs/duration", "description": "Default 15m." },
         "allow_failure": { "type": "boolean" },
-        "working_dir": { "type": "string" }
+        "working_dir": { "type": "string" },
+        "inputs": {
+          "type": "array", "minItems": 1, "items": { "type": "string" },
+          "description": "File patterns (\"**/*.go\", \"go.sum\"). The step is skipped when these files, its command and env are unchanged since its last success."
+        }
       }
     },
     "deploy": {

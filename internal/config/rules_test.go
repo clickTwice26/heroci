@@ -30,6 +30,8 @@ func TestValidationRules(t *testing.T) {
 		{"reserved secret", "  a:\n    secrets: [HERO_X]\n    steps: [{run: x}]\n", errcode.ConfigInvalid, "reserved"},
 		{"secret twice", "  a:\n    secrets: [DB, DB]\n    steps: [{run: x}]\n", errcode.ConfigInvalid, "DB is listed twice"},
 		{"secret also in env", "  a:\n    env: {DB: x}\n    secrets: [DB]\n    steps: [{run: x}]\n", errcode.ConfigInvalid, "also set in env"},
+		{"absolute input", "  a:\n    steps:\n      - run: x\n        inputs: [/etc/passwd]\n", errcode.ConfigInvalid, "must be relative"},
+		{"input outside repo", "  a:\n    steps:\n      - run: x\n        inputs: [../x]\n", errcode.ConfigInvalid, ".. segment"},
 		{"negative timeout", "  a:\n    timeout: -1m\n    steps: [{run: x}]\n", errcode.ConfigInvalid, "must be positive"},
 	}
 	for _, tt := range tests {
