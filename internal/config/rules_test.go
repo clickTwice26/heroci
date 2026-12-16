@@ -63,3 +63,20 @@ func TestJobNamesAreSorted(t *testing.T) {
 		t.Errorf("JobNames = %s", got)
 	}
 }
+
+func TestConcurrencyRules(t *testing.T) {
+	const jobs = "jobs:\n  a:\n    steps: [{run: x}]\n"
+	for _, tt := range []struct{ yaml, wantMsg string }{
+		{"concurrency: {group: ''}\n", "a group name is required"},
+		{"concurrency: {group: 'deploy-${sha}'}\n", "unknown ${sha}"},
+	} {
+		_, err := Parse([]byte("version: 1\n" + tt.yaml + jobs))
+		if err == nil || !strings.Contains(err.Error(), tt.wantMsg) {
+			t.Errorf("%q: error %v, want %q", tt.yaml, err, tt.wantMsg)
+		}
+	}
+	f, err := Parse([]byte("version: 1\nconcurrency: {group: 'deploy-${branch}', cancel_in_progress: true}\n" + jobs))
+	if err != nil || f.Concurrency == nil || !f.Concurrency.CancelInProgress {
+		t.Fatalf("valid concurrency: %+v, %v", f, err)
+	}
+}

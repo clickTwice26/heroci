@@ -15,11 +15,13 @@ const SupportedVersion = 1
 
 // File is a parsed hero.yml.
 type File struct {
-	Version int                `yaml:"version"`
-	On      Triggers           `yaml:"on"`
-	Env     map[string]string  `yaml:"env"`
-	Jobs    map[string]*Job    `yaml:"jobs"`
-	Deploy  map[string]*Deploy `yaml:"deploy"` // environment name → how to deploy there
+	Version int               `yaml:"version"`
+	On      Triggers          `yaml:"on"`
+	Env     map[string]string `yaml:"env"`
+	// Concurrency keeps runs of one group from running at the same time.
+	Concurrency *Concurrency       `yaml:"concurrency"`
+	Jobs        map[string]*Job    `yaml:"jobs"`
+	Deploy      map[string]*Deploy `yaml:"deploy"` // environment name → how to deploy there
 }
 
 // Triggers says which events start the pipeline on the server.
@@ -30,6 +32,18 @@ type Triggers struct {
 	Tag         []string      `yaml:"tag"`      // tag name patterns, e.g. "v*"
 	Schedule    []string      `yaml:"schedule"` // cron expressions
 }
+
+// Concurrency names a group of runs of which only one runs at a time,
+// on the server. A newer run waits for the running one, or cancels it
+// with CancelInProgress; an older run still waiting is cancelled.
+type Concurrency struct {
+	// Group may use ${branch}, ${event} and ${repo}, e.g. "deploy-${branch}".
+	Group            string `yaml:"group"`
+	CancelInProgress bool   `yaml:"cancel_in_progress"`
+}
+
+// GroupVars are the names a concurrency group may use as ${name}.
+var GroupVars = []string{"branch", "event", "repo"}
 
 // BranchFilter limits a trigger to some branches and changed paths.
 // Empty lists mean "any".

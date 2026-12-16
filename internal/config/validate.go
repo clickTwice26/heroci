@@ -65,6 +65,7 @@ func validate(f *File, root *yaml.Node) error {
 		c.add(errcode.ConfigInvalid, []string{"jobs"}, "at least one job is required")
 	}
 	c.checkEnv([]string{"env"}, f.Env)
+	c.checkConcurrency(f.Concurrency)
 	for _, name := range JobNames(f) {
 		c.checkJob(f, name)
 	}

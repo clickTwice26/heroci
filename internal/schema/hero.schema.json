@@ -20,6 +20,16 @@
       }
     },
     "env": { "$ref": "#/$defs/env", "description": "Environment variables for every step." },
+    "concurrency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["group"],
+      "description": "Only one run of a group runs at a time on the server. A newer run waits, and an older one still waiting is cancelled.",
+      "properties": {
+        "group": { "type": "string", "minLength": 1, "description": "Group name; may use ${branch}, ${event} and ${repo}, e.g. \"deploy-${branch}\"." },
+        "cancel_in_progress": { "type": "boolean", "description": "A newer run cancels the running one instead of waiting." }
+      }
+    },
     "jobs": {
       "type": "object",
       "minProperties": 1,

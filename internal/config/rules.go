@@ -164,3 +164,22 @@ func sortedKeys[V any](m map[string]V) []string {
 func at(path []string, more ...string) []string {
 	return append(slices.Clone(path), more...)
 }
+
+// groupVar finds ${name} in a concurrency group.
+var groupVar = regexp.MustCompile(`\$\{([^}]*)\}`)
+
+func (c *checker) checkConcurrency(conc *Concurrency) {
+	if conc == nil {
+		return
+	}
+	path := []string{"concurrency", "group"}
+	if strings.TrimSpace(conc.Group) == "" {
+		c.add(errcode.ConfigInvalid, path, "a group name is required, e.g. \"deploy-${branch}\"")
+		return
+	}
+	for _, m := range groupVar.FindAllStringSubmatch(conc.Group, -1) {
+		if !slices.Contains(GroupVars, m[1]) {
+			c.add(errcode.ConfigInvalid, path, "unknown ${%s}; use %s", m[1], strings.Join(GroupVars, ", "))
+		}
+	}
+}
