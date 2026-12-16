@@ -44,3 +44,24 @@ func TestRunJSONKeepsStdoutClean(t *testing.T) {
 		t.Errorf("logs should go to stderr:\n%s", errOut)
 	}
 }
+
+func TestRunUsesAndMasksLocalSecrets(t *testing.T) {
+	t.Setenv("HERO_TEST_SECRET_X", "s3cr3t-value")
+	dir := writePipeline(t, "version: 1\njobs:\n  a:\n    secrets: [HERO_TEST_SECRET_X]\n    steps: [{run: 'echo got $HERO_TEST_SECRET_X'}]\n")
+	code, _, errOut := runCLI(t, dir, "run")
+	// HERO_ names are reserved: validation stops it before anything runs.
+	if code != ExitInvalidConfig || !strings.Contains(errOut, "reserved") {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+
+	t.Setenv("TEST_SECRET_X", "s3cr3t-value")
+	dir = writePipeline(t, "version: 1\njobs:\n  a:\n    secrets: [TEST_SECRET_X, TEST_SECRET_UNSET]\n    steps: [{run: 'echo got $TEST_SECRET_X'}]\n")
+	if code, _, _ = runCLI(t, dir, "run"); code != ExitFailure {
+		t.Errorf("missing secret: exit %d", code)
+	}
+	dir = writePipeline(t, "version: 1\njobs:\n  a:\n    secrets: [TEST_SECRET_X]\n    steps: [{run: 'echo got $TEST_SECRET_X'}]\n")
+	code, out, errOut := runCLI(t, dir, "run")
+	if code != ExitOK || !strings.Contains(out, "got ***") || strings.Contains(out, "s3cr3t") {
+		t.Errorf("exit %d\nstdout: %s\nstderr: %s", code, out, errOut)
+	}
+}

@@ -24,12 +24,18 @@ type Options struct {
 	Parallel int            // most jobs running at once; 0 means one per CPU
 	Log      *Log
 	Grace    time.Duration // see Command.Grace
+	// Secrets holds the values of secrets, by name. A job gets only those
+	// its `secrets:` lists; a listed name missing here fails the job.
+	Secrets map[string]string
 }
 
 // runJob runs the steps of one job in order and returns its status.
 func runJob(ctx context.Context, job *pipeline.Job, opts Options) (Status, error) {
 	jobCtx, cancel := context.WithTimeout(ctx, job.Timeout)
 	defer cancel()
+	if err := checkSecrets(job, opts.Secrets); err != nil {
+		return Failed, err
+	}
 
 	var firstErr error
 	for i := range job.Steps {
@@ -129,8 +135,42 @@ func exprVars(job *pipeline.Job, opts Options) map[string]string {
 	return vars
 }
 
+func checkSecrets(job *pipeline.Job, values map[string]string) error {
+	var missing []string
+	for _, name := range job.Secrets {
+		if _, ok := values[name]; !ok {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) > 0 {
+		return errcode.New(errcode.SecretMissing, "secrets not set: %s", strings.Join(missing, ", "))
+	}
+	return nil
+}
+
+// SecretsFromEnv picks the secrets a plan needs out of env (KEY=VALUE
+// lines). Local runs use it: there, secrets are your own environment.
+func SecretsFromEnv(plan *pipeline.Plan, env []string) map[string]string {
+	values := map[string]string{}
+	for _, kv := range env {
+		if key, value, ok := strings.Cut(kv, "="); ok {
+			values[key] = value
+		}
+	}
+	found := map[string]string{}
+	for _, job := range plan.Jobs {
+		for _, name := range job.Secrets {
+			if v, ok := values[name]; ok {
+				found[name] = v
+			}
+		}
+	}
+	return found
+}
+
 // stepEnv builds a step's environment. Later layers win:
-// base environment, HERO_* variables, job env (with matrix), step env.
+// base environment, HERO_* variables, job env (with matrix), step env,
+// then the job's secrets.
 func stepEnv(job *pipeline.Job, step *pipeline.Step, opts Options) []string {
 	env := map[string]string{}
 	for _, kv := range opts.Env {
@@ -151,6 +191,9 @@ func stepEnv(job *pipeline.Job, step *pipeline.Step, opts Options) []string {
 	})
 	maps.Copy(env, job.Env)
 	maps.Copy(env, step.Env)
+	for _, name := range job.Secrets { // validation keeps these apart from env
+		env[name] = opts.Secrets[name]
+	}
 
 	list := make([]string, 0, len(env))
 	for _, key := range slices.Sorted(maps.Keys(env)) {

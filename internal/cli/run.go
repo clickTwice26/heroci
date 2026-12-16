@@ -4,11 +4,14 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/clickTwice26/heroci/internal/errcode"
 	"github.com/clickTwice26/heroci/internal/runner"
+	"github.com/clickTwice26/heroci/internal/secrets"
 	"github.com/clickTwice26/heroci/internal/workspace"
 )
 
@@ -40,13 +43,19 @@ func runRun(ctx context.Context, app *App, args []string) error {
 	if *asJSON {
 		logOut = app.Stderr
 	}
+	// Locally, secrets are your own environment; they are masked all the same.
+	env := os.Environ()
+	values := runner.SecretsFromEnv(plan, env)
+	log := runner.NewLog(logOut)
+	log.Mask(secrets.NewMasker(slices.Collect(maps.Values(values))).Mask)
 	result := runner.Run(ctx, plan, runner.Options{
 		Dir:      app.Dir,
-		Env:      os.Environ(),
+		Env:      env,
 		Info:     workspace.Detect(ctx, app.Dir),
 		Event:    "manual",
 		Parallel: *parallel,
-		Log:      runner.NewLog(logOut),
+		Log:      log,
+		Secrets:  values,
 	})
 
 	if *asJSON {
