@@ -45,3 +45,24 @@ func TestCheckRejectsWhatIsNotADatabase(t *testing.T) {
 		t.Error("garbage passed the check")
 	}
 }
+
+func TestOpenReadOnly(t *testing.T) {
+	db := openTest(t)
+	if _, err := db.CreateRun(context.Background(), NewRun{Repo: "a/b", Event: "push", Ref: "main", SHA: "abc"}, "t"); err != nil {
+		t.Fatal(err)
+	}
+	ro, err := OpenReadOnly(context.Background(), db.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ro.Close() }()
+	if runs, err := ro.ListRuns(context.Background(), RunFilter{}); err != nil || len(runs) != 1 {
+		t.Errorf("runs %v, %v", runs, err)
+	}
+	if _, err := ro.CreateRun(context.Background(), NewRun{Repo: "a/b", Event: "push", Ref: "main", SHA: "abc"}, "t"); err == nil {
+		t.Error("wrote through a read-only database")
+	}
+	if _, err := OpenReadOnly(context.Background(), filepath.Join(t.TempDir(), "missing.db")); err == nil {
+		t.Error("opened a database that does not exist")
+	}
+}

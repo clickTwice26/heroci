@@ -18,6 +18,21 @@ func openReadOnly(path string) (*sql.DB, error) {
 	return conn, nil
 }
 
+// OpenReadOnly opens an existing database for reading only: it is not
+// migrated, and writes fail. Tools that look at a server's data while
+// hero serve runs (support bundles) use it.
+func OpenReadOnly(ctx context.Context, path string) (*DB, error) {
+	conn, err := openReadOnly(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := conn.PingContext(ctx); err != nil {
+		_ = conn.Close()
+		return nil, fmt.Errorf("open %s: %w", path, err)
+	}
+	return &DB{sql: conn, path: path}, nil
+}
+
 // Snapshot writes a consistent copy of the database at path to dest,
 // while hero serve may be using it, and returns its schema version.
 func Snapshot(ctx context.Context, path, dest string) (schema int, err error) {
