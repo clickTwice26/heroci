@@ -132,3 +132,32 @@ func (m *Mirrors) Remove(ctx context.Context, repo, dir string) error {
 func shortSHA(sha string) string {
 	return sha[:min(7, len(sha))]
 }
+
+// Resolve returns the commit a branch points to in the mirror of repo, as
+// of its last Sync.
+func (m *Mirrors) Resolve(ctx context.Context, repo, branch string) (string, error) {
+	gitDir, err := m.gitDir(repo)
+	if err != nil {
+		return "", err
+	}
+	if !validBranch(ctx, branch) {
+		return "", fmt.Errorf("invalid branch name %q", branch)
+	}
+	defer m.lock(repo)()
+
+	sha, err := runGit(ctx, gitTimeout, gitDir, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch+"^{commit}")
+	if err != nil || sha == "" {
+		return "", fmt.Errorf("branch %q not found in %s", branch, repo)
+	}
+	return sha, nil
+}
+
+// validBranch asks git whether name is a valid branch name. Names starting
+// with "-" are refused first: git would read them as options.
+func validBranch(ctx context.Context, name string) bool {
+	if name == "" || strings.HasPrefix(name, "-") {
+		return false
+	}
+	_, err := runGit(ctx, gitTimeout, "", "check-ref-format", "--branch", name)
+	return err == nil
+}

@@ -58,3 +58,24 @@ func runGit(ctx context.Context, timeout time.Duration, dir string, args ...stri
 	}
 	return strings.TrimSpace(stdout.String()), nil
 }
+
+// OriginRepo returns "owner/name" from the URL of the checkout's origin
+// remote, for example git@github.com:acme/app.git → "acme/app", or "" if
+// there is no such remote.
+func OriginRepo(ctx context.Context, dir string) string {
+	url := strings.TrimSuffix(git(ctx, dir, "remote", "get-url", "origin"), ".git")
+	if url == "" {
+		return ""
+	}
+	// Both "host:owner/name" (scp-like) and "scheme://host/owner/name".
+	url = strings.ReplaceAll(url, ":", "/")
+	parts := strings.Split(strings.TrimRight(url, "/"), "/")
+	if len(parts) < 2 {
+		return ""
+	}
+	repo := parts[len(parts)-2] + "/" + parts[len(parts)-1]
+	if !ValidRepo(repo) {
+		return ""
+	}
+	return repo
+}
