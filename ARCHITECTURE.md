@@ -24,10 +24,11 @@ internal/workspace  git: facts about a checkout, bare mirrors, per-run worktrees
 internal/errcode    stable error codes (HERO-Exxxx) shown to users and documented
 
 internal/state      the run life cycle as an explicit state machine (pure, no I/O)
-internal/store      SQLite: runs, audit trail, deliveries; embedded migrations with backup
+internal/store      SQLite: runs, audit trail, deliveries, deploys, environments; migrations
 internal/github     webhook signature check and push event parsing
 internal/inbox      durable on-disk inbox of webhook deliveries
-internal/worker     claims queued runs and executes them; crash recovery at startup
+internal/worker     claims queued runs and executes them, then deploys; crash recovery at startup
+internal/deploy     deploy engine: providers, health checks, rollback, deploy crash recovery
 internal/systemd    sd_notify: ready, watchdog, stopping
 internal/rpc        JSON-lines protocol between the CLI and hero serve
 internal/server     hero serve: server.yml, webhook endpoint, CLI API, wiring, shutdown
@@ -40,6 +41,7 @@ Dependencies only point downwards:
 ```
 cli ──▶ server ──▶ worker ──▶ runner ──▶ pipeline ──▶ config ──▶ expr
  │        │          │
+ │        │          ├──▶ deploy ──▶ store, runner, config
  │        │          ├──▶ store ──▶ state
  │        │          └──▶ workspace
  │        ├──▶ inbox, github, systemd, rpc
