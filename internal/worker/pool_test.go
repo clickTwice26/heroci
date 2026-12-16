@@ -125,3 +125,40 @@ func TestPoolKillMarksRunInterrupted(t *testing.T) {
 		t.Errorf("run = %s, want interrupted", r.State)
 	}
 }
+
+func TestPoolCancelStopsOneRun(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	slow := e.commit(strings.Replace(passing, `echo "built $HERO_SHORT_SHA"`, "sleep 30", 1))
+	id, err := e.deps.DB.CreateRun(ctx, store.NewRun{Repo: "acme/app", Event: "push", Ref: "main", SHA: slow}, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	stop, stopNow := context.WithCancel(ctx)
+	pool := NewPool(e.deps, 1, quiet)
+	finished := make(chan struct{})
+	go func() { pool.Run(stop, ctx); close(finished) }()
+	defer func() { stopNow(); <-finished }()
+	pool.Wake()
+
+	deadline := time.Now().Add(10 * time.Second)
+	for !pool.Cancel(id, "test") {
+		if time.Now().After(deadline) {
+			t.Fatal("run never started")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	run := waitFor(t, e.deps.DB, []int64{id}, 10*time.Second)[id]
+	if run.State != state.Cancelled {
+		t.Errorf("run = %+v, want cancelled", run)
+	}
+	trail, _ := e.deps.DB.Transitions(ctx, id)
+	if last := trail[len(trail)-1]; last.Reason != "cancelled by test" {
+		t.Errorf("last transition = %+v", last)
+	}
+	if pool.Cancel(id, "test") {
+		t.Error("Cancel of a finished run reported true")
+	}
+}
