@@ -14,9 +14,6 @@ import (
 	"github.com/clickTwice26/heroci/internal/workspace"
 )
 
-// cliActor is how the audit trail names changes asked for through the CLI.
-const cliActor = "cli"
-
 // canceller stops a running run; *worker.Pool is one.
 type canceller interface {
 	Cancel(runID int64, by string) bool
@@ -140,7 +137,7 @@ func (a *api) cancel(ctx context.Context, id int64) (store.Run, error) {
 		case run.State.Final():
 			return run, errcode.New(errcode.RunFinished, "run %d already finished: %s", id, run.State)
 		case run.State == state.Queued:
-			err := a.db.MoveRun(ctx, id, store.Move{From: state.Queued, To: state.Cancelled, Actor: cliActor, Reason: "cancelled from the CLI"})
+			err := a.db.MoveRun(ctx, id, store.Move{From: state.Queued, To: state.Cancelled, Actor: rpc.Actor(ctx), Reason: "cancelled from the CLI"})
 			if err == nil {
 				return a.run(ctx, id)
 			}
@@ -148,7 +145,7 @@ func (a *api) cancel(ctx context.Context, id int64) (store.Run, error) {
 				return run, err
 			}
 			continue // a worker took it just now: cancel it as running
-		case run.State == state.Running && a.pool.Cancel(id, cliActor):
+		case run.State == state.Running && a.pool.Cancel(id, rpc.Actor(ctx)):
 			return a.waitFinal(ctx, id, deadline)
 		}
 		// Running but not in the pool yet or any more, or being recovered:
@@ -185,7 +182,7 @@ func (a *api) rerun(ctx context.Context, id int64) (store.Run, error) {
 	if _, ok := a.cfg.Repos[old.Repo]; !ok {
 		return old, errcode.New(errcode.ServerConfig, "repository %s is no longer in server.yml", old.Repo)
 	}
-	newID, err := a.db.CreateRun(ctx, store.NewRun{Repo: old.Repo, Event: old.Event, Ref: old.Ref, Base: old.Base, PR: old.PR, SHA: old.SHA}, cliActor)
+	newID, err := a.db.CreateRun(ctx, store.NewRun{Repo: old.Repo, Event: old.Event, Ref: old.Ref, Base: old.Base, PR: old.PR, SHA: old.SHA}, rpc.Actor(ctx))
 	if err != nil {
 		return old, err
 	}
@@ -213,7 +210,7 @@ func (a *api) trigger(ctx context.Context, p TriggerParams) (store.Run, error) {
 	if err != nil {
 		return store.Run{}, errcode.Wrap(errcode.Usage, err, "cannot run %s", p.Repo)
 	}
-	id, err := a.db.CreateRun(ctx, store.NewRun{Repo: p.Repo, Event: pipeline.EventManual, Ref: p.Branch, SHA: sha}, cliActor)
+	id, err := a.db.CreateRun(ctx, store.NewRun{Repo: p.Repo, Event: pipeline.EventManual, Ref: p.Branch, SHA: sha}, rpc.Actor(ctx))
 	if err != nil {
 		return store.Run{}, err
 	}

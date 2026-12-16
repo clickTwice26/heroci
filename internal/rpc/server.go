@@ -75,7 +75,7 @@ func answer(ctx context.Context, w io.Writer, req Request, h Handler, logger *sl
 		}
 		return writeLine(w, Response{V: Version, ID: req.ID, Event: data})
 	}
-	result, err := h(ctx, req.Method, req.Params, send)
+	result, err := h(withVia(ctx, req.Via), req.Method, req.Params, send)
 	if err == nil {
 		reply.Result, err = encode(result)
 	}
