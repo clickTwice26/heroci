@@ -61,6 +61,29 @@ hero cancel 42
 
 See [docs/cli.md](docs/cli.md).
 
+## Deploy
+
+Add a `deploy:` section and passing runs go live: copied into a new release, migrated,
+switched atomically, health-checked, and rolled back by themselves if the check fails.
+
+```yaml
+deploy:
+  production:
+    when: "branch == 'main'"
+    provider: release
+    files: [bin/app]
+    to: /srv/app
+    restart: sudo systemctl restart app
+    health: { url: http://127.0.0.1:8080/healthz }
+```
+
+```bash
+hero envs                          # what is live where
+hero freeze production --reason "launch day"
+```
+
+See [docs/deploy.md](docs/deploy.md).
+
 ## Contributing
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and [STYLE.md](STYLE.md). Readability and reliability

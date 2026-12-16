@@ -52,6 +52,10 @@ On the server itself you can skip SSH: `HERO_SERVER=unix:/var/lib/hero/hero.sock
 | `hero run --remote` | Runs the current branch on the server, at the commit the server sees for it, and follows the log. `--repo`, `--branch` to choose. |
 | `hero rerun <run>` | Runs the same commit again as a new run. `-f` follows it. |
 | `hero cancel <run>` | Cancels a queued or running run. Running steps get a short grace period to stop. |
+| `hero deploys` | Recent deploys and why each failed or was skipped. `--repo`, `--env`, `--limit`. |
+| `hero envs` | What is live in each environment, and whether it is frozen. |
+| `hero freeze <env>` | Stops all deploys to the environment. `--reason`, `--repo` (default: the origin remote). |
+| `hero unfreeze <env>` | Allows deploys again, and resumes automatic deploys paused after repeated failures. |
 
 Every command takes `--json`. `logs -f --json` prints one JSON object per line.
 
