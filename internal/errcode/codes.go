@@ -7,6 +7,7 @@ package errcode
 //	E12xx  expressions (if:)
 //	E2xxx  running jobs and steps
 //	E3xxx  server: webhooks, state, workspaces
+//	E4xxx  talking to the server: connection, protocol, requests
 const (
 	Usage Code = "HERO-E0001"
 
@@ -28,6 +29,13 @@ const (
 	WebhookPayload   Code = "HERO-E3002"
 	ServerConfig     Code = "HERO-E3003"
 	GitFetch         Code = "HERO-E3004"
+
+	ServerUnreachable  Code = "HERO-E4001"
+	Protocol           Code = "HERO-E4002"
+	UnsupportedRequest Code = "HERO-E4003"
+	RunNotFound        Code = "HERO-E4004"
+	RunFinished        Code = "HERO-E4005"
+	Internal           Code = "HERO-E4006"
 )
 
 // table is the documentation of every code. Keep it sorted by code.
@@ -69,4 +77,17 @@ var table = []Info{
 		"Fix the reported problem in server.yml, then restart hero serve. `hero serve --check` validates without starting."},
 	{GitFetch, "Could not fetch the repository",
 		"Check that the server can reach the clone URL and has read access (deploy key or token)."},
+
+	{ServerUnreachable, "Could not reach the heroci server",
+		"Check --server (or HERO_SERVER), that `ssh <server>` works without a password prompt, and that hero serve is running there (`systemctl status hero`)."},
+	{Protocol, "Unexpected reply from the server",
+		"The server sent something hero does not understand. Make sure the server and this computer run compatible hero versions (`hero version`)."},
+	{UnsupportedRequest, "The server does not support this request",
+		"The server runs an older hero version. Upgrade hero on the server."},
+	{RunNotFound, "Run not found",
+		"No run has this number. `hero status` lists recent runs."},
+	{RunFinished, "The run has already finished",
+		"Only queued or running runs can be cancelled. Use `hero rerun` to run it again."},
+	{Internal, "The server could not complete the request",
+		"Something failed on the server. Its log has the details: `journalctl -u hero`."},
 }
