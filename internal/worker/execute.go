@@ -29,6 +29,7 @@ type Deps struct {
 	CloneURL func(repo string) (url string, ok bool) // from server.yml, never from the webhook
 	WorkDir  string                                  // worktrees, one per run
 	LogDir   string                                  // run logs
+	SkipDir  string                                  // step fingerprints, one folder per repository; "": no skipping
 	Grace    time.Duration                           // see runner.Command.Grace; 0 = default
 	Deployer *deploy.Engine                          // runs hero.yml's deploys; nil: none
 	// Secrets opens the named secrets of a repository; names not set are
@@ -111,6 +112,7 @@ func (d Deps) prepareAndRun(ctx context.Context, run store.Run, work string, log
 		Event:   run.Event,
 		Log:     log,
 		Grace:   d.Grace,
+		SkipDir: d.skipDir(run.Repo),
 	})
 	if ctx.Err() != nil {
 		return stopped(ctx)
@@ -201,4 +203,13 @@ func SafeEnv() []string {
 		}
 	}
 	return env
+}
+
+// skipDir is where the step fingerprints of repo are kept. Each repository
+// has its own, so one can never make another's steps skip.
+func (d Deps) skipDir(repo string) string {
+	if d.SkipDir == "" || !workspace.ValidRepo(repo) {
+		return ""
+	}
+	return filepath.Join(d.SkipDir, filepath.FromSlash(repo))
 }

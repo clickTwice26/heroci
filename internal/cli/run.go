@@ -2,10 +2,13 @@ package cli
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"time"
 
@@ -20,6 +23,7 @@ func runRun(ctx context.Context, app *App, args []string) error {
 	file := fileFlag(fs)
 	parallel := fs.Int("parallel", 0, "most jobs to run at once (default: number of CPUs)")
 	asJSON := fs.Bool("json", false, "print the result as JSON on stdout (logs go to stderr)")
+	noSkip := fs.Bool("no-skip", false, "run steps with `inputs:` even when their inputs are unchanged")
 	remote := fs.Bool("remote", false, "run on the server instead of this machine, for the commit the branch points to there")
 	var r remoteRun
 	fs.StringVar(&r.remote.server, "server", "", "with --remote: server to use, as for `hero status` (default $HERO_SERVER)")
@@ -56,6 +60,7 @@ func runRun(ctx context.Context, app *App, args []string) error {
 		Parallel: *parallel,
 		Log:      log,
 		Secrets:  values,
+		SkipDir:  localSkipDir(app.Dir, *noSkip),
 	})
 
 	if *asJSON {
@@ -92,4 +97,19 @@ func symbol(s runner.Status) string {
 	default:
 		return "-"
 	}
+}
+
+// localSkipDir is where `hero run` keeps step fingerprints: in the user's
+// cache directory, one folder per checkout. "" turns skipping off.
+func localSkipDir(dir string, off bool) string {
+	cache, err := os.UserCacheDir()
+	if off || err != nil {
+		return ""
+	}
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(abs))
+	return filepath.Join(cache, "hero", "skip", hex.EncodeToString(sum[:8]))
 }

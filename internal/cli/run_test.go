@@ -65,3 +65,14 @@ func TestRunUsesAndMasksLocalSecrets(t *testing.T) {
 		t.Errorf("exit %d\nstdout: %s\nstderr: %s", code, out, errOut)
 	}
 }
+
+func TestLocalSkipDir(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	a, b := localSkipDir("/src/one", false), localSkipDir("/src/two", false)
+	if a == "" || a == b {
+		t.Errorf("checkouts must get their own folder: %q, %q", a, b)
+	}
+	if got := localSkipDir("/src/one", true); got != "" {
+		t.Errorf("--no-skip gave %q, want none", got)
+	}
+}
