@@ -1,0 +1,116 @@
+# Deploys
+
+After a run's jobs pass, `hero serve` can put the commit live. The `deploy:` section of
+`hero.yml` says where and how. Every deploy runs the same steps, and a deploy that breaks
+the service goes back to the last good release by itself.
+
+```
+prepare ──▶ migrate ──▶ activate ──▶ verify ──▶ success
+   │           │            │           │
+   └───────────┴─▶ failed   └───────────┴─▶ rollback to the last good release
+     (nothing changed)        (users may have seen it)
+```
+
+## Example
+
+```yaml
+deploy:
+  production:
+    needs: [build]                      # default: every job must succeed
+    when: "branch == 'main'"            # event, branch and sha are available
+    provider: release
+    files: [dist/app, migrations/]      # copied from the checkout into the release
+    to: /srv/myapp
+    migrate: ./dist/app migrate         # runs inside the new release, before the switch
+    restart: sudo systemctl restart myapp
+    health: { url: http://127.0.0.1:8080/healthz, timeout: 60s, stable_for: 10s }
+    keep: 5                             # releases kept on disk (default 5)
+    timeout: 30m                        # the whole deploy (default 30m)
+```
+
+Several environments deploy one after another in name order. The first one that fails
+fails the run, and the rest are not deployed: production never gets what staging rejected.
+
+## Providers
+
+### `release`: atomic releases on this server
+
+Each deploy copies `files` into `<to>/releases/<id>`, where the ID is the deploy number and
+short SHA (`00000042-abc1234`), so releases sort by age. Activating renames a symlink over
+`<to>/current` in one step, then runs `restart` with `HERO_RELEASE` set. Point your service
+at `<to>/current`:
+
+```ini
+# /etc/systemd/system/myapp.service
+ExecStart=/srv/myapp/current/dist/app
+```
+
+`hero serve` runs as the `hero` user, so `to` must be writable by it. To let `restart`
+restart one service and nothing else, use a narrow sudoers rule:
+
+```
+# /etc/sudoers.d/hero
+hero ALL=(root) NOPASSWD: /usr/bin/systemctl restart myapp
+```
+
+Files must stay inside the repository, and the copy refuses symlinks that point outside
+it, so a commit cannot make heroci read `/etc/shadow`.
+
+### `script`: your own commands
+
+For anything else (Docker, Kubernetes, a remote host), give the commands:
+
+```yaml
+deploy:
+  production:
+    provider: script
+    script:
+      prepare: docker build -t myapp:$HERO_SHA .
+      activate: docker compose up -d --no-deps app
+      rollback: TAG=$HERO_SHA docker compose up -d --no-deps app
+    health: { tcp: 127.0.0.1:8080 }
+```
+
+`prepare` and `activate` run in the checkout. `rollback` gets `HERO_RELEASE` and `HERO_SHA`
+of the release to return to. `activate` and `rollback` are required.
+
+## Health checks
+
+Exactly one of:
+
+| Check | Healthy when |
+|---|---|
+| `url: http://...` | the response status is 2xx (redirects are not followed) |
+| `tcp: host:port` | a connection opens |
+| `command: ...` | the command exits 0; it runs in the new release |
+
+heroci waits up to `timeout` (default 60s) for the first healthy answer, then checks every
+`interval` (default 1s) for `stable_for` (default 10s). One failure in that window rolls the
+deploy back: a service that starts and then crashes does not pass.
+
+## What protects production
+
+- **One deploy at a time per environment.** The database refuses a second running deploy,
+  even across restarts. A deploy waits for the running one to finish.
+- **No going backwards.** If a newer run already deployed, an older one is skipped.
+- **Freeze.** `hero freeze production --reason "launch day"` stops all deploys until
+  `hero unfreeze production`.
+- **Circuit breaker.** After 3 failed deploys in a row, automatic deploys (from pushes)
+  pause. Deploys a person starts still run. `hero unfreeze` resumes them.
+- **Crash safety.** Each step is written to a journal before it starts. If heroci dies
+  mid-deploy, the next start reads it: a deploy that never reached `activate` changed
+  nothing and is marked failed; one that did is rolled back.
+
+If there is no earlier good release (the very first deploy fails), the new release stays
+live and `hero envs` shows it as failed.
+
+## Seeing what happened
+
+```bash
+hero deploys                      # recent deploys, with why each failed or was skipped
+hero envs                         # what is live in each environment, frozen or not
+hero logs <run>                   # deploy output is in the run's log, as deploy:<env>
+```
+
+Deploy states: `success`; `failed` (nothing was switched, or a rollback was impossible);
+`rolled_back`; `skipped` (frozen, paused, superseded).

@@ -84,6 +84,9 @@ func (a *api) handle(ctx context.Context, method string, params json.RawMessage,
 		}
 		return a.logs(ctx, p, send)
 	}
+	if result, ok, err := a.handleDeploys(ctx, method, params); ok {
+		return result, err
+	}
 	return nil, errcode.New(errcode.UnsupportedRequest, "the server does not know the request %q", method)
 }
 

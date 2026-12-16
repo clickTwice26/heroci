@@ -10,8 +10,10 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
+	"github.com/clickTwice26/heroci/internal/deploy"
 	"github.com/clickTwice26/heroci/internal/inbox"
 	"github.com/clickTwice26/heroci/internal/store"
 	"github.com/clickTwice26/heroci/internal/systemd"
@@ -67,6 +69,12 @@ func (s *Server) prepare(ctx context.Context, dirs map[string]string) error {
 		CloneURL: s.cfg.CloneURL,
 		WorkDir:  dirs["work"],
 		LogDir:   dirs["logs"],
+	}
+	// Deploys first: an environment left half-switched by a crash goes back
+	// to its last good release before anything else runs.
+	deps.Deployer = &deploy.Engine{DB: s.db, Env: worker.SafeEnv()}
+	if err := deps.Deployer.Recover(ctx, logWriter{s.logger}, s.logger); err != nil {
+		return fmt.Errorf("recover deploys after restart: %w", err)
 	}
 	if _, err := worker.Recover(ctx, deps, s.cfg.MaxAttempts, s.logger); err != nil {
 		return fmt.Errorf("recover after restart: %w", err)
@@ -222,4 +230,15 @@ func goDone(fn func()) <-chan struct{} {
 		fn()
 	}()
 	return done
+}
+
+// logWriter sends command output (for example a rollback's restart
+// command during recovery) to the daemon log, one entry per write.
+type logWriter struct{ logger *slog.Logger }
+
+func (w logWriter) Write(p []byte) (int, error) {
+	if text := strings.TrimSpace(string(p)); text != "" {
+		w.logger.Info("command output", "output", text)
+	}
+	return len(p), nil
 }

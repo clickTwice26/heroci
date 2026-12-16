@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/clickTwice26/heroci/internal/config"
+	"github.com/clickTwice26/heroci/internal/deploy"
 	"github.com/clickTwice26/heroci/internal/pipeline"
 	"github.com/clickTwice26/heroci/internal/runner"
 	"github.com/clickTwice26/heroci/internal/state"
@@ -26,6 +27,7 @@ type Deps struct {
 	WorkDir  string                                  // worktrees, one per run
 	LogDir   string                                  // run logs
 	Grace    time.Duration                           // see runner.Command.Grace; 0 = default
+	Deployer *deploy.Engine                          // runs hero.yml's deploys; nil: none
 }
 
 // outcome is how a run ended, before it is written to the store.
@@ -91,20 +93,22 @@ func (d Deps) prepareAndRun(ctx context.Context, run store.Run, work string, log
 
 	result := runner.Run(ctx, plan, runner.Options{
 		Dir:   work,
-		Env:   safeEnv(),
+		Env:   SafeEnv(),
 		Info:  workspace.Info{SHA: run.SHA, ShortSHA: run.SHA[:min(7, len(run.SHA))], Branch: run.Ref},
 		Event: run.Event,
 		Log:   log,
 		Grace: d.Grace,
 	})
-	switch {
-	case ctx.Err() != nil:
+	if ctx.Err() != nil {
 		return stopped(ctx)
-	case result.OK():
-		return outcome{state.Success, ""}
-	default:
+	}
+	if failed, ok := d.deployAll(ctx, f, run, work, result, log); !ok {
+		return failed
+	}
+	if !result.OK() {
 		return outcome{state.Failed, "failed jobs: " + strings.Join(failedJobs(result), ", ")}
 	}
+	return outcome{state.Success, ""}
 }
 
 // failure turns an error into an outcome. If the run was stopped, the
@@ -155,9 +159,9 @@ func (d Deps) openLog(run store.Run) (*os.File, error) {
 	return os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o640) //nolint:gosec // path is built from numeric IDs
 }
 
-// safeEnv is the environment builds start from. It passes only what tools
+// SafeEnv is the environment builds and deploys start from. It passes only what tools
 // need to work, never the daemon's whole environment, which may hold secrets.
-func safeEnv() []string {
+func SafeEnv() []string {
 	var env []string
 	for _, key := range []string{"PATH", "HOME", "USER", "LANG", "LC_ALL", "TMPDIR", "TZ"} {
 		if value, ok := os.LookupEnv(key); ok {

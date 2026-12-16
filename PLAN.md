@@ -271,7 +271,7 @@ deploy:
     files: [dist/app, migrations/]
     to: /srv/myapp
     migrate: ./dist/app migrate      # §9.3
-    restart: myapp.service
+    restart: sudo systemctl restart myapp   # a command; see docs/deploy.md
     health: { url: http://127.0.0.1:8080/healthz, stable_for: 10s, timeout: 60s }
     keep: 5
     secrets: [DATABASE_URL, STRIPE_KEY]
@@ -344,6 +344,12 @@ type Provider interface {
     Rollback(ctx context.Context, to Release) error // return to a known-good release
 }
 ```
+
+> **As built (M4):** providers implement `Prepare` (returns the directory the new release
+> lives in, where `migrate` and command health checks run), `Activate`, `Rollback` and
+> `Cleanup(keep)`. Health checks are not a provider method: the engine runs them the same
+> way for every provider, so no provider can get them wrong. External providers will speak
+> these calls.
 
 Built-in providers are packages in `internal/deploy/<name>`. **External providers** are plain
 executables (`hero-provider-<name>`) speaking the same 4 calls as JSON over stdin/stdout — anyone
