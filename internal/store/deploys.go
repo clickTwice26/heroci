@@ -32,6 +32,7 @@ type Deploy struct {
 	State      string `json:"state"`
 	Step       string `json:"step,omitempty"`
 	Error      string `json:"error,omitempty"`
+	Config     string `json:"-"` // deploy settings as JSON, for recovery
 	CreatedAt  int64  `json:"created_at"`
 	FinishedAt int64  `json:"finished_at,omitempty"`
 }
@@ -40,6 +41,7 @@ type Deploy struct {
 type NewDeploy struct {
 	RunID          int64
 	Repo, Env, SHA string
+	Config         string // deploy settings as JSON
 }
 
 // ReleaseID is the release ID of a deploy: sortable by deploy number.
@@ -47,11 +49,11 @@ func ReleaseID(deployID int64, sha string) string {
 	return fmt.Sprintf("%08d-%s", deployID, sha[:min(7, len(sha))])
 }
 
-const deployColumns = `id, run_id, repo, env, sha, release, state, step, error, created_at, finished_at`
+const deployColumns = `id, run_id, repo, env, sha, release, state, step, error, config, created_at, finished_at`
 
 func scanDeploy(row interface{ Scan(...any) error }) (Deploy, error) {
 	var d Deploy
-	err := row.Scan(&d.ID, &d.RunID, &d.Repo, &d.Env, &d.SHA, &d.Release, &d.State, &d.Step, &d.Error, &d.CreatedAt, &d.FinishedAt)
+	err := row.Scan(&d.ID, &d.RunID, &d.Repo, &d.Env, &d.SHA, &d.Release, &d.State, &d.Step, &d.Error, &d.Config, &d.CreatedAt, &d.FinishedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return d, ErrNotFound
 	}
@@ -96,8 +98,8 @@ func insertDeploy(ctx context.Context, tx *sql.Tx, n NewDeploy, state, reason st
 		finished = now()
 	}
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO deploys (run_id, repo, env, sha, state, error, created_at, finished_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		n.RunID, n.Repo, n.Env, n.SHA, state, reason, now(), finished)
+		`INSERT INTO deploys (run_id, repo, env, sha, state, error, config, created_at, finished_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		n.RunID, n.Repo, n.Env, n.SHA, state, reason, n.Config, now(), finished)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 			return 0, fmt.Errorf("%s %s: %w", n.Repo, n.Env, ErrDeployLocked)

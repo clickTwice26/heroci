@@ -9,6 +9,8 @@ CREATE TABLE deploys (
     state       TEXT    NOT NULL,              -- running, success, failed, rolled_back, skipped
     step        TEXT    NOT NULL DEFAULT '',   -- last step started; see deploy_steps
     error       TEXT    NOT NULL DEFAULT '',   -- why it failed, rolled back or was skipped
+    config      TEXT    NOT NULL DEFAULT '',   -- the deploy settings used (JSON), so recovery
+                                               -- can roll back without the commit's checkout
     created_at  INTEGER NOT NULL,
     finished_at INTEGER NOT NULL DEFAULT 0
 );

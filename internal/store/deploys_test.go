@@ -9,7 +9,7 @@ import (
 func startDeploy(t *testing.T, db *DB, env string) Deploy {
 	t.Helper()
 	runID := createRun(t, db)
-	d, err := db.StartDeploy(context.Background(), NewDeploy{RunID: runID, Repo: "acme/app", Env: env, SHA: "abcdef123"})
+	d, err := db.StartDeploy(context.Background(), NewDeploy{RunID: runID, Repo: "acme/app", Env: env, SHA: "abcdef123", Config: `{"provider":"script"}`})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -20,7 +20,7 @@ func TestDeployLock(t *testing.T) {
 	ctx := context.Background()
 	db := openTest(t)
 	first := startDeploy(t, db, "production")
-	if first.State != DeployRunning || first.Release != ReleaseID(first.ID, "abcdef123") || first.Release != "00000001-abcdef1" {
+	if first.State != DeployRunning || first.Release != "00000001-abcdef1" || first.Config != `{"provider":"script"}` {
 		t.Errorf("deploy = %+v", first)
 	}
 
