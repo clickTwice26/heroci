@@ -4,9 +4,9 @@
 from that commit's `hero.yml` on the server. This page sets it up by hand; `hero connect`
 (milestone M7) will do the same steps for you.
 
-> Status: milestone M2. Results are not reported back to GitHub yet (M5), private
+> Status: milestone M3. Results are not reported back to GitHub yet (M5), and private
 > repositories need a clone URL the server can already read (for example a deploy key in
-> `~hero/.ssh`), and the CLI cannot talk to the server yet (M3). Read logs on the server.
+> `~hero/.ssh`). To watch and control runs from your computer, see [cli.md](cli.md).
 
 ## 1. Install
 
@@ -115,11 +115,15 @@ never the daemon's own.
 | `POST /webhook/github` | GitHub webhooks |
 | `GET /healthz` | `200 ok` when the database answers |
 
+The CLI does not use HTTP: it reaches the daemon over SSH through the unix socket
+`data_dir/hero.sock` (owner and `hero` group only). See [cli.md](cli.md).
+
 ## Data directory
 
 ```
 /var/lib/hero/
   hero.db            state (SQLite, WAL)
+  hero.sock          control socket for the CLI (through `hero rpc`)
   inbox/             deliveries not yet processed
   repos/<owner>/<repo>.git   bare mirrors
   work/<run>/        worktree of a running run
