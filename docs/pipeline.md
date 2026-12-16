@@ -1,0 +1,107 @@
+# The pipeline file: hero.yml
+
+`hero.yml`, at the root of your repository, says what to build and test, and where to deploy.
+`hero validate` checks it and points at the line of every problem. `hero plan` shows what
+would run, without running it. `hero schema` prints the JSON Schema, so your editor can
+autocomplete the file.
+
+```yaml
+version: 1
+
+on:
+  push: { branches: [main] }
+  pull_request: { branches: [main] }
+
+env: { GOFLAGS: -mod=readonly }
+
+jobs:
+  test:
+    matrix: { go: ["1.26", "1.27"] }
+    steps:
+      - run: go vet ./...
+      - run: go test -race ./...
+        inputs: ["**/*.go", go.mod, go.sum]
+
+  build:
+    needs: [test]
+    steps:
+      - run: go build -o dist/app ./cmd/app
+```
+
+## Jobs and steps
+
+- A **job** is a list of steps that run in order, in one checkout of your repository.
+- Jobs run **in parallel**, unless `needs:` makes one wait for others.
+- Every step is a shell command (`sh -e`). A step that fails stops its job, and the jobs
+  that need it are skipped.
+
+| Key | On | Meaning |
+|---|---|---|
+| `needs` | job | Jobs that must succeed first. |
+| `if` | job, step | A condition; see Conditions below. |
+| `env` | file, job, step | Environment variables. Later ones win: file, then job, then step. |
+| `matrix` | job | Runs the job once per combination, e.g. `{ go: ["1.26", "1.27"] }`. Each value is in `$MATRIX_GO`. |
+| `timeout` | job, step | Default 60m for a job, 15m for a step. Nothing runs without a time limit. |
+| `allow_failure` | job, step | A failure is shown, but does not fail the run. |
+| `working_dir` | job, step | Directory to run in, relative to the repository. |
+| `secrets` | job | Secrets the steps get as environment variables; see the secrets page. |
+| `inputs` | step | Files the step depends on; see Skipping unchanged steps below. |
+
+Every step also gets `CI=true` and `HERO_*` variables:
+- `HERO_EVENT`
+- `HERO_SHA` and `HERO_SHORT_SHA`
+- `HERO_BRANCH`
+- `HERO_JOB` and `HERO_JOB_ID`
+- `HERO_WORKSPACE`
+
+## Conditions
+
+`if:` takes a small expression. It runs no code. You can use:
+- `==`, `!=`, `&&`, `||`, `!` and parentheses;
+- `'strings'`, `true` and `false`.
+
+The names it knows:
+- `event`, `branch` and `sha`;
+- in jobs and steps, also `job` and `matrix.<key>`.
+
+The functions:
+- `success()`: everything before succeeded. This is the default.
+- `failure()`: something before failed.
+- `always()`: run in every case.
+
+```yaml
+- run: ./notify-failure.sh
+  if: failure() && branch == 'main'
+```
+
+## Skipping unchanged steps
+
+A step with `inputs:` is skipped when nothing it depends on has changed since its last
+success. Nothing it depends on means:
+- every file matching the patterns;
+- the command;
+- the job's and the step's `env`;
+- the working directory.
+
+The log then says `inputs unchanged, skipped`, and the step counts as a success.
+
+```yaml
+- run: go test ./...
+  inputs: ["**/*.go", go.mod, go.sum, "testdata/**"]
+```
+
+- Patterns are relative to the repository. `*` matches within one folder, and `**` matches
+  any number of folders.
+- A step that fails is never skipped the next time.
+- Fingerprints are kept per checkout on your computer (`hero run --no-skip` ignores them),
+  and per repository on the server.
+- When heroci cannot read the inputs, the step runs. A doubt is never a reason to skip.
+- **List everything the result depends on.** A file you leave out can change without the step
+  running again. Tool versions also count: `go.mod` pins Go's version, but a system
+  compiler upgrade is not seen. When in doubt, leave `inputs:` out.
+- Secret values are not part of the fingerprint, so heroci never writes them to disk in
+  any form. If a step's result depends on a secret's value, don't give it `inputs:`.
+
+## Deploys
+
+`deploy:` lists environments to deploy to after the jobs succeed. The deploy page explains them.
