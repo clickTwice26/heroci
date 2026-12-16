@@ -127,10 +127,10 @@ func TestAPIGet(t *testing.T) {
 	e := newAPIEnv(t)
 	id := e.queue(t, "acme/app")
 	var d RunDetail
-	if err := e.call(t, "runs.get", RunID{id}, &d); err != nil || d.Run.ID != id || len(d.Transitions) != 1 {
+	if err := e.call(t, "runs.get", RunID{ID: id}, &d); err != nil || d.Run.ID != id || len(d.Transitions) != 1 {
 		t.Errorf("get = %+v, %v", d, err)
 	}
-	wantCode(t, e.call(t, "runs.get", RunID{99}, nil), errcode.RunNotFound)
+	wantCode(t, e.call(t, "runs.get", RunID{ID: 99}, nil), errcode.RunNotFound)
 }
 
 func TestAPICancel(t *testing.T) {
@@ -138,24 +138,24 @@ func TestAPICancel(t *testing.T) {
 
 	queued := e.queue(t, "acme/app")
 	var run store.Run
-	if err := e.call(t, "runs.cancel", RunID{queued}, &run); err != nil || run.State != state.Cancelled {
+	if err := e.call(t, "runs.cancel", RunID{ID: queued}, &run); err != nil || run.State != state.Cancelled {
 		t.Errorf("cancel queued = %+v, %v", run, err)
 	}
-	wantCode(t, e.call(t, "runs.cancel", RunID{queued}, nil), errcode.RunFinished)
+	wantCode(t, e.call(t, "runs.cancel", RunID{ID: queued}, nil), errcode.RunFinished)
 
 	running := e.queue(t, "acme/app")
 	e.start(t)
-	if err := e.call(t, "runs.cancel", RunID{running}, &run); err != nil || run.State != state.Cancelled {
+	if err := e.call(t, "runs.cancel", RunID{ID: running}, &run); err != nil || run.State != state.Cancelled {
 		t.Errorf("cancel running = %+v, %v", run, err)
 	}
-	wantCode(t, e.call(t, "runs.cancel", RunID{99}, nil), errcode.RunNotFound)
+	wantCode(t, e.call(t, "runs.cancel", RunID{ID: 99}, nil), errcode.RunNotFound)
 }
 
 func TestAPIRerun(t *testing.T) {
 	e := newAPIEnv(t)
 	id := e.queue(t, "acme/app")
 	var run store.Run
-	if err := e.call(t, "runs.rerun", RunID{id}, &run); err != nil {
+	if err := e.call(t, "runs.rerun", RunID{ID: id}, &run); err != nil {
 		t.Fatal(err)
 	}
 	if run.ID == id || run.State != state.Queued || run.SHA != "abc123" || e.wakes != 1 {
@@ -163,7 +163,7 @@ func TestAPIRerun(t *testing.T) {
 	}
 
 	gone := e.queue(t, "acme/removed")
-	wantCode(t, e.call(t, "runs.rerun", RunID{gone}, nil), errcode.ServerConfig)
+	wantCode(t, e.call(t, "runs.rerun", RunID{ID: gone}, nil), errcode.ServerConfig)
 }
 
 // collectLogs runs runs.logs and returns the streamed events.
@@ -303,5 +303,21 @@ func TestAPIEnvironments(t *testing.T) {
 	var deploys []store.Deploy
 	if err := e.call(t, "deploys.list", store.DeployFilter{Env: "production"}, &deploys); err != nil || deploys == nil {
 		t.Errorf("deploys = %v, %v", deploys, err)
+	}
+}
+
+func TestAPIReasonsAreAudited(t *testing.T) {
+	e := newAPIEnv(t)
+	id := e.queue(t, "acme/app")
+	var run store.Run
+	if err := e.call(t, "runs.rerun", RunID{ID: id, Reason: "flaky test"}, &run); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.call(t, "runs.cancel", RunID{ID: run.ID, Reason: "wrong commit"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	trail, _ := e.db.Transitions(context.Background(), run.ID)
+	if len(trail) != 2 || trail[0].Reason != "flaky test" || trail[1].Reason != "wrong commit" || trail[1].Actor != "cli" {
+		t.Errorf("trail = %+v", trail)
 	}
 }
