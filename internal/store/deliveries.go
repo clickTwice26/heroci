@@ -31,6 +31,11 @@ func (db *DB) AcceptDelivery(ctx context.Context, d Delivery, runs []NewRun) (id
 			return err
 		}
 		for _, n := range runs {
+			if n.Event == "push" {
+				if seen, err := pushSeen(ctx, tx, n); err != nil || seen {
+					continue // the reconciliation loop found it first
+				}
+			}
 			id, err := insertRun(ctx, tx, n, "webhook:"+d.ID)
 			if err != nil {
 				return err
