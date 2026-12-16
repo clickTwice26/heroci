@@ -15,6 +15,7 @@ import (
 
 	"github.com/clickTwice26/heroci/internal/deploy"
 	"github.com/clickTwice26/heroci/internal/inbox"
+	"github.com/clickTwice26/heroci/internal/report"
 	"github.com/clickTwice26/heroci/internal/store"
 	"github.com/clickTwice26/heroci/internal/systemd"
 	"github.com/clickTwice26/heroci/internal/worker"
@@ -30,6 +31,7 @@ type Server struct {
 	intake   *intake
 	pool     *worker.Pool
 	api      *api
+	reporter *report.Reporter
 	listener net.Listener // webhooks (TCP)
 	control  net.Listener // CLI requests (unix socket)
 }
@@ -81,6 +83,10 @@ func (s *Server) prepare(ctx context.Context, dirs map[string]string) error {
 	}
 	s.pool = worker.NewPool(deps, s.cfg.Workers, s.logger)
 	s.intake = newIntake(s.cfg, in, s.db, s.pool.Wake, s.logger)
+	s.reporter = &report.Reporter{
+		DB: s.db, API: s.cfg.API(), Enabled: s.cfg.Reports,
+		LogDir: dirs["logs"], WorkDir: dirs["work"], Logger: s.logger,
+	}
 	s.api = &api{
 		cfg:     s.cfg,
 		version: s.version,
@@ -127,6 +133,11 @@ func (s *Server) Serve(ctx context.Context) error {
 	stopControl, stopControlNow := context.WithCancel(background)
 	defer stopControlNow()
 	controlDone := goDone(func() { s.serveControl(stopControl) })
+	// Reports outlive the runs, to send their final states. What is not
+	// sent by shutdown stays in the outbox for the next start.
+	stopReports, stopReportsNow := context.WithCancel(background)
+	defer stopReportsNow()
+	reportsDone := goDone(func() { s.reporter.Loop(stopReports) })
 
 	httpServer := s.httpServer()
 	httpErr := make(chan error, 1)
@@ -161,6 +172,11 @@ func (s *Server) Serve(ctx context.Context) error {
 		killRunsNow() // ...until the grace period is over
 		<-poolDone
 	}
+	flushCtx, cancelFlush := context.WithTimeout(background, 10*time.Second)
+	s.reporter.DeliverDue(flushCtx) // the final states, if GitHub answers quickly
+	cancelFlush()
+	stopReportsNow()
+	<-reportsDone
 	s.logger.Info("stopped")
 	if errors.Is(serveErr, http.ErrServerClosed) {
 		return nil
