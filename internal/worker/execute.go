@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/clickTwice26/heroci/internal/config"
+	"github.com/clickTwice26/heroci/internal/deploy"
 	"github.com/clickTwice26/heroci/internal/pipeline"
 	"github.com/clickTwice26/heroci/internal/runner"
 	"github.com/clickTwice26/heroci/internal/state"
@@ -26,6 +27,7 @@ type Deps struct {
 	WorkDir  string                                  // worktrees, one per run
 	LogDir   string                                  // run logs
 	Grace    time.Duration                           // see runner.Command.Grace; 0 = default
+	Deployer *deploy.Engine                          // runs hero.yml's deploys; nil: none
 }
 
 // outcome is how a run ended, before it is written to the store.
@@ -97,14 +99,16 @@ func (d Deps) prepareAndRun(ctx context.Context, run store.Run, work string, log
 		Log:   log,
 		Grace: d.Grace,
 	})
-	switch {
-	case ctx.Err() != nil:
+	if ctx.Err() != nil {
 		return stopped(ctx)
-	case result.OK():
-		return outcome{state.Success, ""}
-	default:
+	}
+	if failed, ok := d.deployAll(ctx, f, run, work, result, log); !ok {
+		return failed
+	}
+	if !result.OK() {
 		return outcome{state.Failed, "failed jobs: " + strings.Join(failedJobs(result), ", ")}
 	}
+	return outcome{state.Success, ""}
 }
 
 // failure turns an error into an outcome. If the run was stopped, the
