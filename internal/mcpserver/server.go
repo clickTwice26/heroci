@@ -58,6 +58,15 @@ func New(opts Options) *mcp.Server {
 	h.addConfigTools(s)
 	h.addResources(s)
 	h.addPrompts(s)
+	if opts.Connect != nil {
+		h.addRunTools(s)
+		if opts.Allow >= Operate {
+			h.addOperateTools(s)
+		}
+		if opts.Allow >= Production {
+			h.addProductionTools(s)
+		}
+	}
 	return s
 }
 
@@ -77,6 +86,28 @@ func instructions(opts Options) string {
 // handlers holds what every tool needs.
 type handlers struct {
 	opts Options
+}
+
+// call makes one request to hero serve, over a connection of its own,
+// labelled with the MCP client's name.
+func (h *handlers) call(ctx context.Context, req *mcp.CallToolRequest, method string, params, result any) error {
+	client, err := h.opts.Connect(ctx, via(req))
+	if err != nil {
+		return explain(err)
+	}
+	defer func() { _ = client.Close() }()
+	return explain(client.Call(ctx, method, params, result))
+}
+
+// via names the MCP client in the audit trail, such as "mcp (claude-code)".
+func via(req *mcp.CallToolRequest) string {
+	name := "unknown client"
+	if req != nil && req.Session != nil {
+		if p := req.Session.InitializeParams(); p != nil && p.ClientInfo != nil && p.ClientInfo.Name != "" {
+			name = p.ClientInfo.Name
+		}
+	}
+	return "mcp (" + name + ")"
 }
 
 // explain puts an error's code in front and its fix after, so the agent
