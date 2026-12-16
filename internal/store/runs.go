@@ -23,6 +23,8 @@ type Run struct {
 	Repo       string    `json:"repo"`
 	Event      string    `json:"event"`
 	Ref        string    `json:"ref"`
+	Base       string    `json:"base,omitempty"` // pull requests: the branch to merge into
+	PR         int       `json:"pr,omitempty"`   // pull requests: the number
 	SHA        string    `json:"sha"`
 	State      state.Run `json:"state"`
 	Attempt    int       `json:"attempt"`
@@ -36,6 +38,8 @@ type Run struct {
 // NewRun is what is needed to queue a run.
 type NewRun struct {
 	Repo, Event, Ref, SHA string
+	Base                  string // pull requests only
+	PR                    int    // pull requests only
 }
 
 // Move is a requested state change. From must match the current state.
@@ -54,12 +58,12 @@ type Transition struct {
 	At     int64     `json:"at"`
 }
 
-const runColumns = `id, repo, event, ref, sha, state, attempt, error,
+const runColumns = `id, repo, event, ref, base, pr, sha, state, attempt, error,
 	created_at, updated_at, started_at, finished_at`
 
 func scanRun(row interface{ Scan(...any) error }) (Run, error) {
 	var r Run
-	err := row.Scan(&r.ID, &r.Repo, &r.Event, &r.Ref, &r.SHA, &r.State, &r.Attempt, &r.Error,
+	err := row.Scan(&r.ID, &r.Repo, &r.Event, &r.Ref, &r.Base, &r.PR, &r.SHA, &r.State, &r.Attempt, &r.Error,
 		&r.CreatedAt, &r.UpdatedAt, &r.StartedAt, &r.FinishedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
@@ -81,8 +85,8 @@ func (db *DB) CreateRun(ctx context.Context, n NewRun, actor string) (int64, err
 func insertRun(ctx context.Context, tx *sql.Tx, n NewRun, actor string) (int64, error) {
 	t := now()
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO runs (repo, event, ref, sha, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		n.Repo, n.Event, n.Ref, n.SHA, state.Queued, t, t)
+		`INSERT INTO runs (repo, event, ref, base, pr, sha, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		n.Repo, n.Event, n.Ref, n.Base, n.PR, n.SHA, state.Queued, t, t)
 	if err != nil {
 		return 0, fmt.Errorf("insert run: %w", err)
 	}

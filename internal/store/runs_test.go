@@ -128,3 +128,16 @@ func TestListRuns(t *testing.T) {
 		t.Errorf("limit 1 gave %d runs", len(one))
 	}
 }
+
+func TestPullRequestRun(t *testing.T) {
+	ctx := context.Background()
+	db := openTest(t)
+	id, err := db.CreateRun(ctx, NewRun{Repo: "acme/app", Event: "pull_request", Ref: "feature", Base: "main", PR: 7, SHA: "abc"}, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, _ := db.Run(ctx, id)
+	if r.Base != "main" || r.PR != 7 || r.Ref != "feature" {
+		t.Errorf("run = %+v", r)
+	}
+}
