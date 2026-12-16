@@ -51,6 +51,8 @@ func (f *fakeServe) handle(ctx context.Context, method string, params json.RawMe
 		return server.LogsResult{Run: store.Run{ID: 7, State: "failed"}}, nil
 	case "runs.cancel", "runs.rerun", "runs.trigger":
 		return store.Run{ID: 8, State: "queued"}, nil
+	case "secrets.list":
+		return []store.SecretInfo{{Repo: "acme/app", Name: "DB_URL"}}, nil
 	case "environments.list":
 		return []store.Environment{{Repo: "acme/app", Env: "prod"}}, nil
 	case "environments.freeze":
@@ -216,6 +218,9 @@ func TestRunTools(t *testing.T) {
 	_, errText := call(t, s, "get_run", map[string]any{"id": 99})
 	if !strings.Contains(errText, "HERO-E") || !strings.Contains(errText, "How to fix") {
 		t.Errorf("error without its fix: %q", errText)
+	}
+	if out, _ := call(t, s, "list_secret_names", map[string]any{}); len(out["secrets"].([]any)) != 1 {
+		t.Errorf("list_secret_names = %v", out)
 	}
 	if out, _ := call(t, s, "list_environments", map[string]any{}); len(out["environments"].([]any)) != 1 {
 		t.Errorf("list_environments = %v", out)
