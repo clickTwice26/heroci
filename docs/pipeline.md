@@ -103,6 +103,26 @@ The log then says `inputs unchanged, skipped`, and the step counts as a success.
 - Secret values are not part of the fingerprint, so heroci never writes them to disk in
   any form. If a step's result depends on a secret's value, don't give it `inputs:`.
 
+## Concurrency groups
+
+On the server, `concurrency:` keeps runs from overlapping, for example two deploys of the
+same branch:
+
+```yaml
+concurrency: { group: "deploy-${branch}" }
+```
+
+Only one run of a group runs at a time, and its deploys are part of it:
+- A newer run waits for the running one to finish.
+- When several are waiting, only the **newest** goes ahead. The others are cancelled, so a
+  burst of pushes ends with the last commit built, not each one in turn.
+- With `cancel_in_progress: true`, a newer run cancels the running one instead of waiting.
+- The group name can use `${branch}`, `${event}` and `${repo}`. Groups never span
+  repositories.
+- A run that waits keeps its worker. Give the server enough `workers:` in `server.yml` for
+  the groups you expect to wait at the same time.
+- `hero run` on your computer ignores `concurrency:`.
+
 ## Deploys
 
 `deploy:` lists environments to deploy to after the jobs succeed. The deploy page explains them.
