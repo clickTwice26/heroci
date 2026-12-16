@@ -34,6 +34,7 @@ data_dir: /var/lib/hero
 workers: 2                  # runs at the same time
 max_attempts: 2             # tries for a run interrupted by a crash
 shutdown_grace: 5m          # time running runs get to finish on stop
+reconcile_every: 5m         # how often to look for pushes whose webhook never arrived
 
 repos:
   acme/app:
@@ -68,7 +69,7 @@ Repository → **Settings → Webhooks → Add webhook**:
 | Payload URL | `https://ci.example.com/webhook/github` |
 | Content type | `application/json` |
 | Secret | the content of `/etc/hero/acme-app.secret` |
-| Events | Just the push event |
+| Events | *Pushes* and *Pull requests* |
 
 GitHub sends a `ping` first; heroci answers `pong` if the secret matches.
 
@@ -82,6 +83,9 @@ on:
 ```
 
 Other pushes are recorded as **skipped**, with the reason.
+
+To show runs as checks on GitHub, build pull requests and serve a badge, see
+[github.md](github.md).
 
 ## What happens to a push
 
@@ -104,6 +108,8 @@ never the daemon's own.
 | heroci crashes or is killed mid-run | On start, the run is marked *interrupted*, then queued again — or *failed* after `max_attempts`. |
 | Crash right after GitHub got `202` | The delivery is still in the inbox and is processed on start. |
 | GitHub redelivers a webhook | Recognised by its delivery ID; nothing runs twice. |
+| A webhook never arrives | The reconciliation loop finds the new commit within `reconcile_every`. |
+| GitHub's API is down | Check updates wait in the outbox and are retried for a day; runs carry on. |
 | `systemctl stop hero` | No new webhooks or runs; running runs get `shutdown_grace`, then are interrupted and retried at the next start. |
 | A database upgrade on a new version | The database is copied to `hero.db.backup-v<N>-<time>` first. |
 | heroci hangs | The watchdog stops being fed and systemd restarts it. |
@@ -114,6 +120,7 @@ never the daemon's own.
 |---|---|
 | `POST /webhook/github` | GitHub webhooks |
 | `GET /healthz` | `200 ok` when the database answers |
+| `GET /badge/<owner>/<name>.svg` | status badge, for repositories with `badge: true` |
 
 The CLI does not use HTTP: it reaches the daemon over SSH through the unix socket
 `data_dir/hero.sock` (owner and `hero` group only). See [cli.md](cli.md).

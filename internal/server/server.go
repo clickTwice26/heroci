@@ -15,6 +15,7 @@ import (
 
 	"github.com/clickTwice26/heroci/internal/deploy"
 	"github.com/clickTwice26/heroci/internal/inbox"
+	"github.com/clickTwice26/heroci/internal/report"
 	"github.com/clickTwice26/heroci/internal/store"
 	"github.com/clickTwice26/heroci/internal/systemd"
 	"github.com/clickTwice26/heroci/internal/worker"
@@ -23,15 +24,17 @@ import (
 
 // Server is a running hero serve.
 type Server struct {
-	cfg      *Config
-	version  string
-	logger   *slog.Logger
-	db       *store.DB
-	intake   *intake
-	pool     *worker.Pool
-	api      *api
-	listener net.Listener // webhooks (TCP)
-	control  net.Listener // CLI requests (unix socket)
+	cfg       *Config
+	version   string
+	logger    *slog.Logger
+	db        *store.DB
+	intake    *intake
+	pool      *worker.Pool
+	api       *api
+	reporter  *report.Reporter
+	reconcile *reconciler
+	listener  net.Listener // webhooks (TCP)
+	control   net.Listener // CLI requests (unix socket)
 }
 
 // New prepares the server: data directories, database, crash recovery and
@@ -81,6 +84,11 @@ func (s *Server) prepare(ctx context.Context, dirs map[string]string) error {
 	}
 	s.pool = worker.NewPool(deps, s.cfg.Workers, s.logger)
 	s.intake = newIntake(s.cfg, in, s.db, s.pool.Wake, s.logger)
+	s.reconcile = &reconciler{cfg: s.cfg, db: s.db, heads: workspace.RemoteHeads, wake: s.pool.Wake, logger: s.logger}
+	s.reporter = &report.Reporter{
+		DB: s.db, API: s.cfg.API(), Enabled: s.cfg.Reports,
+		LogDir: dirs["logs"], WorkDir: dirs["work"], Logger: s.logger,
+	}
 	s.api = &api{
 		cfg:     s.cfg,
 		version: s.version,
@@ -123,10 +131,16 @@ func (s *Server) Serve(ctx context.Context) error {
 	defer killRunsNow()
 
 	intakeDone := goDone(func() { s.intake.processLoop(stopIntake) })
+	reconcileDone := goDone(func() { s.reconcile.loop(stopIntake) })
 	poolDone := goDone(func() { s.pool.Run(stopClaiming, killRuns) })
 	stopControl, stopControlNow := context.WithCancel(background)
 	defer stopControlNow()
 	controlDone := goDone(func() { s.serveControl(stopControl) })
+	// Reports outlive the runs, to send their final states. What is not
+	// sent by shutdown stays in the outbox for the next start.
+	stopReports, stopReportsNow := context.WithCancel(background)
+	defer stopReportsNow()
+	reportsDone := goDone(func() { s.reporter.Loop(stopReports) })
 
 	httpServer := s.httpServer()
 	httpErr := make(chan error, 1)
@@ -153,6 +167,7 @@ func (s *Server) Serve(ctx context.Context) error {
 	<-controlDone
 	stopIntakeNow()
 	<-intakeDone
+	<-reconcileDone
 	stopClaimingNow() // running runs may finish...
 	select {
 	case <-poolDone:
@@ -161,6 +176,11 @@ func (s *Server) Serve(ctx context.Context) error {
 		killRunsNow() // ...until the grace period is over
 		<-poolDone
 	}
+	flushCtx, cancelFlush := context.WithTimeout(background, 10*time.Second)
+	s.reporter.DeliverDue(flushCtx) // the final states, if GitHub answers quickly
+	cancelFlush()
+	stopReportsNow()
+	<-reportsDone
 	s.logger.Info("stopped")
 	if errors.Is(serveErr, http.ErrServerClosed) {
 		return nil
@@ -171,6 +191,7 @@ func (s *Server) Serve(ctx context.Context) error {
 func (s *Server) httpServer() *http.Server {
 	mux := http.NewServeMux()
 	mux.Handle("/webhook/github", s.intake)
+	mux.HandleFunc("GET /badge/{owner}/{name}", s.serveBadge)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := s.db.Ping(r.Context()); err != nil {
 			http.Error(w, "database unavailable", http.StatusServiceUnavailable)

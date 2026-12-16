@@ -23,19 +23,25 @@ const DefaultConfigPath = "/etc/hero/server.yml"
 
 // Config is server.yml.
 type Config struct {
-	Version       int              `yaml:"version"`
-	Listen        string           `yaml:"listen"`         // webhook address, e.g. "127.0.0.1:8080"
-	DataDir       string           `yaml:"data_dir"`       // database, mirrors, logs, inbox
-	Workers       int              `yaml:"workers"`        // runs at the same time
-	MaxAttempts   int              `yaml:"max_attempts"`   // tries for a run interrupted by a crash
-	ShutdownGrace config.Duration  `yaml:"shutdown_grace"` // time running runs get to finish on stop
-	Repos         map[string]*Repo `yaml:"repos"`          // "owner/name" → settings
+	Version       int             `yaml:"version"`
+	Listen        string          `yaml:"listen"`         // webhook address, e.g. "127.0.0.1:8080"
+	DataDir       string          `yaml:"data_dir"`       // database, mirrors, logs, inbox
+	Workers       int             `yaml:"workers"`        // runs at the same time
+	MaxAttempts   int             `yaml:"max_attempts"`   // tries for a run interrupted by a crash
+	ShutdownGrace config.Duration `yaml:"shutdown_grace"` // time running runs get to finish on stop
+	// ReconcileEvery is how often branch heads are compared with what was
+	// built, to catch pushes whose webhook never arrived.
+	ReconcileEvery config.Duration  `yaml:"reconcile_every"`
+	GitHub         *GitHub          `yaml:"github"` // optional: report runs as check runs
+	Repos          map[string]*Repo `yaml:"repos"`  // "owner/name" → settings
 }
 
 // Repo is one repository heroci builds.
 type Repo struct {
 	CloneURL          string `yaml:"clone_url"`
 	WebhookSecretFile string `yaml:"webhook_secret_file"`
+	Report            *bool  `yaml:"report"` // show runs on GitHub; default true when github is set
+	Badge             bool   `yaml:"badge"`  // serve a public status badge
 
 	secret []byte // read from WebhookSecretFile by LoadConfig
 }
@@ -76,6 +82,9 @@ func (c *Config) fillDefaults() {
 	if c.MaxAttempts == 0 {
 		c.MaxAttempts = 2
 	}
+	if c.ReconcileEvery == 0 {
+		c.ReconcileEvery = config.Duration(5 * time.Minute)
+	}
 	if c.ShutdownGrace == 0 {
 		c.ShutdownGrace = config.Duration(5 * time.Minute)
 	}
@@ -90,11 +99,17 @@ func (c *Config) validate() []string {
 	if c.Workers < 1 || c.MaxAttempts < 1 || c.ShutdownGrace < 0 {
 		problems = append(problems, "workers and max_attempts must be at least 1, shutdown_grace positive")
 	}
+	if c.ReconcileEvery < config.Duration(time.Minute) {
+		problems = append(problems, "reconcile_every: must be at least 1m, to be kind to GitHub")
+	}
 	if len(c.Repos) == 0 {
 		problems = append(problems, "repos: at least one repository is required")
 	}
 	for _, name := range slices.Sorted(maps.Keys(c.Repos)) {
 		problems = append(problems, c.validateRepo(name)...)
+	}
+	if c.GitHub != nil {
+		problems = append(problems, c.GitHub.validate()...)
 	}
 	return problems
 }
@@ -118,27 +133,36 @@ func (c *Config) validateRepo(name string) []string {
 	return nil
 }
 
-// readSecret reads a secret file and refuses one other users can read.
+// readSecret reads the webhook secret file named by key.
 func readSecret(path string) ([]byte, error) {
+	secret, err := readPrivateFile("webhook_secret_file", path)
+	if err != nil {
+		return nil, err
+	}
+	if len(secret) < 16 {
+		return nil, fmt.Errorf("webhook secret in %s is shorter than 16 characters", path)
+	}
+	return secret, nil
+}
+
+// readPrivateFile reads a file holding a secret, named by the setting key,
+// and refuses one other users can read.
+func readPrivateFile(key, path string) ([]byte, error) {
 	info, err := os.Stat(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("webhook_secret_file %s does not exist", path)
+		return nil, fmt.Errorf("%s %s does not exist", key, path)
 	}
 	if err != nil {
 		return nil, err
 	}
 	if info.Mode().Perm()&0o077 != 0 {
-		return nil, fmt.Errorf("webhook_secret_file %s can be read by other users; run: chmod 600 %s", path, path)
+		return nil, fmt.Errorf("%s %s can be read by other users; run: chmod 600 %s", key, path, path)
 	}
 	data, err := os.ReadFile(path) //nolint:gosec // path comes from the operator's config
 	if err != nil {
 		return nil, err
 	}
-	secret := bytes.TrimSpace(data)
-	if len(secret) < 16 {
-		return nil, fmt.Errorf("webhook secret in %s is shorter than 16 characters", path)
-	}
-	return secret, nil
+	return bytes.TrimSpace(data), nil
 }
 
 // CloneURL returns the configured clone URL of a repository.

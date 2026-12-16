@@ -83,12 +83,19 @@ func TestMigratingAnExistingDatabaseBacksItUpFirst(t *testing.T) {
 // undoLastMigration drops the tables a migration created, so it can be applied again.
 func undoLastMigration(t *testing.T, db *DB, m migration) {
 	t.Helper()
+	undo := func(stmt string) {
+		if _, err := db.sql.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, line := range strings.Split(m.sql, "\n") {
 		if name, ok := strings.CutPrefix(line, "CREATE TABLE "); ok {
 			name, _, _ = strings.Cut(name, " ")
-			if _, err := db.sql.Exec("DROP TABLE " + name); err != nil {
-				t.Fatal(err)
-			}
+			undo("DROP TABLE " + name)
+		}
+		// "ALTER TABLE runs ADD COLUMN base TEXT ..."
+		if fields := strings.Fields(line); len(fields) > 5 && fields[0] == "ALTER" && fields[3] == "ADD" {
+			undo("ALTER TABLE " + fields[2] + " DROP COLUMN " + fields[5])
 		}
 	}
 }

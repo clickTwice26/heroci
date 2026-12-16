@@ -672,6 +672,7 @@ heroci builds, tests and releases itself with heroci once M5 is done.
 | **M3** | CLI ↔ server | JSON-lines RPC over SSH, `status/logs -f/run --remote/cancel/rerun/debug`, `--json` everywhere. |
 | **M4** | Safe deploys | Provider interface, deploy journal, locks, health checks, auto rollback, freeze, circuit breaker; `release` + `script` providers. |
 | **M5** | GitHub | App auth, checks + annotations, outbox, reconciliation loop, PR rules, badges. |
+|  | *As built* | Fork PRs are refused until the sandbox exists (§10). Reconciliation compares `git ls-remote` with branches already built; GitHub's redeliver API is not used yet. Commit statuses are not sent: check runs cover them. |
 | **M6** | Docs + MCP | Embedded docs web UI, `llms.txt`, search API, generated references, `hero mcp` (read + operate tiers), `hero explain`, `AGENTS.md`. |
 | **M7** | Install, secrets, upgrades | `hero connect`, systemd hardening, encrypted secrets + masking, self-upgrade with rollback, schema migrations, backup/restore, `doctor`, `support-bundle`. **→ v0.1.0 public beta.** |
 | M8 | Parity I | Agents (mTLS), labels, services, containers, artifacts, cache, step skipping, concurrency groups, schedules, manual inputs, approvals. |

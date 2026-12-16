@@ -185,7 +185,7 @@ func (a *api) rerun(ctx context.Context, id int64) (store.Run, error) {
 	if _, ok := a.cfg.Repos[old.Repo]; !ok {
 		return old, errcode.New(errcode.ServerConfig, "repository %s is no longer in server.yml", old.Repo)
 	}
-	newID, err := a.db.CreateRun(ctx, store.NewRun{Repo: old.Repo, Event: old.Event, Ref: old.Ref, SHA: old.SHA}, cliActor)
+	newID, err := a.db.CreateRun(ctx, store.NewRun{Repo: old.Repo, Event: old.Event, Ref: old.Ref, Base: old.Base, PR: old.PR, SHA: old.SHA}, cliActor)
 	if err != nil {
 		return old, err
 	}

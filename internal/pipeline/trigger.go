@@ -9,22 +9,27 @@ import (
 
 // Events a run can be started by.
 const (
-	EventManual = "manual" // hero run, or a person asking the server
-	EventPush   = "push"
+	EventManual      = "manual" // hero run, or a person asking the server
+	EventPush        = "push"
+	EventPullRequest = "pull_request"
 )
 
 // Triggered reports whether f asks to run for event on branch. When it
 // does not, reason says why, for the run's record.
 //
 // Manual runs always run. A push runs only when hero.yml has `on.push`
-// and the branch matches one of its patterns (or it lists none).
+// and the branch matches one of its patterns (or it lists none). A pull
+// request runs when hero.yml has `on.pull_request` and the branch it
+// merges into, base, matches, as on GitHub.
 // Patterns use shell globs: "release/*" matches "release/1.2".
-func Triggered(f *config.File, event, branch string) (ok bool, reason string) {
+func Triggered(f *config.File, event, branch, base string) (ok bool, reason string) {
 	switch event {
 	case EventManual:
 		return true, ""
 	case EventPush:
 		return branchMatches(f.On.Push, branch, "on.push")
+	case EventPullRequest:
+		return branchMatches(f.On.PullRequest, base, "on.pull_request")
 	default:
 		return false, fmt.Sprintf("hero.yml does not handle %q events yet", event)
 	}

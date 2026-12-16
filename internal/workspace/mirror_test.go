@@ -141,3 +141,22 @@ func TestOriginRepo(t *testing.T) {
 		}
 	}
 }
+
+func TestRemoteHeads(t *testing.T) {
+	src := newSourceRepo(t)
+	main := src.commit("a", "1")
+	src.git("checkout", "-q", "-b", "dev")
+	dev := src.commit("b", "2")
+	src.git("tag", "v1")
+
+	heads, err := RemoteHeads(context.Background(), src.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(heads) != 2 || heads["main"] != main || heads["dev"] != dev {
+		t.Errorf("heads = %v", heads)
+	}
+	if _, err := RemoteHeads(context.Background(), filepath.Join(t.TempDir(), "none")); err == nil {
+		t.Error("missing repository listed")
+	}
+}

@@ -168,3 +168,34 @@ func TestProcessLoopHandlesNewDeliveries(t *testing.T) {
 	}
 	t.Fatal("the processor did not queue the run")
 }
+
+func prBody(action, headRepo string, number int) string {
+	return fmt.Sprintf(`{"action":%q,"number":%d,
+		"pull_request":{"head":{"ref":"feature","sha":"f00d%d","repo":{"full_name":%q}},"base":{"ref":"main"}},
+		"repository":{"full_name":"acme/app"}}`, action, number, number, headRepo)
+}
+
+func TestPullRequestWebhooks(t *testing.T) {
+	ctx := context.Background()
+	e := newIntakeEnv(t)
+	for i, body := range []string{
+		prBody("opened", "acme/app", 1),
+		prBody("synchronize", "acme/app", 2),
+		prBody("closed", "acme/app", 3),     // no new code
+		prBody("opened", "stranger/app", 4), // a fork
+		prBody("labeled", "acme/app", 5),    // no new code
+	} {
+		if code := e.post(t, fmt.Sprintf("pr-%d", i), "pull_request", body, e.secret); code != http.StatusAccepted {
+			t.Fatalf("delivery %d: status %d", i, code)
+		}
+	}
+	e.intake.processPending(ctx)
+
+	queued, _ := e.db.RunsInState(ctx, state.Queued)
+	if len(queued) != 2 {
+		t.Fatalf("queued = %+v, want the opened and synchronized PRs", queued)
+	}
+	if r := queued[0]; r.Event != "pull_request" || r.Ref != "feature" || r.Base != "main" || r.PR != 1 || r.SHA != "f00d1" {
+		t.Errorf("run = %+v", r)
+	}
+}
