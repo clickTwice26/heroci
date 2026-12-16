@@ -160,6 +160,9 @@ func recordTransition(ctx context.Context, tx *sql.Tx, runID int64, m Move, at i
 	if err != nil {
 		return fmt.Errorf("record transition of run %d: %w", runID, err)
 	}
+	if err := enqueueReport(ctx, tx, runID, at); err != nil {
+		return fmt.Errorf("queue the GitHub report of run %d: %w", runID, err)
+	}
 	return nil
 }
 
