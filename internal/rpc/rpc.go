@@ -23,6 +23,10 @@ type Request struct {
 	ID     int64           `json:"id"`
 	Method string          `json:"method"`
 	Params json.RawMessage `json:"params,omitempty"`
+	// Via names the tool that sent the request for the user, such as
+	// "mcp (claude-code)". It is recorded in the audit trail; it is a label,
+	// not an identity: the SSH login is.
+	Via string `json:"via,omitempty"`
 }
 
 // Response is one reply to a request: an event (more replies follow), or

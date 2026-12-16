@@ -12,6 +12,7 @@ import (
 // Client sends requests over one connection, one at a time.
 // It is not safe for concurrent use.
 type Client struct {
+	Via     string // sent with every request; see Request.Via
 	conn    io.ReadWriteCloser
 	scanner *bufio.Scanner
 	nextID  int64
@@ -51,7 +52,7 @@ func (c *Client) roundTrip(method string, params any, onEvent func(json.RawMessa
 	if err != nil {
 		return err
 	}
-	req := Request{V: Version, ID: c.nextID, Method: method, Params: raw}
+	req := Request{V: Version, ID: c.nextID, Method: method, Params: raw, Via: c.Via}
 	if err := writeLine(c.conn, req); err != nil {
 		return errcode.Wrap(errcode.ServerUnreachable, err, "send request to the server")
 	}

@@ -31,7 +31,7 @@ func TestRun(t *testing.T) {
 		{"explain lists codes", []string{"explain"}, ExitOK, "HERO-E1003", ""},
 		{"explain one code", []string{"explain", "HERO-E1102"}, ExitOK, "cycle", ""},
 		{"explain unknown code", []string{"explain", "HERO-E9999"}, ExitUsage, "", "HERO-E0001"},
-		{"explain as JSON", []string{"explain", "--json", "HERO-E1001"}, ExitOK, `"Code": "HERO-E1001"`, ""},
+		{"explain as JSON", []string{"explain", "--json", "HERO-E1001"}, ExitOK, `"code": "HERO-E1001"`, ""},
 		{"bad flag", []string{"version", "--nope"}, ExitUsage, "", "bad flags"},
 		{"help for a command", []string{"help", "explain"}, ExitOK, "-json", ""},
 	}

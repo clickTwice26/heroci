@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://heroci.dev/schema/hero.schema.json",
+  "title": "hero.yml",
+  "description": "A heroci pipeline: jobs to run on each push or pull request, and where to deploy. `hero validate` checks a file and reports problems with line numbers.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "jobs"],
+  "properties": {
+    "version": { "const": 1, "description": "File format version. Always 1." },
+    "on": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Which events start the pipeline on the server. `hero run` on a laptop ignores this.",
+      "properties": {
+        "push": { "$ref": "#/$defs/branchFilter", "description": "Pushes to matching branches." },
+        "pull_request": { "$ref": "#/$defs/branchFilter", "description": "Pull requests that merge into matching branches. Pull requests from forks are not built." },
+        "tag": { "type": "array", "items": { "type": "string" }, "description": "Reserved: tag patterns, not used yet." },
+        "schedule": { "type": "array", "items": { "type": "string" }, "description": "Reserved: cron expressions, not used yet." }
+      }
+    },
+    "env": { "$ref": "#/$defs/env", "description": "Environment variables for every step." },
+    "jobs": {
+      "type": "object",
+      "minProperties": 1,
+      "description": "Jobs by name. Jobs run in parallel unless `needs` orders them.",
+      "propertyNames": { "pattern": "^[A-Za-z0-9_-]+$" },
+      "additionalProperties": { "$ref": "#/$defs/job" }
+    },
+    "deploy": {
+      "type": "object",
+      "description": "Environments by name, deployed in name order after the jobs succeed. Pull request runs never deploy.",
+      "propertyNames": { "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$" },
+      "additionalProperties": { "$ref": "#/$defs/deploy" }
+    }
+  },
+  "$defs": {
+    "duration": {
+      "type": "string",
+      "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$",
+      "description": "A duration such as 90s, 15m or 1h30m."
+    },
+    "env": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "expression": {
+      "type": "string",
+      "description": "A condition: ==, !=, &&, ||, !, parentheses, 'strings', true/false; names event, branch, sha (and job, matrix.<key> in `if`); functions success(), failure(), always()."
+    },
+    "branchFilter": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "branches": { "type": "array", "items": { "type": "string" }, "description": "Branch name globs, such as main or release/*. Empty: any branch." },
+        "paths": { "type": "array", "items": { "type": "string" }, "description": "Reserved: changed-path filters, not used yet." }
+      }
+    },
+    "job": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["steps"],
+      "properties": {
+        "needs": { "type": "array", "items": { "type": "string" }, "description": "Jobs that must finish successfully first." },
+        "if": { "$ref": "#/$defs/expression", "description": "Run the job only when this is true." },
+        "runs_on": { "type": "array", "items": { "type": "string" }, "description": "Reserved: agent labels, not used yet." },
+        "env": { "$ref": "#/$defs/env" },
+        "matrix": {
+          "type": "object",
+          "description": "Run the job once per combination of values; each key is also an environment variable.",
+          "additionalProperties": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+        },
+        "timeout": { "$ref": "#/$defs/duration", "description": "Default 60m." },
+        "allow_failure": { "type": "boolean", "description": "A failure does not fail the run." },
+        "working_dir": { "type": "string", "description": "Directory for every step, relative to the repository." },
+        "steps": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/step" } }
+      }
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run"],
+      "properties": {
+        "name": { "type": "string" },
+        "run": { "type": "string", "description": "Shell command (sh -e)." },
+        "if": { "$ref": "#/$defs/expression" },
+        "env": { "$ref": "#/$defs/env" },
+        "timeout": { "$ref": "#/$defs/duration", "description": "Default 15m." },
+        "allow_failure": { "type": "boolean" },
+        "working_dir": { "type": "string" }
+      }
+    },
+    "deploy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider"],
+      "properties": {
+        "needs": { "type": "array", "items": { "type": "string" }, "description": "Jobs that must succeed first. Default: every job." },
+        "when": { "$ref": "#/$defs/expression", "description": "Deploy only when this is true, such as branch == 'main'." },
+        "provider": { "enum": ["release", "script"] },
+        "timeout": { "$ref": "#/$defs/duration", "description": "The whole deploy. Default 30m." },
+        "health": { "$ref": "#/$defs/health" },
+        "files": { "type": "array", "items": { "type": "string" }, "description": "release: paths in the repository copied into each release." },
+        "to": { "type": "string", "description": "release: absolute directory holding releases/ and the current symlink." },
+        "migrate": { "type": "string", "description": "Command run in the new release before it goes live." },
+        "restart": { "type": "string", "description": "release: command run after the switch, such as sudo systemctl restart app." },
+        "keep": { "type": "integer", "minimum": 1, "description": "release: releases kept on disk. Default 5." },
+        "script": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["activate", "rollback"],
+          "description": "script provider: your own commands. They get HERO_RELEASE and HERO_SHA.",
+          "properties": {
+            "prepare": { "type": "string" },
+            "activate": { "type": "string" },
+            "rollback": { "type": "string" }
+          }
+        }
+      }
+    },
+    "health": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Exactly one of url, tcp and command.",
+      "properties": {
+        "url": { "type": "string", "pattern": "^https?://", "description": "GET must answer 2xx." },
+        "tcp": { "type": "string", "description": "host:port must accept connections." },
+        "command": { "type": "string", "description": "Must exit 0; runs in the new release." },
+        "timeout": { "$ref": "#/$defs/duration", "description": "To become healthy. Default 60s." },
+        "stable_for": { "$ref": "#/$defs/duration", "description": "Must then stay healthy this long. Default 10s." },
+        "interval": { "$ref": "#/$defs/duration", "description": "Between checks. Default 1s." }
+      }
+    }
+  }
+}

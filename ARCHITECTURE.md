@@ -33,6 +33,9 @@ internal/deploy     deploy engine: providers, health checks, rollback, deploy cr
 internal/systemd    sd_notify: ready, watchdog, stopping
 internal/rpc        JSON-lines protocol between the CLI and hero serve
 internal/server     hero serve: server.yml, webhooks, reconciliation, badges, CLI API, shutdown
+internal/handbook   the embedded docs: search, safe HTML, llms.txt, the local docs web UI
+internal/schema     JSON Schemas of hero.yml and server.yml, checked against the Go structs
+internal/mcpserver  hero mcp: MCP tools for AI agents, in tiers, on top of rpc and handbook
 test/chaos          kills a real hero serve with SIGKILL and checks recovery
 test/e2e            drives a real hero serve with the real CLI
 ```
@@ -47,6 +50,7 @@ cli ──▶ server ──▶ worker ──▶ runner ──▶ pipeline ──
  │        │          └──▶ workspace
  │        ├──▶ report ──▶ github, store
  │        ├──▶ inbox, github, systemd, rpc
+ ├──▶ mcpserver ──▶ handbook, schema, rpc, pipeline
  └──▶ runner, pipeline, workspace, rpc
 (errcode is used by all)
 ```

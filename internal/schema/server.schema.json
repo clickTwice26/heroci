@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://heroci.dev/schema/server.schema.json",
+  "title": "server.yml",
+  "description": "Configuration of hero serve. `hero serve --check` validates a file without starting.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "repos"],
+  "properties": {
+    "version": { "const": 1 },
+    "listen": { "type": "string", "description": "Webhook address. Default 127.0.0.1:8080; put a TLS proxy in front." },
+    "data_dir": { "type": "string", "description": "Database, mirrors, logs, inbox. Default /var/lib/hero." },
+    "workers": { "type": "integer", "minimum": 1, "description": "Runs at the same time. Default 2." },
+    "max_attempts": { "type": "integer", "minimum": 1, "description": "Tries for a run interrupted by a crash. Default 2." },
+    "shutdown_grace": { "$ref": "#/$defs/duration", "description": "Time running runs get to finish on stop. Default 5m." },
+    "reconcile_every": { "$ref": "#/$defs/duration", "description": "How often to look for pushes whose webhook never arrived. Default 5m, at least 1m." },
+    "github": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Show runs as GitHub check runs. A GitHub App (app_id and private_key_file) or token_file.",
+      "properties": {
+        "api_url": { "type": "string", "description": "Default https://api.github.com; https://<host>/api/v3 for GitHub Enterprise Server." },
+        "app_id": { "type": "integer", "minimum": 1 },
+        "private_key_file": { "type": "string", "description": "The App's PEM key; must be chmod 600." },
+        "token_file": { "type": "string", "description": "A token with checks:write; must be chmod 600." }
+      }
+    },
+    "repos": {
+      "type": "object",
+      "minProperties": 1,
+      "description": "Repositories by owner/name.",
+      "propertyNames": { "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["clone_url", "webhook_secret_file"],
+        "properties": {
+          "clone_url": { "type": "string" },
+          "webhook_secret_file": { "type": "string", "description": "The GitHub webhook secret, at least 16 characters; must be chmod 600." },
+          "report": { "type": "boolean", "description": "Show runs on GitHub. Default true when github is set." },
+          "badge": { "type": "boolean", "description": "Serve a public status badge at /badge/<owner>/<name>.svg." }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "duration": {
+      "type": "string",
+      "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$",
+      "description": "A duration such as 90s, 15m or 1h30m."
+    }
+  }
+}

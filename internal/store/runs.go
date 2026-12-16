@@ -40,6 +40,7 @@ type NewRun struct {
 	Repo, Event, Ref, SHA string
 	Base                  string // pull requests only
 	PR                    int    // pull requests only
+	Reason                string // why it was queued, for the audit trail; optional
 }
 
 // Move is a requested state change. From must match the current state.
@@ -94,7 +95,7 @@ func insertRun(ctx context.Context, tx *sql.Tx, n NewRun, actor string) (int64, 
 	if err != nil {
 		return 0, err
 	}
-	return id, recordTransition(ctx, tx, id, Move{From: "", To: state.Queued, Actor: actor}, t)
+	return id, recordTransition(ctx, tx, id, Move{From: "", To: state.Queued, Actor: actor, Reason: n.Reason}, t)
 }
 
 // Run returns one run.

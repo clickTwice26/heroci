@@ -14,9 +14,6 @@ import (
 	"github.com/clickTwice26/heroci/internal/workspace"
 )
 
-// cliActor is how the audit trail names changes asked for through the CLI.
-const cliActor = "cli"
-
 // canceller stops a running run; *worker.Pool is one.
 type canceller interface {
 	Cancel(runID int64, by string) bool
@@ -48,7 +45,8 @@ type RunDetail struct {
 
 // RunID is the parameter of requests about one run.
 type RunID struct {
-	ID int64 `json:"id"`
+	ID     int64  `json:"id"`
+	Reason string `json:"reason,omitempty"` // for changes: why, recorded in the audit trail
 }
 
 func (a *api) handle(ctx context.Context, method string, params json.RawMessage, send func(any) error) (any, error) {
@@ -66,11 +64,11 @@ func (a *api) handle(ctx context.Context, method string, params json.RawMessage,
 		}
 		return runs, err
 	case "runs.get":
-		return withID(params, func(id int64) (any, error) { return a.get(ctx, id) })
+		return withID(params, func(p RunID) (any, error) { return a.get(ctx, p.ID) })
 	case "runs.cancel":
-		return withID(params, func(id int64) (any, error) { return a.cancel(ctx, id) })
+		return withID(params, func(p RunID) (any, error) { return a.cancel(ctx, p) })
 	case "runs.rerun":
-		return withID(params, func(id int64) (any, error) { return a.rerun(ctx, id) })
+		return withID(params, func(p RunID) (any, error) { return a.rerun(ctx, p) })
 	case "runs.trigger":
 		var p TriggerParams
 		if err := decode(params, &p); err != nil {
@@ -100,12 +98,12 @@ func decode(params json.RawMessage, v any) error {
 	return nil
 }
 
-func withID(params json.RawMessage, fn func(id int64) (any, error)) (any, error) {
+func withID(params json.RawMessage, fn func(p RunID) (any, error)) (any, error) {
 	var p RunID
 	if err := decode(params, &p); err != nil {
 		return nil, err
 	}
-	return fn(p.ID)
+	return fn(p)
 }
 
 // run reads a run, turning "not found" into a coded error.
@@ -129,7 +127,11 @@ func (a *api) get(ctx context.Context, id int64) (RunDetail, error) {
 // cancel stops a queued or running run and returns it. A running run is
 // asked to stop; cancel waits a little for it, so the reply usually shows
 // the final state.
-func (a *api) cancel(ctx context.Context, id int64) (store.Run, error) {
+func (a *api) cancel(ctx context.Context, p RunID) (store.Run, error) {
+	id, reason, by := p.ID, "cancelled from the CLI", rpc.Actor(ctx)
+	if p.Reason != "" {
+		reason, by = p.Reason, by+": "+p.Reason
+	}
 	deadline := time.Now().Add(30 * time.Second)
 	for {
 		run, err := a.run(ctx, id)
@@ -140,7 +142,7 @@ func (a *api) cancel(ctx context.Context, id int64) (store.Run, error) {
 		case run.State.Final():
 			return run, errcode.New(errcode.RunFinished, "run %d already finished: %s", id, run.State)
 		case run.State == state.Queued:
-			err := a.db.MoveRun(ctx, id, store.Move{From: state.Queued, To: state.Cancelled, Actor: cliActor, Reason: "cancelled from the CLI"})
+			err := a.db.MoveRun(ctx, id, store.Move{From: state.Queued, To: state.Cancelled, Actor: rpc.Actor(ctx), Reason: reason})
 			if err == nil {
 				return a.run(ctx, id)
 			}
@@ -148,7 +150,7 @@ func (a *api) cancel(ctx context.Context, id int64) (store.Run, error) {
 				return run, err
 			}
 			continue // a worker took it just now: cancel it as running
-		case run.State == state.Running && a.pool.Cancel(id, cliActor):
+		case run.State == state.Running && a.pool.Cancel(id, by):
 			return a.waitFinal(ctx, id, deadline)
 		}
 		// Running but not in the pool yet or any more, or being recovered:
@@ -177,15 +179,15 @@ func (a *api) waitFinal(ctx context.Context, id int64, deadline time.Time) (stor
 }
 
 // rerun queues a new run of the same commit and returns it.
-func (a *api) rerun(ctx context.Context, id int64) (store.Run, error) {
-	old, err := a.run(ctx, id)
+func (a *api) rerun(ctx context.Context, p RunID) (store.Run, error) {
+	old, err := a.run(ctx, p.ID)
 	if err != nil {
 		return old, err
 	}
 	if _, ok := a.cfg.Repos[old.Repo]; !ok {
 		return old, errcode.New(errcode.ServerConfig, "repository %s is no longer in server.yml", old.Repo)
 	}
-	newID, err := a.db.CreateRun(ctx, store.NewRun{Repo: old.Repo, Event: old.Event, Ref: old.Ref, Base: old.Base, PR: old.PR, SHA: old.SHA}, cliActor)
+	newID, err := a.db.CreateRun(ctx, store.NewRun{Repo: old.Repo, Event: old.Event, Ref: old.Ref, Base: old.Base, PR: old.PR, SHA: old.SHA, Reason: p.Reason}, rpc.Actor(ctx))
 	if err != nil {
 		return old, err
 	}
@@ -197,6 +199,7 @@ func (a *api) rerun(ctx context.Context, id int64) (store.Run, error) {
 type TriggerParams struct {
 	Repo   string `json:"repo"`   // owner/name, as in server.yml
 	Branch string `json:"branch"` // run the commit this branch points to now
+	Reason string `json:"reason,omitempty"`
 }
 
 // trigger fetches the repository, and queues a manual run of the commit
@@ -213,7 +216,7 @@ func (a *api) trigger(ctx context.Context, p TriggerParams) (store.Run, error) {
 	if err != nil {
 		return store.Run{}, errcode.Wrap(errcode.Usage, err, "cannot run %s", p.Repo)
 	}
-	id, err := a.db.CreateRun(ctx, store.NewRun{Repo: p.Repo, Event: pipeline.EventManual, Ref: p.Branch, SHA: sha}, cliActor)
+	id, err := a.db.CreateRun(ctx, store.NewRun{Repo: p.Repo, Event: pipeline.EventManual, Ref: p.Branch, SHA: sha, Reason: p.Reason}, rpc.Actor(ctx))
 	if err != nil {
 		return store.Run{}, err
 	}
