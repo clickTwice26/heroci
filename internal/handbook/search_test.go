@@ -62,3 +62,9 @@ func TestSnippetKeepsUTF8(t *testing.T) {
 		t.Errorf("snippet = %q", s)
 	}
 }
+
+func TestSnippetDropsMarkup(t *testing.T) {
+	if s := snippet("| **Freeze.** `hero freeze` |\n```\ncode\n```", []string{"freeze"}); strings.ContainsAny(s, "*`|") {
+		t.Errorf("snippet = %q", s)
+	}
+}

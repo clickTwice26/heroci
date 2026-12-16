@@ -104,9 +104,12 @@ func heading(line string) (string, bool) {
 	return "", false
 }
 
+// markup is the Markdown punctuation snippets leave out.
+var markup = strings.NewReplacer("```", " ", "`", "", "**", "", "|", " ", "---", " ")
+
 // snippet returns about 160 characters of text around the first term.
 func snippet(text string, terms []string) string {
-	flat := strings.Join(strings.Fields(text), " ")
+	flat := strings.Join(strings.Fields(markup.Replace(text)), " ")
 	lower := strings.ToLower(flat)
 	at := -1
 	for _, t := range terms {

@@ -62,6 +62,7 @@ func (a *App) commands() []command {
 		{"rpc", "", "Connect stdin/stdout to the local server (used by the CLI over SSH)", runRPC},
 		{"version", "", "Print the hero version", runVersion},
 		{"explain", "[code]", "Explain an error code, or list all codes", runExplain},
+		{"docs", "", "Open the documentation in a browser (works offline); --print and --search for the terminal", runDocs},
 		{"help", "[command]", "Show help for hero or a command", runHelp},
 	}
 }
