@@ -62,6 +62,7 @@ func (a *App) commands() []command {
 		{"keygen", "<file>", "Create the key that seals secrets on the server", runKeygen},
 		{"serve", "", "Run the heroci server daemon", runServe},
 		{"doctor", "", "Check that heroci works: on the server, its files; with --server, the connection and the server", runDoctor},
+		{"support-bundle", "", "Write a file for whoever helps you with this server: checks, config and logs, secrets masked", runSupportBundle},
 		{"backup", "", "Back up the server's database and config (run on the server; it may keep running)", runBackup},
 		{"restore", "<file>", "Restore a backup on this server (stop hero serve first)", runRestore},
 		{"rpc", "", "Connect stdin/stdout to the local server (used by the CLI over SSH)", runRPC},
