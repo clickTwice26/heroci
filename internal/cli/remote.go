@@ -93,18 +93,33 @@ type sshConn struct {
 	once   sync.Once
 }
 
-func (c *sshConn) Write(p []byte) (int, error) { return c.in.Write(p) }
+// Write and Read add what ssh printed to stderr to a failure, because it
+// says why (for example "Permission denied (publickey)"). If ssh exits at
+// once, either can be the first to fail.
+func (c *sshConn) Write(p []byte) (int, error) {
+	n, err := c.in.Write(p)
+	if err != nil {
+		return n, c.explain(err)
+	}
+	return n, nil
+}
 
-// Read adds what ssh printed to stderr to a failure, because it says why
-// (for example "Permission denied (publickey)").
 func (c *sshConn) Read(p []byte) (int, error) {
 	n, err := c.out.Read(p)
 	if err != nil && errors.Is(err, io.EOF) {
-		if msg := c.stderr.lastLine(); msg != "" {
-			return n, fmt.Errorf("ssh: %s", msg)
-		}
+		return n, c.explain(err)
 	}
 	return n, err
+}
+
+// explain waits for ssh to exit, which also means its stderr has been
+// read to the end, and returns its last line as the error.
+func (c *sshConn) explain(err error) error {
+	_ = c.Close()
+	if msg := c.stderr.lastLine(); msg != "" {
+		return fmt.Errorf("ssh: %s", msg)
+	}
+	return err
 }
 
 // Close ends the session: closing stdin makes ssh exit; if it does not,
