@@ -7,9 +7,11 @@ import (
 	"time"
 
 	"github.com/clickTwice26/heroci/internal/errcode"
+	"github.com/clickTwice26/heroci/internal/pipeline"
 	"github.com/clickTwice26/heroci/internal/rpc"
 	"github.com/clickTwice26/heroci/internal/state"
 	"github.com/clickTwice26/heroci/internal/store"
+	"github.com/clickTwice26/heroci/internal/workspace"
 )
 
 // cliActor is how the audit trail names changes asked for through the CLI.
@@ -26,6 +28,7 @@ type api struct {
 	version string
 	db      *store.DB
 	pool    canceller
+	mirrors *workspace.Mirrors
 	wake    func()
 	logDir  string
 	poll    time.Duration // how often to look for changes while waiting
@@ -68,6 +71,12 @@ func (a *api) handle(ctx context.Context, method string, params json.RawMessage,
 		return withID(params, func(id int64) (any, error) { return a.cancel(ctx, id) })
 	case "runs.rerun":
 		return withID(params, func(id int64) (any, error) { return a.rerun(ctx, id) })
+	case "runs.trigger":
+		var p TriggerParams
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		return a.trigger(ctx, p)
 	case "runs.logs":
 		var p LogsParams
 		if err := decode(params, &p); err != nil {
@@ -179,6 +188,34 @@ func (a *api) rerun(ctx context.Context, id int64) (store.Run, error) {
 	}
 	a.wake()
 	return a.run(ctx, newID)
+}
+
+// TriggerParams is the parameter of "runs.trigger".
+type TriggerParams struct {
+	Repo   string `json:"repo"`   // owner/name, as in server.yml
+	Branch string `json:"branch"` // run the commit this branch points to now
+}
+
+// trigger fetches the repository, and queues a manual run of the commit
+// the branch points to. Manual runs ignore hero.yml's `on:`.
+func (a *api) trigger(ctx context.Context, p TriggerParams) (store.Run, error) {
+	url, ok := a.cfg.CloneURL(p.Repo)
+	if !ok {
+		return store.Run{}, errcode.New(errcode.ServerConfig, "repository %q is not in server.yml", p.Repo)
+	}
+	if err := a.mirrors.Sync(ctx, p.Repo, url); err != nil {
+		return store.Run{}, err
+	}
+	sha, err := a.mirrors.Resolve(ctx, p.Repo, p.Branch)
+	if err != nil {
+		return store.Run{}, errcode.Wrap(errcode.Usage, err, "cannot run %s", p.Repo)
+	}
+	id, err := a.db.CreateRun(ctx, store.NewRun{Repo: p.Repo, Event: pipeline.EventManual, Ref: p.Branch, SHA: sha}, cliActor)
+	if err != nil {
+		return store.Run{}, err
+	}
+	a.wake()
+	return a.run(ctx, id)
 }
 
 func sleep(ctx context.Context, d time.Duration) error {

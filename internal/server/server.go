@@ -73,7 +73,16 @@ func (s *Server) prepare(ctx context.Context, dirs map[string]string) error {
 	}
 	s.pool = worker.NewPool(deps, s.cfg.Workers, s.logger)
 	s.intake = newIntake(s.cfg, in, s.db, s.pool.Wake, s.logger)
-	s.api = &api{cfg: s.cfg, version: s.version, db: s.db, pool: s.pool, wake: s.pool.Wake, logDir: dirs["logs"], poll: 250 * time.Millisecond}
+	s.api = &api{
+		cfg:     s.cfg,
+		version: s.version,
+		db:      s.db,
+		pool:    s.pool,
+		mirrors: deps.Mirrors,
+		wake:    s.pool.Wake,
+		logDir:  dirs["logs"],
+		poll:    250 * time.Millisecond,
+	}
 
 	// Bind now, so a busy port fails at startup, not after "ready".
 	if s.control, err = listenControl(SocketPath(s.cfg.DataDir)); err != nil {

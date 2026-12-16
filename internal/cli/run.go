@@ -17,8 +17,17 @@ func runRun(ctx context.Context, app *App, args []string) error {
 	file := fileFlag(fs)
 	parallel := fs.Int("parallel", 0, "most jobs to run at once (default: number of CPUs)")
 	asJSON := fs.Bool("json", false, "print the result as JSON on stdout (logs go to stderr)")
+	remote := fs.Bool("remote", false, "run on the server instead of this machine, for the commit the branch points to there")
+	var r remoteRun
+	fs.StringVar(&r.remote.server, "server", "", "with --remote: server to use, as for `hero status` (default $HERO_SERVER)")
+	fs.StringVar(&r.repo, "repo", "", "with --remote: repository as owner/name (default: from the origin remote)")
+	fs.StringVar(&r.branch, "branch", "", "with --remote: branch to run (default: the checked-out branch)")
 	if err := parseFlags(fs, args); err != nil {
 		return err
+	}
+	if *remote {
+		r.remote.json = *asJSON
+		return r.run(ctx, app, fs.Args())
 	}
 
 	plan, err := app.buildPlan(*file, fs.Args())
