@@ -105,3 +105,26 @@ func TestClaimNextRunTakesOldestFirst(t *testing.T) {
 		t.Fatalf("empty queue: ok=%v err=%v", ok, err)
 	}
 }
+
+func TestListRuns(t *testing.T) {
+	ctx := context.Background()
+	db := openTest(t)
+	for _, repo := range []string{"acme/app", "acme/web", "acme/app"} {
+		if _, err := db.CreateRun(ctx, NewRun{Repo: repo, Event: "push", Ref: "main", SHA: "abc"}, "test"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	all, err := db.ListRuns(ctx, RunFilter{})
+	if err != nil || len(all) != 3 || all[0].ID != 3 {
+		t.Fatalf("all = %+v, %v; want 3 runs, newest first", all, err)
+	}
+	app, _ := db.ListRuns(ctx, RunFilter{Repo: "acme/app"})
+	if len(app) != 2 || app[0].ID != 3 || app[1].ID != 1 {
+		t.Errorf("acme/app runs = %+v", app)
+	}
+	one, _ := db.ListRuns(ctx, RunFilter{Limit: 1})
+	if len(one) != 1 {
+		t.Errorf("limit 1 gave %d runs", len(one))
+	}
+}

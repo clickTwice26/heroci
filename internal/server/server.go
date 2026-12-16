@@ -22,16 +22,20 @@ import (
 // Server is a running hero serve.
 type Server struct {
 	cfg      *Config
+	version  string
 	logger   *slog.Logger
 	db       *store.DB
 	intake   *intake
 	pool     *worker.Pool
-	listener net.Listener
+	api      *api
+	listener net.Listener // webhooks (TCP)
+	control  net.Listener // CLI requests (unix socket)
 }
 
 // New prepares the server: data directories, database, crash recovery and
 // the listening socket. Nothing runs yet; call Serve.
-func New(ctx context.Context, cfg *Config, logger *slog.Logger) (*Server, error) {
+// version is reported to the CLI.
+func New(ctx context.Context, cfg *Config, version string, logger *slog.Logger) (*Server, error) {
 	dirs := map[string]string{}
 	for _, name := range []string{"inbox", "repos", "work", "logs"} {
 		dirs[name] = filepath.Join(cfg.DataDir, name)
@@ -44,7 +48,7 @@ func New(ctx context.Context, cfg *Config, logger *slog.Logger) (*Server, error)
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{cfg: cfg, logger: logger, db: db}
+	s := &Server{cfg: cfg, version: version, logger: logger, db: db}
 	if err := s.prepare(ctx, dirs); err != nil {
 		_ = db.Close()
 		return nil, err
@@ -69,10 +73,23 @@ func (s *Server) prepare(ctx context.Context, dirs map[string]string) error {
 	}
 	s.pool = worker.NewPool(deps, s.cfg.Workers, s.logger)
 	s.intake = newIntake(s.cfg, in, s.db, s.pool.Wake, s.logger)
+	s.api = &api{
+		cfg:     s.cfg,
+		version: s.version,
+		db:      s.db,
+		pool:    s.pool,
+		mirrors: deps.Mirrors,
+		wake:    s.pool.Wake,
+		logDir:  dirs["logs"],
+		poll:    250 * time.Millisecond,
+	}
 
 	// Bind now, so a busy port fails at startup, not after "ready".
-	s.listener, err = net.Listen("tcp", s.cfg.Listen)
-	if err != nil {
+	if s.control, err = listenControl(SocketPath(s.cfg.DataDir)); err != nil {
+		return err
+	}
+	if s.listener, err = net.Listen("tcp", s.cfg.Listen); err != nil {
+		_ = s.control.Close()
 		return fmt.Errorf("listen on %s: %w", s.cfg.Listen, err)
 	}
 	return nil
@@ -99,6 +116,9 @@ func (s *Server) Serve(ctx context.Context) error {
 
 	intakeDone := goDone(func() { s.intake.processLoop(stopIntake) })
 	poolDone := goDone(func() { s.pool.Run(stopClaiming, killRuns) })
+	stopControl, stopControlNow := context.WithCancel(background)
+	defer stopControlNow()
+	controlDone := goDone(func() { s.serveControl(stopControl) })
 
 	httpServer := s.httpServer()
 	httpErr := make(chan error, 1)
@@ -120,6 +140,9 @@ func (s *Server) Serve(ctx context.Context) error {
 	shutdownCtx, cancel := context.WithTimeout(background, 10*time.Second)
 	defer cancel()
 	_ = httpServer.Shutdown(shutdownCtx) // stop taking webhooks
+	_ = s.control.Close()                // and CLI requests
+	stopControlNow()
+	<-controlDone
 	stopIntakeNow()
 	<-intakeDone
 	stopClaimingNow() // running runs may finish...

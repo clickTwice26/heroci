@@ -6,9 +6,9 @@ heroci runs on your own server, listens to GitHub, builds and tests your code on
 and deploys it safely with automatic rollback. You control it from your laptop with the same
 `hero` binary — or let an AI agent do it through the built-in MCP server.
 
-> **Status: early development.** Done: M0 (foundation), M1 (local pipeline engine) and M2
-> (reliable server core: webhooks, queue, crash recovery). Nothing here is ready for
-> production yet. See [PLAN.md](PLAN.md) for the full design and roadmap.
+> **Status: early development.** Done: M0 (foundation), M1 (local pipeline engine), M2
+> (reliable server core: webhooks, queue, crash recovery) and M3 (CLI ↔ server over SSH).
+> Nothing here is ready for production yet. See [PLAN.md](PLAN.md) for the full design and roadmap.
 
 ## Why
 
@@ -48,7 +48,18 @@ jobs:
 ## Run the server
 
 `hero serve` builds every push GitHub sends it, and survives crashes without losing a push.
-See [docs/server.md](docs/server.md).
+See [docs/server.md](docs/server.md). Then watch and control it from your computer over SSH:
+
+```bash
+export HERO_SERVER=you@ci.example.com
+hero status            # recent runs
+hero logs -f 42        # follow a run live
+hero run --remote      # build this branch on the server
+hero rerun 42          # run a commit again
+hero cancel 42
+```
+
+See [docs/cli.md](docs/cli.md).
 
 ## Contributing
 

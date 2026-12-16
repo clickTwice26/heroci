@@ -1,5 +1,5 @@
 // Command hero is the single binary of heroci: the CLI on a developer's
-// computer and, later, the daemon and agent on servers.
+// computer, and the daemon on servers.
 package main
 
 import (
@@ -31,6 +31,13 @@ func run() int {
 		return cli.ExitFailure
 	}
 
-	app := &cli.App{Version: version, Dir: dir, Stdout: os.Stdout, Stderr: os.Stderr}
+	app := &cli.App{
+		Version: version,
+		Dir:     dir,
+		Stdin:   os.Stdin,
+		Stdout:  os.Stdout,
+		Stderr:  os.Stderr,
+		Getenv:  os.Getenv,
+	}
 	return app.Run(ctx, os.Args[1:])
 }

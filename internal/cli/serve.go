@@ -27,7 +27,7 @@ func runServe(ctx context.Context, app *App, args []string) error {
 
 	// Plain text logs on stderr: systemd's journal adds timestamps and keeps them.
 	logger := slog.New(slog.NewTextHandler(app.Stderr, nil)).With("version", app.Version)
-	srv, err := server.New(ctx, cfg, logger)
+	srv, err := server.New(ctx, cfg, app.Version, logger)
 	if err != nil {
 		return err
 	}

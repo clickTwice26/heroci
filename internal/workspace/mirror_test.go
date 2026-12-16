@@ -97,3 +97,47 @@ func TestMirrorErrors(t *testing.T) {
 		t.Error("a failed clone must not leave a mirror behind")
 	}
 }
+
+func TestMirrorResolve(t *testing.T) {
+	ctx := context.Background()
+	src := newSourceRepo(t)
+	sha := src.commit("a.txt", "one")
+	src.git("branch", "release/1.0")
+
+	m := NewMirrors(t.TempDir())
+	if err := m.Sync(ctx, "acme/app", src.dir); err != nil {
+		t.Fatal(err)
+	}
+	for _, branch := range []string{"main", "release/1.0"} {
+		if got, err := m.Resolve(ctx, "acme/app", branch); err != nil || got != sha {
+			t.Errorf("Resolve(%q) = %q, %v; want %s", branch, got, err, sha)
+		}
+	}
+	for _, branch := range []string{"nope", "", "-x", "--upload-pack=evil", "a..b", "HEAD~1"} {
+		if got, err := m.Resolve(ctx, "acme/app", branch); err == nil {
+			t.Errorf("Resolve(%q) = %q, want an error", branch, got)
+		}
+	}
+}
+
+func TestOriginRepo(t *testing.T) {
+	ctx := context.Background()
+	src := newSourceRepo(t)
+	if got := OriginRepo(ctx, src.dir); got != "" {
+		t.Errorf("without origin: %q", got)
+	}
+	src.git("remote", "add", "origin", "placeholder")
+	for url, want := range map[string]string{
+		"git@github.com:acme/app.git":          "acme/app",
+		"https://github.com/acme/app.git":      "acme/app",
+		"https://github.com/acme/app":          "acme/app",
+		"ssh://git@github.com:22/acme/web.git": "acme/web",
+		"/local/path/only":                     "path/only",
+	} {
+		src.git("remote", "remove", "origin")
+		src.git("remote", "add", "origin", url)
+		if got := OriginRepo(ctx, src.dir); got != want {
+			t.Errorf("OriginRepo(%s) = %q, want %q", url, got, want)
+		}
+	}
+}

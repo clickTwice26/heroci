@@ -24,8 +24,18 @@ const (
 type App struct {
 	Version string
 	Dir     string // working directory
+	Stdin   io.Reader
 	Stdout  io.Writer
 	Stderr  io.Writer
+	Getenv  func(key string) string // os.Getenv; nil means an empty environment
+}
+
+// env returns an environment variable, or "" if unset.
+func (a *App) env(key string) string {
+	if a.Getenv == nil {
+		return ""
+	}
+	return a.Getenv(key)
 }
 
 type command struct {
@@ -40,7 +50,12 @@ func (a *App) commands() []command {
 		{"validate", "", "Check hero.yml for mistakes", runValidate},
 		{"plan", "[job...]", "Show which jobs would run, in which order", runPlan},
 		{"run", "[job...]", "Run the pipeline on this machine", runRun},
+		{"status", "[run]", "List recent runs on the server, or show one", runStatus},
+		{"logs", "<run>", "Print a run's log; -f follows it live", runLogs},
+		{"cancel", "<run>", "Cancel a queued or running run", runCancel},
+		{"rerun", "<run>", "Run the same commit again", runRerun},
 		{"serve", "", "Run the heroci server daemon", runServe},
+		{"rpc", "", "Connect stdin/stdout to the local server (used by the CLI over SSH)", runRPC},
 		{"version", "", "Print the hero version", runVersion},
 		{"explain", "[code]", "Explain an error code, or list all codes", runExplain},
 		{"help", "[command]", "Show help for hero or a command", runHelp},
@@ -127,4 +142,21 @@ func parseFlags(fs *flag.FlagSet, args []string) error {
 		return errcode.Wrap(errcode.Usage, err, "bad flags")
 	}
 	return nil
+}
+
+// parseArgs is parseFlags allowing flags after other arguments, so
+// "hero logs 42 -f" works like "hero logs -f 42". It returns the
+// arguments that are not flags.
+func parseArgs(fs *flag.FlagSet, args []string) ([]string, error) {
+	var rest []string
+	for {
+		if err := parseFlags(fs, args); err != nil {
+			return nil, err
+		}
+		args = fs.Args()
+		if len(args) == 0 {
+			return rest, nil
+		}
+		rest, args = append(rest, args[0]), args[1:]
+	}
 }

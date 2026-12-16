@@ -105,8 +105,11 @@ func (db *DB) RunsInState(ctx context.Context, s state.Run) ([]Run, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	return collectRuns(rows)
+}
 
+func collectRuns(rows *sql.Rows) ([]Run, error) {
+	defer rows.Close()
 	var runs []Run
 	for rows.Next() {
 		r, err := scanRun(rows)
@@ -203,4 +206,26 @@ func (db *DB) ClaimNextRun(ctx context.Context, actor string) (run Run, ok bool,
 		return nil
 	})
 	return run, ok, err
+}
+
+// RunFilter selects runs for ListRuns. Zero values match everything.
+type RunFilter struct {
+	Repo  string
+	Limit int // default 20, at most 500
+}
+
+// ListRuns returns the newest runs matching f, newest first.
+func (db *DB) ListRuns(ctx context.Context, f RunFilter) ([]Run, error) {
+	limit := f.Limit
+	if limit <= 0 {
+		limit = 20
+	}
+	limit = min(limit, 500)
+	rows, err := db.sql.QueryContext(ctx,
+		"SELECT "+runColumns+" FROM runs WHERE (? = '' OR repo = ?) ORDER BY id DESC LIMIT ?",
+		f.Repo, f.Repo, limit)
+	if err != nil {
+		return nil, err
+	}
+	return collectRuns(rows)
 }

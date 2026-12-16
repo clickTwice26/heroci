@@ -7,13 +7,15 @@ This file describes the code **as it exists today**. For the full design and fut
 
 `cmd/hero` is the only entry point. It hands its arguments to `internal/cli`, which picks a
 command: `validate`, `plan` and `run` use the pipeline engine locally; `serve` starts the
-server daemon. Later the same binary will also be the agent and the MCP server.
+server daemon; `status`, `logs`, `cancel`, `rerun` and `run --remote` talk to a server over
+SSH, where `rpc` carries their requests to the daemon. Later the same binary will also be
+the agent and the MCP server.
 
 ## Packages (current)
 
 ```
 cmd/hero            entry point: builds the CLI and exits with its code
-internal/cli        commands (validate, plan, run, serve, explain, version) and the router
+internal/cli        commands (validate, plan, run, serve, status, logs, ...) and the router
 internal/config     reads hero.yml, reports problems with line numbers
 internal/expr       tiny, safe expression language used by `if:`
 internal/pipeline   hero.yml → plan: matrix expansion, job selection, ordering, triggers
@@ -27,8 +29,10 @@ internal/github     webhook signature check and push event parsing
 internal/inbox      durable on-disk inbox of webhook deliveries
 internal/worker     claims queued runs and executes them; crash recovery at startup
 internal/systemd    sd_notify: ready, watchdog, stopping
-internal/server     hero serve: server.yml, webhook endpoint, wiring, graceful shutdown
+internal/rpc        JSON-lines protocol between the CLI and hero serve
+internal/server     hero serve: server.yml, webhook endpoint, CLI API, wiring, shutdown
 test/chaos          kills a real hero serve with SIGKILL and checks recovery
+test/e2e            drives a real hero serve with the real CLI
 ```
 
 Dependencies only point downwards:
@@ -38,8 +42,8 @@ cli ──▶ server ──▶ worker ──▶ runner ──▶ pipeline ──
  │        │          │
  │        │          ├──▶ store ──▶ state
  │        │          └──▶ workspace
- │        ├──▶ inbox, github, systemd
- └──▶ runner, pipeline, workspace
+ │        ├──▶ inbox, github, systemd, rpc
+ └──▶ runner, pipeline, workspace, rpc
 (errcode is used by all)
 ```
 
@@ -67,3 +71,13 @@ cli ──▶ server ──▶ worker ──▶ runner ──▶ pipeline ──
 
 Every state change goes through `store.MoveRun`, which checks `state.CanMove` and writes an
 audit entry in the same transaction.
+
+## Flow of a CLI command (`hero logs -f 42`)
+
+1. `cli` runs `ssh <server> hero rpc` (or dials `unix:` directly) and sends `hello` to check
+   that both sides speak the same protocol version.
+2. On the server, `hero rpc` only copies bytes between SSH and `data_dir/hero.sock`.
+3. `server.api` answers each request (`runs.list`, `runs.get`, `runs.logs`, `runs.cancel`,
+   `runs.rerun`, `runs.trigger`). Following a log streams events until the run is final.
+4. Cancelling a running run asks `worker.Pool` to cancel that run's context; the worker
+   records it as `cancelled` (not `interrupted`, so recovery does not retry it).

@@ -21,12 +21,45 @@ type Pool struct {
 	workers int
 	logger  *slog.Logger
 	wake    chan struct{}
+
+	mu      sync.Mutex
+	running map[int64]context.CancelCauseFunc // run ID → stops that run
 }
 
 // NewPool returns a pool of n workers.
 func NewPool(deps Deps, n int, logger *slog.Logger) *Pool {
 	n = max(n, 1)
-	return &Pool{deps: deps, workers: n, logger: logger, wake: make(chan struct{}, n)}
+	return &Pool{
+		deps:    deps,
+		workers: n,
+		logger:  logger,
+		wake:    make(chan struct{}, n),
+		running: map[int64]context.CancelCauseFunc{},
+	}
+}
+
+// Cancel stops a run this pool is executing; it is then recorded as
+// cancelled. It reports false if the run is not running here.
+func (p *Pool) Cancel(runID int64, by string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	cancel, ok := p.running[runID]
+	if ok {
+		cancel(&cancelRequest{by: by})
+	}
+	return ok
+}
+
+// track registers a run's cancel function while it executes.
+func (p *Pool) track(runID int64, cancel context.CancelCauseFunc) (untrack func()) {
+	p.mu.Lock()
+	p.running[runID] = cancel
+	p.mu.Unlock()
+	return func() {
+		p.mu.Lock()
+		delete(p.running, runID)
+		p.mu.Unlock()
+	}
 }
 
 // Wake tells idle workers that a run was queued. It never blocks.
@@ -78,7 +111,11 @@ func (p *Pool) idle(stop context.Context) {
 
 func (p *Pool) process(kill context.Context, name string, run store.Run) {
 	p.logger.Info("run started", "worker", name, "run", run.ID, "repo", run.Repo, "sha", run.SHA, "attempt", run.Attempt)
-	result := p.deps.execute(kill, run)
+	runCtx, stopRun := context.WithCancelCause(kill)
+	untrack := p.track(run.ID, stopRun)
+	result := p.deps.execute(runCtx, run)
+	untrack()
+	stopRun(nil)
 
 	// Record the outcome even when killed: the run must not stay "running".
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(kill), 10*time.Second)

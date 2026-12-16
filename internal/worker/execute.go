@@ -99,7 +99,7 @@ func (d Deps) prepareAndRun(ctx context.Context, run store.Run, work string, log
 	})
 	switch {
 	case ctx.Err() != nil:
-		return outcome{state.Interrupted, "heroci stopped during the run"}
+		return stopped(ctx)
 	case result.OK():
 		return outcome{state.Success, ""}
 	default:
@@ -107,13 +107,29 @@ func (d Deps) prepareAndRun(ctx context.Context, run store.Run, work string, log
 	}
 }
 
-// failure turns an error into an outcome. If heroci is stopping, the error
-// is a side effect of that, and the run should be retried, not failed.
+// failure turns an error into an outcome. If the run was stopped, the
+// error is a side effect of that, not a failure of the run.
 func failure(ctx context.Context, err error) outcome {
 	if ctx.Err() != nil || errors.Is(err, context.Canceled) {
-		return outcome{state.Interrupted, "heroci stopped during the run"}
+		return stopped(ctx)
 	}
 	return outcome{state.Failed, err.Error()}
+}
+
+// cancelRequest is the cause of a run's context being cancelled because
+// someone asked to cancel that run (see Pool.Cancel).
+type cancelRequest struct{ by string }
+
+func (c *cancelRequest) Error() string { return "cancelled by " + c.by }
+
+// stopped is the outcome of a run whose context was cancelled: cancelled
+// for good if someone asked, otherwise interrupted, because heroci itself
+// is stopping and the run should be retried at the next start.
+func stopped(ctx context.Context) outcome {
+	if req, ok := errors.AsType[*cancelRequest](context.Cause(ctx)); ok {
+		return outcome{state.Cancelled, req.Error()}
+	}
+	return outcome{state.Interrupted, "heroci stopped during the run"}
 }
 
 func failedJobs(result runner.Result) []string {
