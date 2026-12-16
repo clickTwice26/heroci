@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -14,6 +16,7 @@ import (
 	"github.com/clickTwice26/heroci/internal/deploy"
 	"github.com/clickTwice26/heroci/internal/pipeline"
 	"github.com/clickTwice26/heroci/internal/runner"
+	"github.com/clickTwice26/heroci/internal/secrets"
 	"github.com/clickTwice26/heroci/internal/state"
 	"github.com/clickTwice26/heroci/internal/store"
 	"github.com/clickTwice26/heroci/internal/workspace"
@@ -28,6 +31,9 @@ type Deps struct {
 	LogDir   string                                  // run logs
 	Grace    time.Duration                           // see runner.Command.Grace; 0 = default
 	Deployer *deploy.Engine                          // runs hero.yml's deploys; nil: none
+	// Secrets opens the named secrets of a repository; names not set are
+	// left out. Nil: no secrets.
+	Secrets func(ctx context.Context, repo string, names []string) (map[string]string, error)
 }
 
 // outcome is how a run ended, before it is written to the store.
@@ -90,25 +96,51 @@ func (d Deps) prepareAndRun(ctx context.Context, run store.Run, work string, log
 	if err != nil {
 		return outcome{state.Failed, err.Error()}
 	}
+	values, err := d.openSecrets(ctx, run, f, plan)
+	if err != nil {
+		return failure(ctx, err)
+	}
+	// Before anything runs, so no line can show a value.
+	log.Mask(secrets.NewMasker(slices.Collect(maps.Values(values))).Mask)
 
 	result := runner.Run(ctx, plan, runner.Options{
-		Dir:   work,
-		Env:   SafeEnv(),
-		Info:  workspace.Info{SHA: run.SHA, ShortSHA: run.SHA[:min(7, len(run.SHA))], Branch: run.Ref},
-		Event: run.Event,
-		Log:   log,
-		Grace: d.Grace,
+		Secrets: values,
+		Dir:     work,
+		Env:     SafeEnv(),
+		Info:    workspace.Info{SHA: run.SHA, ShortSHA: run.SHA[:min(7, len(run.SHA))], Branch: run.Ref},
+		Event:   run.Event,
+		Log:     log,
+		Grace:   d.Grace,
 	})
 	if ctx.Err() != nil {
 		return stopped(ctx)
 	}
-	if failed, ok := d.deployAll(ctx, f, run, work, result, log); !ok {
+	if failed, ok := d.deployAll(ctx, f, run, work, result, log, values); !ok {
 		return failed
 	}
 	if !result.OK() {
 		return outcome{state.Failed, "failed jobs: " + strings.Join(failedJobs(result), ", ")}
 	}
 	return outcome{state.Success, ""}
+}
+
+// openSecrets opens every secret the jobs and deploys of a run list.
+func (d Deps) openSecrets(ctx context.Context, run store.Run, f *config.File, plan *pipeline.Plan) (map[string]string, error) {
+	var names []string
+	for _, job := range plan.Jobs {
+		names = append(names, job.Secrets...)
+	}
+	for _, env := range f.Deploy {
+		if env != nil {
+			names = append(names, env.Secrets...)
+		}
+	}
+	slices.Sort(names)
+	names = slices.Compact(names)
+	if len(names) == 0 || d.Secrets == nil {
+		return map[string]string{}, nil
+	}
+	return d.Secrets(ctx, run.Repo, names)
 }
 
 // failure turns an error into an outcome. If the run was stopped, the

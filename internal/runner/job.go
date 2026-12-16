@@ -34,6 +34,7 @@ func runJob(ctx context.Context, job *pipeline.Job, opts Options) (Status, error
 	jobCtx, cancel := context.WithTimeout(ctx, job.Timeout)
 	defer cancel()
 	if err := checkSecrets(job, opts.Secrets); err != nil {
+		opts.Log.Printf(job.ID, "✗ %v", err)
 		return Failed, err
 	}
 
@@ -43,6 +44,7 @@ func runJob(ctx context.Context, job *pipeline.Job, opts Options) (Status, error
 		before := outcome{success: firstErr == nil, failure: firstErr != nil}
 		run, err := shouldRun(step.If, before, exprVars(job, opts))
 		if err != nil {
+			opts.Log.Printf(job.ID, "✗ %s: %v", step.Name, err)
 			return Failed, err
 		}
 		if !run {

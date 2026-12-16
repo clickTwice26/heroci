@@ -46,6 +46,18 @@ type Request struct {
 	Source         string // checkout of the repository at SHA
 	Config         *config.Deploy
 	Auto           bool // started by a push, not a person: the circuit breaker applies
+	// Secrets are the values of Config.Secrets, given to every deploy
+	// command (and a command health check) as environment variables.
+	Secrets map[string]string
+}
+
+// env is the environment of the request's deploy commands.
+func (e *Engine) env(req Request) []string {
+	env := append([]string(nil), e.Env...)
+	for _, name := range req.Config.Secrets {
+		env = append(env, name+"="+req.Secrets[name])
+	}
+	return env
 }
 
 // Outcome is how a deploy ended.
@@ -82,8 +94,9 @@ func (e *Engine) Deploy(ctx context.Context, req Request, log *runner.Log) (Outc
 	}
 
 	log.Printf(prefix, "deploy %d: release %s of %s", d.ID, d.Release, req.SHA)
-	j := &job{engine: e, deploy: d, log: log, prefix: prefix,
-		provider: newProvider(req.Config, shell{env: e.Env, out: log.Writer(prefix)})}
+	env := e.env(req)
+	j := &job{engine: e, deploy: d, log: log, prefix: prefix, env: env,
+		provider: newProvider(req.Config, shell{env: env, out: log.Writer(prefix)})}
 	state, reason := j.run(ctx, req)
 
 	// Record the outcome even if ctx is done: the lock must be released.
