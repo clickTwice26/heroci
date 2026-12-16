@@ -30,7 +30,7 @@ type Triggers struct {
 	Push        *BranchFilter `yaml:"push"`
 	PullRequest *BranchFilter `yaml:"pull_request"`
 	Tag         []string      `yaml:"tag"`      // tag name patterns, e.g. "v*"
-	Schedule    []string      `yaml:"schedule"` // cron expressions
+	Schedule    []string      `yaml:"schedule"` // cron expressions in UTC; runs the default branch
 	Manual      *Manual       `yaml:"manual"`   // runs asked for by a person
 }
 

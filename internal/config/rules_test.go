@@ -98,3 +98,11 @@ func TestManualInputRules(t *testing.T) {
 		t.Fatalf("valid inputs: %v", err)
 	}
 }
+
+func TestScheduleRules(t *testing.T) {
+	const jobs = "jobs:\n  a:\n    steps: [{run: x}]\n"
+	_, err := Parse([]byte("version: 1\non:\n  schedule: ['0 3 * * *', '61 * * * *']\n" + jobs))
+	if err == nil || !strings.Contains(err.Error(), "on.schedule.[1]") {
+		t.Errorf("error = %v, want one for the second schedule", err)
+	}
+}

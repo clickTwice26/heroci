@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/clickTwice26/heroci/internal/cron"
 	"github.com/clickTwice26/heroci/internal/errcode"
 	"github.com/clickTwice26/heroci/internal/expr"
 	"github.com/clickTwice26/heroci/internal/glob"
@@ -200,6 +201,14 @@ func (c *checker) checkInputs(manual *Manual) {
 			c.add(errcode.ConfigInvalid, at(path, "default"), "%q is not one of the options %v", in.Default, in.Options)
 		case in.Required && in.Default != "":
 			c.add(errcode.ConfigInvalid, path, "an input is either required or has a default, not both")
+		}
+	}
+}
+
+func (c *checker) checkSchedules(schedules []string) {
+	for i, expr := range schedules {
+		if _, err := cron.Parse(expr); err != nil {
+			c.add(errcode.ConfigInvalid, []string{"on", "schedule", fmt.Sprintf("[%d]", i)}, "%v", err)
 		}
 	}
 }

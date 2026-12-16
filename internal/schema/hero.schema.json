@@ -16,7 +16,7 @@
         "push": { "$ref": "#/$defs/branchFilter", "description": "Pushes to matching branches." },
         "pull_request": { "$ref": "#/$defs/branchFilter", "description": "Pull requests that merge into matching branches. Pull requests from forks are not built." },
         "tag": { "type": "array", "items": { "type": "string" }, "description": "Reserved: tag patterns, not used yet." },
-        "schedule": { "type": "array", "items": { "type": "string" }, "description": "Reserved: cron expressions, not used yet." },
+        "schedule": { "type": "array", "items": { "type": "string" }, "description": "Cron expressions in UTC (minute hour day month weekday), e.g. \"0 3 * * *\". Scheduled runs build the default branch." },
         "manual": {
           "type": ["object", "null"],
           "additionalProperties": false,
