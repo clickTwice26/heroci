@@ -11,13 +11,22 @@ import (
 // prefixed with the job it came from, and lines are written whole, so
 // output of jobs running in parallel never mixes in the middle of a line.
 type Log struct {
-	mu  sync.Mutex
-	out io.Writer
+	mu   sync.Mutex
+	out  io.Writer
+	mask func(string) string // hides secrets; nil hides nothing
 }
 
 // NewLog returns a Log writing to out.
 func NewLog(out io.Writer) *Log {
 	return &Log{out: out}
+}
+
+// Mask makes the log pass every line through mask before writing it, so
+// secret values never reach the log. Set it before the run starts.
+func (l *Log) Mask(mask func(string) string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.mask = mask
 }
 
 // Printf writes one status line with a prefix.
@@ -28,6 +37,9 @@ func (l *Log) Printf(prefix, format string, args ...any) {
 func (l *Log) writeLine(prefix, line string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.mask != nil {
+		line = l.mask(line)
+	}
 	fmt.Fprintf(l.out, "%s | %s\n", prefix, line)
 }
 
