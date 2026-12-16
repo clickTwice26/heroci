@@ -104,3 +104,16 @@ func TestShouldDeploy(t *testing.T) {
 		})
 	}
 }
+
+func TestPullRequestsNeverDeploy(t *testing.T) {
+	var buf strings.Builder
+	d := Deps{Deployer: &deploy.Engine{}} // no database: touching it would panic
+	f := &config.File{Deploy: map[string]*config.Deploy{"production": {}}}
+	run := store.Run{Event: "pull_request", Ref: "main"}
+	if _, ok := d.deployAll(context.Background(), f, run, "", runner.Result{}, runner.NewLog(&buf)); !ok {
+		t.Error("a pull request run failed because of its deploy section")
+	}
+	if !strings.Contains(buf.String(), "never deploy") {
+		t.Errorf("log: %q", buf.String())
+	}
+}

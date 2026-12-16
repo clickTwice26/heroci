@@ -22,6 +22,11 @@ func (d Deps) deployAll(ctx context.Context, f *config.File, run store.Run, work
 	if d.Deployer == nil || len(f.Deploy) == 0 {
 		return outcome{}, true
 	}
+	if run.Event == pipeline.EventPullRequest {
+		// Security: a pull request is code nobody has merged yet.
+		log.Printf("hero", "not deploying: pull request runs never deploy")
+		return outcome{}, true
+	}
 	vars := map[string]string{"event": run.Event, "branch": run.Ref, "sha": run.SHA}
 	for _, env := range config.DeployNames(f) {
 		settings := f.Deploy[env]

@@ -83,7 +83,7 @@ func (d Deps) prepareAndRun(ctx context.Context, run store.Run, work string, log
 	if err != nil {
 		return outcome{state.Failed, err.Error()}
 	}
-	if ok, reason := pipeline.Triggered(f, run.Event, run.Ref); !ok {
+	if ok, reason := pipeline.Triggered(f, run.Event, run.Ref, run.Base); !ok {
 		return outcome{state.Skipped, reason}
 	}
 	plan, err := pipeline.Build(f, nil)
