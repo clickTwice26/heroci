@@ -191,6 +191,7 @@ func (s *Server) Serve(ctx context.Context) error {
 func (s *Server) httpServer() *http.Server {
 	mux := http.NewServeMux()
 	mux.Handle("/webhook/github", s.intake)
+	mux.HandleFunc("GET /badge/{owner}/{name}", s.serveBadge)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := s.db.Ping(r.Context()); err != nil {
 			http.Error(w, "database unavailable", http.StatusServiceUnavailable)

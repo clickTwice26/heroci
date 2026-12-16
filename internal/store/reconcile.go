@@ -54,3 +54,10 @@ func (db *DB) QueueMissedPush(ctx context.Context, n NewRun) (id int64, ok bool,
 	})
 	return id, ok, err
 }
+
+// LatestFinishedPush returns the newest finished push run of a branch.
+func (db *DB) LatestFinishedPush(ctx context.Context, repo, branch string) (Run, error) {
+	return scanRun(db.sql.QueryRowContext(ctx, "SELECT "+runColumns+` FROM runs
+		WHERE repo = ? AND ref = ? AND event = 'push' AND finished_at > 0 AND state != 'skipped'
+		ORDER BY id DESC LIMIT 1`, repo, branch))
+}

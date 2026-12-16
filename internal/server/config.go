@@ -41,6 +41,7 @@ type Repo struct {
 	CloneURL          string `yaml:"clone_url"`
 	WebhookSecretFile string `yaml:"webhook_secret_file"`
 	Report            *bool  `yaml:"report"` // show runs on GitHub; default true when github is set
+	Badge             bool   `yaml:"badge"`  // serve a public status badge
 
 	secret []byte // read from WebhookSecretFile by LoadConfig
 }
