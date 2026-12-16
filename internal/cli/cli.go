@@ -28,6 +28,9 @@ type App struct {
 	Stdout  io.Writer
 	Stderr  io.Writer
 	Getenv  func(key string) string // os.Getenv; nil means an empty environment
+	// ReleaseKey is the base64 Ed25519 public key releases are signed
+	// with, set at build time. hero upgrade trusts only what it signed.
+	ReleaseKey string
 }
 
 // env returns an environment variable, or "" if unset.
@@ -64,6 +67,7 @@ func (a *App) commands() []command {
 		{"connect", "<user@host>", "Install heroci on a Linux server over SSH and start it (shows each step first)", runConnect},
 		{"doctor", "", "Check that heroci works: on the server, its files; with --server, the connection and the server", runDoctor},
 		{"support-bundle", "", "Write a file for whoever helps you with this server: checks, config and logs, secrets masked", runSupportBundle},
+		{"upgrade", "", "Upgrade hero on this server to a signed release, rolling back if it does not start", runUpgrade},
 		{"backup", "", "Back up the server's database and config (run on the server; it may keep running)", runBackup},
 		{"restore", "<file>", "Restore a backup on this server (stop hero serve first)", runRestore},
 		{"rpc", "", "Connect stdin/stdout to the local server (used by the CLI over SSH)", runRPC},
