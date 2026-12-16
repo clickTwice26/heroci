@@ -23,14 +23,17 @@ const DefaultConfigPath = "/etc/hero/server.yml"
 
 // Config is server.yml.
 type Config struct {
-	Version       int              `yaml:"version"`
-	Listen        string           `yaml:"listen"`         // webhook address, e.g. "127.0.0.1:8080"
-	DataDir       string           `yaml:"data_dir"`       // database, mirrors, logs, inbox
-	Workers       int              `yaml:"workers"`        // runs at the same time
-	MaxAttempts   int              `yaml:"max_attempts"`   // tries for a run interrupted by a crash
-	ShutdownGrace config.Duration  `yaml:"shutdown_grace"` // time running runs get to finish on stop
-	GitHub        *GitHub          `yaml:"github"`         // optional: report runs as check runs
-	Repos         map[string]*Repo `yaml:"repos"`          // "owner/name" → settings
+	Version       int             `yaml:"version"`
+	Listen        string          `yaml:"listen"`         // webhook address, e.g. "127.0.0.1:8080"
+	DataDir       string          `yaml:"data_dir"`       // database, mirrors, logs, inbox
+	Workers       int             `yaml:"workers"`        // runs at the same time
+	MaxAttempts   int             `yaml:"max_attempts"`   // tries for a run interrupted by a crash
+	ShutdownGrace config.Duration `yaml:"shutdown_grace"` // time running runs get to finish on stop
+	// ReconcileEvery is how often branch heads are compared with what was
+	// built, to catch pushes whose webhook never arrived.
+	ReconcileEvery config.Duration  `yaml:"reconcile_every"`
+	GitHub         *GitHub          `yaml:"github"` // optional: report runs as check runs
+	Repos          map[string]*Repo `yaml:"repos"`  // "owner/name" → settings
 }
 
 // Repo is one repository heroci builds.
@@ -78,6 +81,9 @@ func (c *Config) fillDefaults() {
 	if c.MaxAttempts == 0 {
 		c.MaxAttempts = 2
 	}
+	if c.ReconcileEvery == 0 {
+		c.ReconcileEvery = config.Duration(5 * time.Minute)
+	}
 	if c.ShutdownGrace == 0 {
 		c.ShutdownGrace = config.Duration(5 * time.Minute)
 	}
@@ -91,6 +97,9 @@ func (c *Config) validate() []string {
 	}
 	if c.Workers < 1 || c.MaxAttempts < 1 || c.ShutdownGrace < 0 {
 		problems = append(problems, "workers and max_attempts must be at least 1, shutdown_grace positive")
+	}
+	if c.ReconcileEvery < config.Duration(time.Minute) {
+		problems = append(problems, "reconcile_every: must be at least 1m, to be kind to GitHub")
 	}
 	if len(c.Repos) == 0 {
 		problems = append(problems, "repos: at least one repository is required")

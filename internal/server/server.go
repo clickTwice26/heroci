@@ -24,16 +24,17 @@ import (
 
 // Server is a running hero serve.
 type Server struct {
-	cfg      *Config
-	version  string
-	logger   *slog.Logger
-	db       *store.DB
-	intake   *intake
-	pool     *worker.Pool
-	api      *api
-	reporter *report.Reporter
-	listener net.Listener // webhooks (TCP)
-	control  net.Listener // CLI requests (unix socket)
+	cfg       *Config
+	version   string
+	logger    *slog.Logger
+	db        *store.DB
+	intake    *intake
+	pool      *worker.Pool
+	api       *api
+	reporter  *report.Reporter
+	reconcile *reconciler
+	listener  net.Listener // webhooks (TCP)
+	control   net.Listener // CLI requests (unix socket)
 }
 
 // New prepares the server: data directories, database, crash recovery and
@@ -83,6 +84,7 @@ func (s *Server) prepare(ctx context.Context, dirs map[string]string) error {
 	}
 	s.pool = worker.NewPool(deps, s.cfg.Workers, s.logger)
 	s.intake = newIntake(s.cfg, in, s.db, s.pool.Wake, s.logger)
+	s.reconcile = &reconciler{cfg: s.cfg, db: s.db, heads: workspace.RemoteHeads, wake: s.pool.Wake, logger: s.logger}
 	s.reporter = &report.Reporter{
 		DB: s.db, API: s.cfg.API(), Enabled: s.cfg.Reports,
 		LogDir: dirs["logs"], WorkDir: dirs["work"], Logger: s.logger,
@@ -129,6 +131,7 @@ func (s *Server) Serve(ctx context.Context) error {
 	defer killRunsNow()
 
 	intakeDone := goDone(func() { s.intake.processLoop(stopIntake) })
+	reconcileDone := goDone(func() { s.reconcile.loop(stopIntake) })
 	poolDone := goDone(func() { s.pool.Run(stopClaiming, killRuns) })
 	stopControl, stopControlNow := context.WithCancel(background)
 	defer stopControlNow()
@@ -164,6 +167,7 @@ func (s *Server) Serve(ctx context.Context) error {
 	<-controlDone
 	stopIntakeNow()
 	<-intakeDone
+	<-reconcileDone
 	stopClaimingNow() // running runs may finish...
 	select {
 	case <-poolDone:

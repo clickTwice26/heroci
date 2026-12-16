@@ -161,3 +161,20 @@ func validBranch(ctx context.Context, name string) bool {
 	_, err := runGit(ctx, gitTimeout, "", "check-ref-format", "--branch", name)
 	return err == nil
 }
+
+// RemoteHeads returns the branches of the repository at cloneURL and the
+// commit each points to, without fetching anything.
+func RemoteHeads(ctx context.Context, cloneURL string) (map[string]string, error) {
+	out, err := runGit(ctx, fetchTimeout, "", "ls-remote", "--heads", cloneURL)
+	if err != nil {
+		return nil, errcode.Wrap(errcode.GitFetch, err, "list the branches of %s", cloneURL)
+	}
+	heads := map[string]string{}
+	for line := range strings.Lines(out) {
+		sha, ref, ok := strings.Cut(strings.TrimSpace(line), "\t")
+		if branch, isBranch := strings.CutPrefix(ref, "refs/heads/"); ok && isBranch {
+			heads[branch] = sha
+		}
+	}
+	return heads, nil
+}
