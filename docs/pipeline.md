@@ -55,6 +55,30 @@ Every step also gets `CI=true` and `HERO_*` variables:
 - `HERO_WORKSPACE`
 - `HERO_MATRIX_<KEY>` for each matrix value
 
+## Inputs for manual runs
+
+Runs you start by hand (`hero run`, `hero run --remote`, or an agent's `trigger_run`) can
+take inputs:
+
+```yaml
+on:
+  manual:
+    inputs:
+      level: { default: quick, options: [quick, full], description: How much to test }
+      target: { required: true }
+```
+
+```bash
+hero run --remote --input target=eu --input level=full
+```
+
+- Steps get each input as `$HERO_INPUT_<NAME>`, e.g. `$HERO_INPUT_LEVEL`.
+- `if:` gets it as `inputs.<name>`, e.g. `if: inputs.level == 'full'`.
+- A value not in `options`, an unknown name, or a missing `required` input stops the run
+  before anything starts (error `HERO-E1301`).
+- Runs started by a push or a pull request get the defaults.
+- `hero rerun` keeps the inputs of the run it repeats.
+
 ## Conditions
 
 `if:` takes a small expression. It runs no code. You can use:
@@ -63,7 +87,7 @@ Every step also gets `CI=true` and `HERO_*` variables:
 
 The names it knows:
 - `event`, `branch` and `sha`;
-- in jobs and steps, also `job` and `matrix.<key>`.
+- in jobs and steps, also `job`, `matrix.<key>` and `inputs.<name>`.
 
 The functions:
 - `success()`: everything before succeeded. This is the default.
