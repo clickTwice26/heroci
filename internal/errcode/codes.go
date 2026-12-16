@@ -8,6 +8,8 @@ package errcode
 //	E2xxx  running jobs and steps
 //	E3xxx  server: webhooks, state, workspaces
 //	E4xxx  talking to the server: connection, protocol, requests
+//	E5xxx  GitHub
+//	E6xxx  secrets, backups, installs and upgrades
 const (
 	Usage Code = "HERO-E0001"
 
@@ -39,6 +41,9 @@ const (
 
 	GitHubAuth Code = "HERO-E5001"
 	GitHubAPI  Code = "HERO-E5002"
+
+	SecretsKey    Code = "HERO-E6001"
+	SecretMissing Code = "HERO-E6002" //nolint:gosec // an error code, not a credential
 )
 
 // table is the documentation of every code. Keep it sorted by code.
@@ -98,4 +103,9 @@ var table = []Info{
 		"Check `github.app_id` and `github.private_key_file` (or `github.token_file`) in server.yml, and that the GitHub App is installed on the repository."},
 	{GitHubAPI, "GitHub refused a request",
 		"heroci keeps retrying temporary failures. A permanent one usually means the GitHub App lacks a permission: it needs checks:write and contents:read."},
+
+	{SecretsKey, "The secrets key is missing or invalid",
+		"Create it once on the server with `sudo hero keygen /etc/hero/secrets.key` and `sudo chown hero: /etc/hero/secrets.key`, or point `secrets_key_file` in server.yml at it. Keep a copy somewhere safe: without it, stored secrets cannot be read."},
+	{SecretMissing, "A secret listed in hero.yml is not set",
+		"Set it with `hero secrets set NAME --repo owner/name` (the value is read from stdin), or remove it from `secrets:` in hero.yml. `hero secrets list` shows what is set."},
 }
