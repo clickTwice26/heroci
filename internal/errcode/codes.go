@@ -44,6 +44,7 @@ const (
 
 	SecretsKey    Code = "HERO-E6001"
 	SecretMissing Code = "HERO-E6002" //nolint:gosec // an error code, not a credential
+	Backup        Code = "HERO-E6101"
 )
 
 // table is the documentation of every code. Keep it sorted by code.
@@ -108,4 +109,6 @@ var table = []Info{
 		"Create it once on the server with `sudo hero keygen /etc/hero/secrets.key` and `sudo chown hero: /etc/hero/secrets.key`, or point `secrets_key_file` in server.yml at it. Keep a copy somewhere safe: without it, stored secrets cannot be read."},
 	{SecretMissing, "A secret listed in hero.yml is not set",
 		"Set it with `hero secrets set NAME --repo owner/name` (the value is read from stdin), or remove it from `secrets:` in hero.yml. `hero secrets list` shows what is set."},
+	{Backup, "The backup cannot be used",
+		"Restore only from a file made by `hero backup`, with hero serve stopped. A damaged or incomplete archive is never restored; take another backup or use an older one (automatic snapshots are in <data_dir>/backups)."},
 }
