@@ -160,3 +160,34 @@ func TestRemoteHeads(t *testing.T) {
 		t.Error("missing repository listed")
 	}
 }
+
+func TestMirrorDefaultBranchAndReadFile(t *testing.T) {
+	ctx := context.Background()
+	src := newSourceRepo(t)
+	sha := src.commit("hero.yml", "version: 1\n")
+
+	m := NewMirrors(t.TempDir())
+	if m.Has("acme/app") {
+		t.Fatal("Has before Sync")
+	}
+	if err := m.Sync(ctx, "acme/app", src.dir); err != nil {
+		t.Fatal(err)
+	}
+	if !m.Has("acme/app") {
+		t.Error("Has after Sync = false")
+	}
+	if b, err := m.DefaultBranch(ctx, "acme/app"); err != nil || b != "main" {
+		t.Errorf("DefaultBranch = %q, %v", b, err)
+	}
+	if data, err := m.ReadFile(ctx, "acme/app", sha, "hero.yml"); err != nil || string(data) != "version: 1" {
+		t.Errorf("ReadFile = %q, %v", data, err)
+	}
+	for _, bad := range []string{"main", "HEAD", "--output=x"} {
+		if _, err := m.ReadFile(ctx, "acme/app", bad, "hero.yml"); err == nil {
+			t.Errorf("ReadFile at %q worked; only full SHAs are allowed", bad)
+		}
+	}
+	if _, err := m.ReadFile(ctx, "acme/app", sha, "missing.yml"); err == nil {
+		t.Error("ReadFile of a missing file worked")
+	}
+}

@@ -1,0 +1,57 @@
+package workspace
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"regexp"
+	"strings"
+)
+
+// Has reports whether a mirror of repo exists (Sync made one before).
+func (m *Mirrors) Has(repo string) bool {
+	dir, err := m.gitDir(repo)
+	if err != nil {
+		return false
+	}
+	_, err = os.Stat(dir)
+	return err == nil
+}
+
+// DefaultBranch returns the branch the mirror's HEAD points to: the
+// repository's default branch when it was cloned.
+func (m *Mirrors) DefaultBranch(ctx context.Context, repo string) (string, error) {
+	gitDir, err := m.gitDir(repo)
+	if err != nil {
+		return "", err
+	}
+	defer m.lock(repo)()
+	ref, err := runGit(ctx, gitTimeout, gitDir, "symbolic-ref", "--quiet", "HEAD")
+	branch, ok := strings.CutPrefix(ref, "refs/heads/")
+	if err != nil || !ok {
+		return "", fmt.Errorf("cannot tell the default branch of %s", repo)
+	}
+	return branch, nil
+}
+
+// fullSHA is a commit ID as git prints it; anything else could be read
+// by git as an option or a revision expression.
+var fullSHA = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
+
+// ReadFile returns the content of name (a path in the repository) at
+// commit sha, without checking anything out.
+func (m *Mirrors) ReadFile(ctx context.Context, repo, sha, name string) ([]byte, error) {
+	gitDir, err := m.gitDir(repo)
+	if err != nil {
+		return nil, err
+	}
+	if !fullSHA.MatchString(sha) || strings.HasPrefix(name, "-") || strings.Contains(name, ":") {
+		return nil, fmt.Errorf("cannot read %q at %q", name, sha)
+	}
+	defer m.lock(repo)()
+	out, err := runGit(ctx, gitTimeout, gitDir, "show", sha+":"+name)
+	if err != nil {
+		return nil, fmt.Errorf("read %s at %s of %s: %w", name, shortSHA(sha), repo, err)
+	}
+	return []byte(out), nil
+}
