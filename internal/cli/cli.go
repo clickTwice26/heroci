@@ -50,6 +50,7 @@ func (a *App) commands() []command {
 		{"validate", "", "Check hero.yml for mistakes", runValidate},
 		{"plan", "[job...]", "Show which jobs would run, in which order", runPlan},
 		{"run", "[job...]", "Run the pipeline on this machine", runRun},
+		{"status", "[run]", "List recent runs on the server, or show one", runStatus},
 		{"serve", "", "Run the heroci server daemon", runServe},
 		{"rpc", "", "Connect stdin/stdout to the local server (used by the CLI over SSH)", runRPC},
 		{"version", "", "Print the hero version", runVersion},
@@ -138,4 +139,21 @@ func parseFlags(fs *flag.FlagSet, args []string) error {
 		return errcode.Wrap(errcode.Usage, err, "bad flags")
 	}
 	return nil
+}
+
+// parseArgs is parseFlags allowing flags after other arguments, so
+// "hero logs 42 -f" works like "hero logs -f 42". It returns the
+// arguments that are not flags.
+func parseArgs(fs *flag.FlagSet, args []string) ([]string, error) {
+	var rest []string
+	for {
+		if err := parseFlags(fs, args); err != nil {
+			return nil, err
+		}
+		args = fs.Args()
+		if len(args) == 0 {
+			return rest, nil
+		}
+		rest, args = append(rest, args[0]), args[1:]
+	}
 }
