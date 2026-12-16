@@ -61,8 +61,8 @@ func (in *intake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch event {
 	case "ping":
 		_, _ = io.WriteString(w, "pong\n")
-	case "push":
-		in.acceptPush(w, id, repo, body)
+	case "push", "pull_request":
+		in.accept(w, id, event, repo, body)
 	default:
 		w.WriteHeader(http.StatusAccepted)
 		_, _ = io.WriteString(w, "event ignored\n")
@@ -79,18 +79,19 @@ func (in *intake) verify(body []byte, header string) (string, bool) {
 	return "", false
 }
 
-func (in *intake) acceptPush(w http.ResponseWriter, id, repo string, body []byte) {
-	push, err := github.ParsePush(body)
+// accept stores a delivery durably before answering.
+func (in *intake) accept(w http.ResponseWriter, id, event, repo string, body []byte) {
+	payloadRepo, err := repoOf(event, body)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	// A secret only vouches for its own repository.
-	if push.Repo.FullName != repo {
+	if payloadRepo != repo {
 		http.Error(w, "payload repository does not match the signing secret", http.StatusUnauthorized)
 		return
 	}
-	d := inbox.Delivery{ID: id, Event: "push", Body: body, ReceivedAt: time.Now().UnixMilli()}
+	d := inbox.Delivery{ID: id, Event: event, Body: body, ReceivedAt: time.Now().UnixMilli()}
 	if err := in.inbox.Save(d); err != nil {
 		// Without a durable copy we must not say yes: GitHub will retry.
 		in.logger.Error("save delivery", "delivery", id, "err", err)
@@ -161,8 +162,21 @@ func (in *intake) process(ctx context.Context, d inbox.Delivery) error {
 	return nil
 }
 
+// repoOf returns the repository an event is about.
+func repoOf(event string, body []byte) (string, error) {
+	if event == pipeline.EventPullRequest {
+		pr, err := github.ParsePullRequest(body)
+		return pr.Repo.FullName, err
+	}
+	push, err := github.ParsePush(body)
+	return push.Repo.FullName, err
+}
+
 // runsFor decides what a delivery should start.
 func (in *intake) runsFor(d inbox.Delivery) ([]store.NewRun, string) {
+	if d.Event == pipeline.EventPullRequest {
+		return in.pullRequestRuns(d.Body)
+	}
 	push, err := github.ParsePush(d.Body)
 	switch {
 	case err != nil:
@@ -174,5 +188,24 @@ func (in *intake) runsFor(d inbox.Delivery) ([]store.NewRun, string) {
 	}
 	return []store.NewRun{{
 		Repo: push.Repo.FullName, Event: pipeline.EventPush, Ref: push.Branch(), SHA: push.After,
+	}}, "queued"
+}
+
+func (in *intake) pullRequestRuns(body []byte) ([]store.NewRun, string) {
+	pr, err := github.ParsePullRequest(body)
+	switch {
+	case err != nil:
+		return nil, "ignored: invalid payload"
+	case in.cfg.Repos[pr.Repo.FullName] == nil:
+		return nil, "ignored: repository no longer configured"
+	case !pr.NewCode():
+		return nil, "ignored: pull request " + pr.Action
+	case pr.FromFork():
+		// Security: building it would run a stranger's code on this server.
+		return nil, "ignored: pull requests from forks are not built"
+	}
+	return []store.NewRun{{
+		Repo: pr.Repo.FullName, Event: pipeline.EventPullRequest,
+		Ref: pr.PR.Head.Ref, Base: pr.PR.Base.Ref, PR: pr.Number, SHA: pr.PR.Head.SHA,
 	}}, "queued"
 }
