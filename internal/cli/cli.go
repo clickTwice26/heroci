@@ -24,8 +24,18 @@ const (
 type App struct {
 	Version string
 	Dir     string // working directory
+	Stdin   io.Reader
 	Stdout  io.Writer
 	Stderr  io.Writer
+	Getenv  func(key string) string // os.Getenv; nil means an empty environment
+}
+
+// env returns an environment variable, or "" if unset.
+func (a *App) env(key string) string {
+	if a.Getenv == nil {
+		return ""
+	}
+	return a.Getenv(key)
 }
 
 type command struct {
@@ -41,6 +51,7 @@ func (a *App) commands() []command {
 		{"plan", "[job...]", "Show which jobs would run, in which order", runPlan},
 		{"run", "[job...]", "Run the pipeline on this machine", runRun},
 		{"serve", "", "Run the heroci server daemon", runServe},
+		{"rpc", "", "Connect stdin/stdout to the local server (used by the CLI over SSH)", runRPC},
 		{"version", "", "Print the hero version", runVersion},
 		{"explain", "[code]", "Explain an error code, or list all codes", runExplain},
 		{"help", "[command]", "Show help for hero or a command", runHelp},
