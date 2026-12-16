@@ -236,3 +236,27 @@ func placeFile(src, dest string, mode os.FileMode, ownerOf string) (string, erro
 	}
 	return fmt.Sprintf("kept %s; the backup's copy, which differs, is %s.from-backup", dest, dest), nil
 }
+
+// ReadConfig returns the server.yml inside a backup, without checking
+// the rest: restore reads it first to learn where the data goes.
+func ReadConfig(path string) ([]byte, error) {
+	f, err := os.Open(path) //nolint:gosec // the archive the user named
+	if err != nil {
+		return nil, errcode.Wrap(errcode.Backup, err, "open backup")
+	}
+	defer func() { _ = f.Close() }()
+	gz, err := gzip.NewReader(f)
+	if err != nil {
+		return nil, errcode.Wrap(errcode.Backup, err, "%s is not a heroci backup", path)
+	}
+	tr := tar.NewReader(gz)
+	for {
+		h, err := tr.Next()
+		if err != nil {
+			return nil, errcode.New(errcode.Backup, "%s holds no server.yml", path)
+		}
+		if h.Name == configName {
+			return io.ReadAll(io.LimitReader(tr, 1<<20))
+		}
+	}
+}

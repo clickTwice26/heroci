@@ -80,3 +80,20 @@ func TestLoadConfigErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestKeyFiles(t *testing.T) {
+	c, err := ParseLoose([]byte(`version: 1
+secrets_key_file: /etc/hero/secrets.key
+github: { app_id: 1, private_key_file: /etc/hero/gh.pem }
+repos:
+  a/b: { clone_url: x, webhook_secret_file: /etc/hero/b.secret }
+  a/c: { clone_url: x, webhook_secret_file: /etc/hero/b.secret }
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"/etc/hero/b.secret", "/etc/hero/gh.pem", "/etc/hero/secrets.key"}
+	if got := c.KeyFiles(); strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("KeyFiles = %v", got)
+	}
+}

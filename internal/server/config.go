@@ -74,6 +74,41 @@ func LoadConfig(path string) (*Config, error) {
 	return &c, nil
 }
 
+// ParseLoose reads server.yml without validating it or loading the files
+// it names. Backup and restore use it, where those files may be missing.
+func ParseLoose(data []byte) (*Config, error) {
+	var c Config
+	if err := yaml.Unmarshal(data, &c); err != nil {
+		return nil, errcode.Wrap(errcode.ServerConfig, err, "server.yml")
+	}
+	c.fillDefaults()
+	return &c, nil
+}
+
+// KeyFiles lists the secret files the config names: the secrets key, the
+// webhook secrets and the GitHub credentials.
+func (c *Config) KeyFiles() []string {
+	files := []string{c.SecretsKeyFile}
+	for _, name := range sortedRepoNames(c.Repos) {
+		if r := c.Repos[name]; r != nil && r.WebhookSecretFile != "" {
+			files = append(files, r.WebhookSecretFile)
+		}
+	}
+	if c.GitHub != nil {
+		files = append(files, c.GitHub.PrivateKeyFile, c.GitHub.TokenFile)
+	}
+	files = slices.DeleteFunc(files, func(f string) bool { return f == "" })
+	for i := range files {
+		files[i] = filepath.Clean(files[i])
+	}
+	slices.Sort(files)
+	return slices.Compact(files)
+}
+
+func sortedRepoNames(repos map[string]*Repo) []string {
+	return slices.Sorted(maps.Keys(repos))
+}
+
 func (c *Config) fillDefaults() {
 	if c.Listen == "" {
 		c.Listen = "127.0.0.1:8080"

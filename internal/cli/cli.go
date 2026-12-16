@@ -61,6 +61,8 @@ func (a *App) commands() []command {
 		{"secrets", "[list | set NAME | rm NAME]", "Manage the secrets builds and deploys get; values are read from stdin and never shown", runSecrets},
 		{"keygen", "<file>", "Create the key that seals secrets on the server", runKeygen},
 		{"serve", "", "Run the heroci server daemon", runServe},
+		{"backup", "", "Back up the server's database and config (run on the server; it may keep running)", runBackup},
+		{"restore", "<file>", "Restore a backup on this server (stop hero serve first)", runRestore},
 		{"rpc", "", "Connect stdin/stdout to the local server (used by the CLI over SSH)", runRPC},
 		{"version", "", "Print the hero version", runVersion},
 		{"explain", "[code]", "Explain an error code, or list all codes", runExplain},
