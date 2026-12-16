@@ -31,6 +31,22 @@ type Triggers struct {
 	PullRequest *BranchFilter `yaml:"pull_request"`
 	Tag         []string      `yaml:"tag"`      // tag name patterns, e.g. "v*"
 	Schedule    []string      `yaml:"schedule"` // cron expressions
+	Manual      *Manual       `yaml:"manual"`   // runs asked for by a person
+}
+
+// Manual describes runs started by hand (`hero run`, `hero run --remote`).
+// Manual runs always run; Inputs lets people pass values to them.
+type Manual struct {
+	Inputs map[string]*Input `yaml:"inputs"`
+}
+
+// Input is one value a manual run can be given with --input name=value.
+// Steps see it as $HERO_INPUT_<NAME>, and `if:` as inputs.<name>.
+type Input struct {
+	Description string   `yaml:"description"`
+	Default     string   `yaml:"default"`
+	Options     []string `yaml:"options"`  // allowed values; empty means any
+	Required    bool     `yaml:"required"` // must be given; Default is ignored
 }
 
 // Concurrency names a group of runs of which only one runs at a time,

@@ -80,3 +80,21 @@ func TestConcurrencyRules(t *testing.T) {
 		t.Fatalf("valid concurrency: %+v, %v", f, err)
 	}
 }
+
+func TestManualInputRules(t *testing.T) {
+	const jobs = "jobs:\n  a:\n    steps: [{run: x}]\n"
+	for _, tt := range []struct{ yaml, wantMsg string }{
+		{"on: {manual: {inputs: {1x: {}}}}\n", "input names may only use"},
+		{"on: {manual: {inputs: {level: {default: big, options: [quick, full]}}}}\n", `"big" is not one of the options`},
+		{"on: {manual: {inputs: {level: {default: x, required: true}}}}\n", "required or has a default"},
+	} {
+		_, err := Parse([]byte("version: 1\n" + tt.yaml + jobs))
+		if err == nil || !strings.Contains(err.Error(), tt.wantMsg) {
+			t.Errorf("%q: error %v, want %q", tt.yaml, err, tt.wantMsg)
+		}
+	}
+	f, err := Parse([]byte("version: 1\non: {manual: {inputs: {level: {default: quick, options: [quick, full]}}}}\n" + jobs))
+	if err != nil || f.On.Manual.Inputs["level"].Default != "quick" {
+		t.Fatalf("valid inputs: %v", err)
+	}
+}

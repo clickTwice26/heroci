@@ -66,6 +66,7 @@ func validate(f *File, root *yaml.Node) error {
 	}
 	c.checkEnv([]string{"env"}, f.Env)
 	c.checkConcurrency(f.Concurrency)
+	c.checkInputs(f.On.Manual)
 	for _, name := range JobNames(f) {
 		c.checkJob(f, name)
 	}

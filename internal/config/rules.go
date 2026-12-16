@@ -183,3 +183,23 @@ func (c *checker) checkConcurrency(conc *Concurrency) {
 		}
 	}
 }
+
+func (c *checker) checkInputs(manual *Manual) {
+	if manual == nil {
+		return
+	}
+	for _, name := range sortedKeys(manual.Inputs) {
+		path := []string{"on", "manual", "inputs", name}
+		in := manual.Inputs[name]
+		switch {
+		case !envKeyPattern.MatchString(name):
+			c.add(errcode.ConfigInvalid, path, "input names may only use letters, digits and '_', and not start with a digit")
+		case in == nil:
+			continue
+		case in.Default != "" && len(in.Options) > 0 && !slices.Contains(in.Options, in.Default):
+			c.add(errcode.ConfigInvalid, at(path, "default"), "%q is not one of the options %v", in.Default, in.Options)
+		case in.Required && in.Default != "":
+			c.add(errcode.ConfigInvalid, path, "an input is either required or has a default, not both")
+		}
+	}
+}

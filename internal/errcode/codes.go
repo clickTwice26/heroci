@@ -5,6 +5,7 @@ package errcode
 //	E0xxx  command line usage
 //	E1xxx  pipeline configuration (hero.yml)
 //	E12xx  expressions (if:)
+//	E13xx  run inputs
 //	E2xxx  running jobs and steps
 //	E3xxx  server: webhooks, state, workspaces
 //	E4xxx  talking to the server: connection, protocol, requests
@@ -21,6 +22,7 @@ const (
 	DependencyCycle  Code = "HERO-E1102"
 	ExpressionSyntax Code = "HERO-E1201"
 	ExpressionEval   Code = "HERO-E1202"
+	InputInvalid     Code = "HERO-E1301"
 
 	StepFailed  Code = "HERO-E2001"
 	StepTimeout Code = "HERO-E2002"
@@ -70,6 +72,8 @@ var table = []Info{
 	{ExpressionEval, "`if:` expression could not be evaluated",
 		"The expression uses a name that does not exist. Available names: event, branch, sha, job, matrix.<key>."},
 
+	{InputInvalid, "Invalid run input",
+		"A `--input name=value` does not match hero.yml's `on.manual.inputs`: the name is unknown, the value is not one of its `options`, or a `required` input is missing. `hero plan` lists the inputs."},
 	{StepFailed, "A step failed",
 		"The step's command exited with a non-zero status. Read the step's log output above the error."},
 	{StepTimeout, "A step timed out",

@@ -16,7 +16,19 @@
         "push": { "$ref": "#/$defs/branchFilter", "description": "Pushes to matching branches." },
         "pull_request": { "$ref": "#/$defs/branchFilter", "description": "Pull requests that merge into matching branches. Pull requests from forks are not built." },
         "tag": { "type": "array", "items": { "type": "string" }, "description": "Reserved: tag patterns, not used yet." },
-        "schedule": { "type": "array", "items": { "type": "string" }, "description": "Reserved: cron expressions, not used yet." }
+        "schedule": { "type": "array", "items": { "type": "string" }, "description": "Reserved: cron expressions, not used yet." },
+        "manual": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "description": "Runs started by hand. They always run; inputs are passed with hero run --input name=value.",
+          "properties": {
+            "inputs": {
+              "type": "object",
+              "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+              "additionalProperties": { "$ref": "#/$defs/input" }
+            }
+          }
+        }
       }
     },
     "env": { "$ref": "#/$defs/env", "description": "Environment variables for every step." },
@@ -63,6 +75,17 @@
         "expression": {
       "type": "string",
       "description": "A condition: ==, !=, &&, ||, !, parentheses, 'strings', true/false; names event, branch, sha (and job, matrix.<key> in `if`); functions success(), failure(), always()."
+    },
+    "input": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "description": "A value for manual runs. Steps see it as $HERO_INPUT_<NAME>, if: as inputs.<name>.",
+      "properties": {
+        "description": { "type": "string" },
+        "default": { "type": "string" },
+        "options": { "type": "array", "items": { "type": "string" }, "description": "Allowed values; empty means any." },
+        "required": { "type": "boolean", "description": "Must be given; then there is no default." }
+      }
     },
     "branchFilter": {
       "type": ["object", "null"],
