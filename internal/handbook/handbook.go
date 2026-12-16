@@ -21,7 +21,7 @@ type Book struct {
 }
 
 // order puts the pages a newcomer needs first; others follow by name.
-var order = []string{"server", "cli", "deploy", "github", "agents", "cli-reference", "errors"}
+var order = []string{"server", "cli", "secrets", "deploy", "github", "agents", "cli-reference", "errors"}
 
 // Load reads every *.md page of fsys and adds extra pages (generated from
 // the code). A page without a "# Title" first line is an error, so a
