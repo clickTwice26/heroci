@@ -280,3 +280,28 @@ func TestCompleteLines(t *testing.T) {
 		t.Errorf("cut at %d, want %d", len(got), logChunk-1)
 	}
 }
+
+func TestAPIEnvironments(t *testing.T) {
+	e := newAPIEnv(t)
+	var env store.Environment
+	if err := e.call(t, "environments.freeze", EnvParams{Repo: "acme/app", Env: "production", Reason: "incident"}, &env); err != nil {
+		t.Fatal(err)
+	}
+	if !env.Frozen || env.FrozenReason != "incident" {
+		t.Errorf("frozen = %+v", env)
+	}
+	var envs []store.Environment
+	if err := e.call(t, "environments.list", nil, &envs); err != nil || len(envs) != 1 {
+		t.Errorf("list = %+v, %v", envs, err)
+	}
+	if err := e.call(t, "environments.unfreeze", EnvParams{Repo: "acme/app", Env: "production"}, &env); err != nil || env.Frozen {
+		t.Errorf("unfreeze = %+v, %v", env, err)
+	}
+	wantCode(t, e.call(t, "environments.freeze", EnvParams{Repo: "acme/nope", Env: "production"}, nil), errcode.ServerConfig)
+	wantCode(t, e.call(t, "environments.freeze", EnvParams{Repo: "acme/app", Env: "../x"}, nil), errcode.Usage)
+
+	var deploys []store.Deploy
+	if err := e.call(t, "deploys.list", store.DeployFilter{Env: "production"}, &deploys); err != nil || deploys == nil {
+		t.Errorf("deploys = %v, %v", deploys, err)
+	}
+}
