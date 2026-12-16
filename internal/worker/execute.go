@@ -93,7 +93,7 @@ func (d Deps) prepareAndRun(ctx context.Context, run store.Run, work string, log
 
 	result := runner.Run(ctx, plan, runner.Options{
 		Dir:   work,
-		Env:   safeEnv(),
+		Env:   SafeEnv(),
 		Info:  workspace.Info{SHA: run.SHA, ShortSHA: run.SHA[:min(7, len(run.SHA))], Branch: run.Ref},
 		Event: run.Event,
 		Log:   log,
@@ -159,9 +159,9 @@ func (d Deps) openLog(run store.Run) (*os.File, error) {
 	return os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o640) //nolint:gosec // path is built from numeric IDs
 }
 
-// safeEnv is the environment builds start from. It passes only what tools
+// SafeEnv is the environment builds and deploys start from. It passes only what tools
 // need to work, never the daemon's whole environment, which may hold secrets.
-func safeEnv() []string {
+func SafeEnv() []string {
 	var env []string
 	for _, key := range []string{"PATH", "HOME", "USER", "LANG", "LC_ALL", "TMPDIR", "TZ"} {
 		if value, ok := os.LookupEnv(key); ok {

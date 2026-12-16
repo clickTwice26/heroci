@@ -39,7 +39,7 @@ deploy:
 func TestRunDeploysAfterTheJobs(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)
-	e.deps.Deployer = &deploy.Engine{DB: e.deps.DB, Env: safeEnv()}
+	e.deps.Deployer = &deploy.Engine{DB: e.deps.DB, Env: SafeEnv()}
 	srv := filepath.Join(t.TempDir(), "srv")
 
 	sha := e.commit(withDeploy(srv, "branch == 'main'", "test -f dist/app"))
