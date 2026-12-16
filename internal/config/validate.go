@@ -69,6 +69,9 @@ func validate(f *File, root *yaml.Node) error {
 		c.checkJob(f, name)
 	}
 	c.checkCycles(f)
+	for _, env := range DeployNames(f) {
+		c.checkDeploy(f, env)
+	}
 
 	if len(c.problems) == 0 {
 		return nil

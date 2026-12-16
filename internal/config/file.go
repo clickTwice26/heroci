@@ -15,10 +15,11 @@ const SupportedVersion = 1
 
 // File is a parsed hero.yml.
 type File struct {
-	Version int               `yaml:"version"`
-	On      Triggers          `yaml:"on"`
-	Env     map[string]string `yaml:"env"`
-	Jobs    map[string]*Job   `yaml:"jobs"`
+	Version int                `yaml:"version"`
+	On      Triggers           `yaml:"on"`
+	Env     map[string]string  `yaml:"env"`
+	Jobs    map[string]*Job    `yaml:"jobs"`
+	Deploy  map[string]*Deploy `yaml:"deploy"` // environment name → how to deploy there
 }
 
 // Triggers says which events start the pipeline on the server.
@@ -59,6 +60,45 @@ type Step struct {
 	Timeout      Duration          `yaml:"timeout"`
 	AllowFailure bool              `yaml:"allow_failure"`
 	WorkingDir   string            `yaml:"working_dir"`
+}
+
+// Deploy says how to deploy a successful run to one environment. Deploys
+// run on the server, after the jobs they need succeeded.
+type Deploy struct {
+	Needs    []string `yaml:"needs"`    // jobs that must succeed first (default: all)
+	When     string   `yaml:"when"`     // expression; deploy only when true, e.g. "branch == 'main'"
+	Provider string   `yaml:"provider"` // "release" or "script"
+	Timeout  Duration `yaml:"timeout"`  // whole deploy, health checks included (default 30m)
+	Health   *Health  `yaml:"health"`   // must pass, or the deploy is rolled back
+
+	// release provider: atomic symlink releases.
+	Files   []string `yaml:"files"`   // paths in the repository, copied into each release
+	To      string   `yaml:"to"`      // absolute directory: releases/ and the current symlink
+	Migrate string   `yaml:"migrate"` // command run in the new release before it goes live
+	Restart string   `yaml:"restart"` // command run after the switch, e.g. "sudo systemctl restart app"
+	Keep    int      `yaml:"keep"`    // releases to keep (default 5); the last good one is always kept
+
+	// script provider: your own commands, with heroci's lock, health check and rollback.
+	Script *Script `yaml:"script"`
+}
+
+// Script holds the commands of the script provider. Each runs with
+// HERO_RELEASE (release ID) and HERO_SHA in its environment.
+type Script struct {
+	Prepare  string `yaml:"prepare"`  // build/upload, no traffic change
+	Activate string `yaml:"activate"` // switch traffic to the release (required)
+	Rollback string `yaml:"rollback"` // switch back to $HERO_RELEASE (required)
+}
+
+// Health is how to tell a deploy worked. Exactly one of URL, TCP and
+// Command is set.
+type Health struct {
+	URL       string   `yaml:"url"`        // GET must answer 2xx
+	TCP       string   `yaml:"tcp"`        // host:port must accept connections
+	Command   string   `yaml:"command"`    // must exit 0
+	Timeout   Duration `yaml:"timeout"`    // to become healthy (default 60s)
+	StableFor Duration `yaml:"stable_for"` // must then stay healthy this long (default 10s)
+	Interval  Duration `yaml:"interval"`   // between checks (default 1s)
 }
 
 // Duration is a time.Duration written as "90s", "15m" or "1h30m" in YAML.
