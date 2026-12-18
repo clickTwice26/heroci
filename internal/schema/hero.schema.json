@@ -194,7 +194,7 @@
       "properties": {
         "needs": { "type": "array", "items": { "type": "string" }, "description": "Jobs that must succeed first. Default: every job." },
         "when": { "$ref": "#/$defs/expression", "description": "Deploy only when this is true, such as branch == 'main'." },
-        "provider": { "enum": ["release", "script", "ssh", "docker", "compose", "kubernetes", "helm"] },
+        "provider": { "enum": ["release", "script", "ssh", "docker", "compose", "kubernetes", "helm", "nomad"] },
         "timeout": { "$ref": "#/$defs/duration", "description": "The whole deploy. Default 30m." },
         "health": { "$ref": "#/$defs/health" },
         "secrets": { "$ref": "#/$defs/secrets", "description": "Secrets the deploy commands get as environment variables." },
@@ -281,6 +281,17 @@
             "values": { "type": "array", "items": { "type": "string" }, "description": "Values files in the repository." },
             "set": { "type": "object", "additionalProperties": { "type": "string" }, "description": "--set-string values; ${HERO_RELEASE} and ${HERO_SHA} are replaced." },
             "timeout": { "$ref": "#/$defs/duration", "description": "For the rollout. Default 5m." }
+          }
+        },
+        "nomad": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["job"],
+          "description": "nomad provider: nomad job run with the release's job file, kept for rollback. ${HERO_RELEASE} and ${HERO_SHA} are replaced. Uses NOMAD_ADDR and NOMAD_TOKEN.",
+          "properties": {
+            "job": { "type": "string", "description": "Job file in the repository." },
+            "namespace": { "type": "string" },
+            "region": { "type": "string" }
           }
         }
       }

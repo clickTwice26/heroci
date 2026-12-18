@@ -39,6 +39,17 @@ func (c *checker) checkHelm(p []string, h *Helm) {
 	}
 }
 
+func (c *checker) checkNomad(p []string, n *Nomad) {
+	if n == nil || n.Job == "" {
+		c.add(errcode.ConfigInvalid, p, "the nomad provider needs `nomad.job`, the job file in the repository")
+		return
+	}
+	if !insideRepo(n.Job) {
+		c.add(errcode.ConfigInvalid, at(p, "job"), "%q must be a path inside the repository", n.Job)
+	}
+	c.noFlags(p, n.Namespace, n.Region)
+}
+
 // noFlags refuses values a command line would read as an option.
 func (c *checker) noFlags(p []string, values ...string) {
 	for _, v := range values {

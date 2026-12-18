@@ -171,3 +171,20 @@ func TestHelmProviderRules(t *testing.T) {
 		}
 	}
 }
+
+func TestNomadProviderRules(t *testing.T) {
+	base := "version: 1\njobs:\n  a:\n    steps: [{run: x}]\ndeploy:\n  prod:\n    provider: nomad\n"
+	if _, err := Parse([]byte(base + "    nomad: {job: deploy/web.nomad.hcl, namespace: shop}\n")); err != nil {
+		t.Fatalf("valid nomad deploy: %v", err)
+	}
+	for _, tt := range []struct{ yaml, want string }{
+		{"", "needs `nomad.job`"},
+		{"    nomad: {job: ../web.hcl}\n", "inside the repository"},
+		{"    nomad: {job: web.hcl, region: -x}\n", "may not start with '-'"},
+	} {
+		_, err := Parse([]byte(base + tt.yaml))
+		if err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%q: error %v, want %q", tt.yaml, err, tt.want)
+		}
+	}
+}

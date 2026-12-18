@@ -182,6 +182,18 @@ type Deploy struct {
 	Kubernetes *Kubernetes `yaml:"kubernetes"`
 	// helm provider: helm upgrade --install, rolled back by revision.
 	Helm *Helm `yaml:"helm"`
+	// nomad provider: nomad job run with each release's job file.
+	Nomad *Nomad `yaml:"nomad"`
+}
+
+// Nomad holds the nomad provider's settings. ${HERO_RELEASE} and
+// ${HERO_SHA} in the job file are replaced; Nomad's own ${...} stay.
+// The cluster address and token come from NOMAD_ADDR and NOMAD_TOKEN
+// (put the token in the deploy's secrets).
+type Nomad struct {
+	Job       string `yaml:"job"`       // job file in the repository (required)
+	Namespace string `yaml:"namespace"` // default: the job's
+	Region    string `yaml:"region"`
 }
 
 // Helm holds the helm provider's settings. In set values, ${HERO_RELEASE}
