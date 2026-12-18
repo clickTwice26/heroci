@@ -104,6 +104,33 @@ func Fingerprint(cert *x509.Certificate) string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
+// VerifyPinned checks a server's certificate chain against a CA
+// fingerprint, for the first contact when the CA itself is not known
+// yet. rawCerts is the chain the server sent: its certificate, then the
+// CA. It returns the CA.
+func VerifyPinned(rawCerts [][]byte, fingerprint string) (*x509.Certificate, error) {
+	if len(rawCerts) < 2 {
+		return nil, errors.New("the server did not send its CA")
+	}
+	ca, err := x509.ParseCertificate(rawCerts[len(rawCerts)-1])
+	if err != nil {
+		return nil, err
+	}
+	if Fingerprint(ca) != fingerprint {
+		return nil, fmt.Errorf("the server's CA is %s, not %s: is this the right server?", Fingerprint(ca), fingerprint)
+	}
+	leaf, err := x509.ParseCertificate(rawCerts[0])
+	if err != nil {
+		return nil, err
+	}
+	pool := x509.NewCertPool()
+	pool.AddCert(ca)
+	if _, err := leaf.Verify(x509.VerifyOptions{Roots: pool}); err != nil {
+		return nil, fmt.Errorf("server certificate: %w", err)
+	}
+	return ca, nil
+}
+
 // Pool holds just the CA, for verifying the other side.
 func (ca *CA) Pool() *x509.CertPool {
 	pool := x509.NewCertPool()
@@ -133,7 +160,9 @@ func (ca *CA) ServerCert(hosts []string, ttl time.Duration) (tls.Certificate, er
 	if err != nil {
 		return tls.Certificate{}, fmt.Errorf("create server certificate: %w", err)
 	}
-	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, nil
+	// The CA goes with the certificate, so an agent that joins can check
+	// the CA's fingerprint before it trusts anything.
+	return tls.Certificate{Certificate: [][]byte{der, ca.Cert.Raw}, PrivateKey: key}, nil
 }
 
 // SignAgent signs an agent's certificate request. The certificate's

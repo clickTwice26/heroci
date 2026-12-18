@@ -93,3 +93,18 @@ func TestMutualTLS(t *testing.T) {
 		t.Error("connected while trusting another CA")
 	}
 }
+
+func TestVerifyPinned(t *testing.T) {
+	ca, _ := LoadOrCreateCA(t.TempDir())
+	cert, _ := ca.ServerCert([]string{"ci.example.com"}, time.Hour)
+	if got, err := VerifyPinned(cert.Certificate, ca.Fingerprint()); err != nil || !got.Equal(ca.Cert) {
+		t.Errorf("right fingerprint: %v", err)
+	}
+	other, _ := LoadOrCreateCA(t.TempDir())
+	if _, err := VerifyPinned(cert.Certificate, other.Fingerprint()); err == nil {
+		t.Error("wrong fingerprint accepted")
+	}
+	if _, err := VerifyPinned(cert.Certificate[:1], ca.Fingerprint()); err == nil {
+		t.Error("chain without CA accepted")
+	}
+}
