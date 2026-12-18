@@ -198,6 +198,8 @@ func newProvider(c *config.Deploy, sh shell, state string) Provider {
 		return newHelmProvider(c, sh, state, keep)
 	case config.ProviderNomad:
 		return newNomadProvider(c, sh, state, keep)
+	case config.ProviderPlugin:
+		return newPluginProvider(c, sh, state)
 	}
 	return &releaseProvider{to: c.To, files: c.Files, restart: c.Restart, keep: keep, sh: sh}
 }
