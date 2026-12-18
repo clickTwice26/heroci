@@ -178,6 +178,8 @@ func newProvider(c *config.Deploy, sh shell) Provider {
 		return &scriptProvider{script: *c.Script, sh: sh}
 	case config.ProviderSSH:
 		return newSSHProvider(c, sh, keep)
+	case config.ProviderDocker:
+		return newDockerProvider(c, sh, keep)
 	}
 	return &releaseProvider{to: c.To, files: c.Files, restart: c.Restart, keep: keep, sh: sh}
 }

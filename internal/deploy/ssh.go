@@ -155,9 +155,9 @@ func (p *sshProvider) ssh(ctx context.Context, host string, stdin *bytes.Reader,
 	args = append(args, host, script)
 	var err error
 	if stdin != nil {
-		err = p.sh.execInput(ctx, stdin, "", nil, args...)
+		err = p.sh.execWith(ctx, stdin, "", nil, args...)
 	} else {
-		err = p.sh.exec(ctx, "", nil, args...)
+		err = p.sh.exec(ctx, "", args...)
 	}
 	if err != nil {
 		return fmt.Errorf("%s: %w", host, err)

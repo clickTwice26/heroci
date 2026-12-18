@@ -159,7 +159,8 @@ func (c *checker) checkDocker(p []string, d *Docker) {
 		c.add(errcode.ConfigInvalid, p, "the docker provider needs `docker.name`, the container name (letters, digits, '-', '_')")
 		return
 	}
-	if d.Image != "" && (!imageRef.MatchString(d.Image) || strings.Contains(d.Image, "@")) {
+	last := d.Image[strings.LastIndex(d.Image, "/")+1:]
+	if d.Image != "" && (!imageRef.MatchString(d.Image) || strings.ContainsAny(last, ":@")) {
 		c.add(errcode.ConfigInvalid, at(p, "image"), "%q is not a lowercase image name without a tag", d.Image)
 	}
 	for key, value := range map[string]string{"context": d.Context, "dockerfile": d.Dockerfile} {

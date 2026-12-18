@@ -1,8 +1,11 @@
 package deploy
 
 import (
+	"bytes"
 	"context"
+	"fmt"
 	"io"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -42,12 +45,12 @@ type shell struct {
 
 // exec runs a program with arguments, no shell: values from hero.yml
 // never need quoting.
-func (s shell) exec(ctx context.Context, dir string, extraEnv []string, argv ...string) error {
-	return s.execInput(ctx, nil, dir, extraEnv, argv...)
+func (s shell) exec(ctx context.Context, dir string, argv ...string) error {
+	return s.execWith(ctx, nil, dir, nil, argv...)
 }
 
-// execInput is exec with stdin.
-func (s shell) execInput(ctx context.Context, stdin io.Reader, dir string, extraEnv []string, argv ...string) error {
+// execWith is exec with stdin and more environment variables.
+func (s shell) execWith(ctx context.Context, stdin io.Reader, dir string, extraEnv []string, argv ...string) error {
 	return runner.Exec(ctx, runner.Command{
 		Stdin:   stdin,
 		Script:  strings.Join(argv, " "), // for messages only; Args is what runs
@@ -57,6 +60,18 @@ func (s shell) execInput(ctx context.Context, stdin io.Reader, dir string, extra
 		Timeout: maxCommand,
 		Output:  s.out,
 	})
+}
+
+// output runs a program and returns what it printed on stdout.
+func (s shell) output(ctx context.Context, argv ...string) (string, error) {
+	var stdout, stderr bytes.Buffer
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd.Env = s.env
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("%s: %w: %s", strings.Join(argv, " "), err, strings.TrimSpace(stderr.String()))
+	}
+	return stdout.String(), nil
 }
 
 func (s shell) run(ctx context.Context, script, dir string, extraEnv ...string) error {

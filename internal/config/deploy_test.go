@@ -103,7 +103,8 @@ func TestDockerProviderRules(t *testing.T) {
 	}
 	for _, tt := range []struct{ yaml, want string }{
 		{"", "needs `docker.name`"},
-		{"    docker: {name: web, image: Web:latest}\n", "lowercase image name"},
+		{"    docker: {name: web, image: Web}\n", "lowercase image name"},
+		{"    docker: {name: web, image: 'localhost:5000/web:latest'}\n", "without a tag"},
 		{"    docker: {name: web, context: ../other}\n", "inside the repository"},
 		{"    docker: {name: web, volumes: ['--privileged']}\n", "may not start with '-'"},
 	} {
