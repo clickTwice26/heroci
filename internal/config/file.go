@@ -178,6 +178,19 @@ type Deploy struct {
 	Docker *Docker `yaml:"docker"`
 	// compose provider: docker compose / podman compose stacks.
 	Compose *Compose `yaml:"compose"`
+	// kubernetes provider: kubectl apply, then wait for the rollouts.
+	Kubernetes *Kubernetes `yaml:"kubernetes"`
+}
+
+// Kubernetes holds the kubernetes provider's settings. ${HERO_RELEASE}
+// and ${HERO_SHA} in the manifests are replaced; nothing else is.
+type Kubernetes struct {
+	Manifests   []string `yaml:"manifests"`    // YAML files or folders in the repository
+	Kustomize   string   `yaml:"kustomize"`    // or: a kustomization folder in the repository
+	Namespace   string   `yaml:"namespace"`    // default: the kubeconfig's
+	Context     string   `yaml:"context"`      // kubeconfig context; default: the current one
+	Wait        []string `yaml:"wait"`         // e.g. deployment/web; default: every Deployment, StatefulSet and DaemonSet
+	WaitTimeout Duration `yaml:"wait_timeout"` // for each rollout; default 5m
 }
 
 // Compose holds the compose provider's settings. The compose files see

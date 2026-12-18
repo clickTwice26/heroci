@@ -5,6 +5,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/clickTwice26/heroci/internal/errcode"
@@ -17,10 +18,11 @@ const (
 	ProviderSSH     = "ssh"
 	ProviderDocker  = "docker"
 	ProviderCompose = "compose"
+	ProviderK8s     = "kubernetes"
 )
 
 // providers lists the providers for messages.
-var providers = []string{ProviderRelease, ProviderScript, ProviderSSH, ProviderDocker, ProviderCompose}
+var providers = []string{ProviderRelease, ProviderScript, ProviderSSH, ProviderDocker, ProviderCompose, ProviderK8s}
 
 // imageRef is a lowercase image repository, as docker requires.
 var imageRef = regexp.MustCompile(`^[a-z0-9][a-z0-9._/:-]*[a-z0-9]$`)
@@ -78,6 +80,8 @@ func (c *checker) checkDeploy(f *File, env string) {
 		c.checkDocker(at(p, "docker"), d.Docker)
 	case ProviderCompose:
 		c.checkCompose(at(p, "compose"), d.Compose)
+	case ProviderK8s:
+		c.checkKubernetes(at(p, "kubernetes"), d.Kubernetes)
 	case "":
 		c.add(errcode.ConfigInvalid, at(p, "provider"), "is required: one of %s", strings.Join(providers, ", "))
 	default:
@@ -88,7 +92,7 @@ func (c *checker) checkDeploy(f *File, env string) {
 // checkProviderBlocks refuses a provider's block under another provider,
 // which would be silently ignored.
 func (c *checker) checkProviderBlocks(p []string, d *Deploy) {
-	blocks := map[string]bool{ProviderScript: d.Script != nil, ProviderSSH: d.SSH != nil, ProviderDocker: d.Docker != nil, ProviderCompose: d.Compose != nil}
+	blocks := map[string]bool{ProviderScript: d.Script != nil, ProviderSSH: d.SSH != nil, ProviderDocker: d.Docker != nil, ProviderCompose: d.Compose != nil, ProviderK8s: d.Kubernetes != nil}
 	for _, name := range sortedKeys(blocks) {
 		if blocks[name] && d.Provider != name {
 			c.add(errcode.ConfigInvalid, at(p, name), "only the %s provider uses `%s:`", name, name)
@@ -201,3 +205,30 @@ func (c *checker) checkCompose(p []string, d *Compose) {
 
 // composeProject is what compose accepts as a project name.
 var composeProject = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
+
+func (c *checker) checkKubernetes(p []string, k *Kubernetes) {
+	if k == nil || (len(k.Manifests) == 0) == (k.Kustomize == "") {
+		c.add(errcode.ConfigInvalid, p, "the kubernetes provider needs either `kubernetes.manifests` or `kubernetes.kustomize`")
+		return
+	}
+	for _, f := range append(slices.Clone(k.Manifests), k.Kustomize) {
+		if f != "" && !insideRepo(f) {
+			c.add(errcode.ConfigInvalid, p, "%q must be a path inside the repository", f)
+		}
+	}
+	for _, v := range []string{k.Namespace, k.Context} {
+		if strings.HasPrefix(v, "-") {
+			c.add(errcode.ConfigInvalid, p, "%q may not start with '-'", v)
+		}
+	}
+	for _, w := range k.Wait {
+		if !workloadRef.MatchString(w) {
+			c.add(errcode.ConfigInvalid, at(p, "wait"), "%q is not kind/name, e.g. deployment/web", w)
+		}
+	}
+	if k.WaitTimeout < 0 {
+		c.add(errcode.ConfigInvalid, at(p, "wait_timeout"), "must be positive")
+	}
+}
+
+var workloadRef = regexp.MustCompile(`^(deployment|statefulset|daemonset)/[a-z0-9][a-z0-9.-]*$`)

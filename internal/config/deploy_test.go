@@ -131,3 +131,21 @@ func TestComposeProviderRules(t *testing.T) {
 		}
 	}
 }
+
+func TestKubernetesProviderRules(t *testing.T) {
+	base := "version: 1\njobs:\n  a:\n    steps: [{run: x}]\ndeploy:\n  prod:\n    provider: kubernetes\n"
+	if _, err := Parse([]byte(base + "    kubernetes: {manifests: [k8s/], namespace: shop, wait: [deployment/web]}\n")); err != nil {
+		t.Fatalf("valid kubernetes deploy: %v", err)
+	}
+	for _, tt := range []struct{ yaml, want string }{
+		{"", "either `kubernetes.manifests` or `kubernetes.kustomize`"},
+		{"    kubernetes: {manifests: [a.yaml], kustomize: k}\n", "either"},
+		{"    kubernetes: {kustomize: ../x}\n", "inside the repository"},
+		{"    kubernetes: {kustomize: k, wait: [pod/x]}\n", "is not kind/name"},
+	} {
+		_, err := Parse([]byte(base + tt.yaml))
+		if err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%q: error %v, want %q", tt.yaml, err, tt.want)
+		}
+	}
+}

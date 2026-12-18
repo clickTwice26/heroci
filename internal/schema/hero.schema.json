@@ -194,7 +194,7 @@
       "properties": {
         "needs": { "type": "array", "items": { "type": "string" }, "description": "Jobs that must succeed first. Default: every job." },
         "when": { "$ref": "#/$defs/expression", "description": "Deploy only when this is true, such as branch == 'main'." },
-        "provider": { "enum": ["release", "script", "ssh", "docker", "compose"] },
+        "provider": { "enum": ["release", "script", "ssh", "docker", "compose", "kubernetes"] },
         "timeout": { "$ref": "#/$defs/duration", "description": "The whole deploy. Default 30m." },
         "health": { "$ref": "#/$defs/health" },
         "secrets": { "$ref": "#/$defs/secrets", "description": "Secrets the deploy commands get as environment variables." },
@@ -252,6 +252,19 @@
           "properties": {
             "project": { "type": "string", "description": "Compose project name." },
             "files": { "type": "array", "items": { "type": "string" }, "description": "Compose files in the repository. Default [compose.yaml]." }
+          }
+        },
+        "kubernetes": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "kubernetes provider: render, dry-run, kubectl apply, wait for the rollouts. ${HERO_RELEASE} and ${HERO_SHA} in the manifests are replaced.",
+          "properties": {
+            "manifests": { "type": "array", "items": { "type": "string" }, "description": "YAML files or folders in the repository." },
+            "kustomize": { "type": "string", "description": "A kustomization folder in the repository (instead of manifests)." },
+            "namespace": { "type": "string" },
+            "context": { "type": "string", "description": "kubeconfig context. Default: the current one." },
+            "wait": { "type": "array", "items": { "type": "string", "pattern": "^(deployment|statefulset|daemonset)/" }, "description": "Workloads to wait for. Default: every Deployment, StatefulSet and DaemonSet in the manifests." },
+            "wait_timeout": { "$ref": "#/$defs/duration", "description": "For each rollout. Default 5m." }
           }
         }
       }
