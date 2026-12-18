@@ -29,6 +29,13 @@ func (p *scriptProvider) Rollback(ctx context.Context, to Release) error {
 	return p.sh.run(ctx, p.script.Rollback, "", releaseEnv(to)...)
 }
 
+// StartSlot runs activate for a slot: HERO_SLOT and HERO_UPSTREAM say
+// where the release must listen. Rollbacks use it too, without a
+// checkout.
+func (p *scriptProvider) StartSlot(ctx context.Context, r Release, s slot) error {
+	return p.sh.run(ctx, p.script.Activate, r.Source, append(releaseEnv(r), "HERO_SLOT="+s.Name, "HERO_UPSTREAM="+s.Addr)...)
+}
+
 // Cleanup does nothing: the scripts manage their own releases.
 func (p *scriptProvider) Cleanup(context.Context, []string) error { return nil }
 

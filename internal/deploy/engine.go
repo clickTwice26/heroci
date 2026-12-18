@@ -179,6 +179,16 @@ func (e *Engine) stateDir(repo, env string) string {
 }
 
 func newProvider(c *config.Deploy, sh shell, state string) Provider {
+	p := newBaseProvider(c, sh, state)
+	if c.Strategy != nil {
+		if sp, ok := p.(slotProvider); ok {
+			return newStrategyProvider(c, sp, sh, state)
+		}
+	}
+	return p
+}
+
+func newBaseProvider(c *config.Deploy, sh shell, state string) Provider {
 	keep := c.Keep
 	if keep <= 0 {
 		keep = defaultKeep
