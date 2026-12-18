@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"strings"
 	"sync"
 )
 
@@ -41,6 +42,20 @@ func (l *Log) writeLine(prefix, line string) {
 		line = l.mask(line)
 	}
 	fmt.Fprintf(l.out, "%s | %s\n", prefix, line)
+}
+
+// Relay writes lines another Log already formatted, such as a hero
+// agent's, still passing each through the mask.
+func (l *Log) Relay(text string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for line := range strings.Lines(text) {
+		line = strings.TrimSuffix(line, "\n")
+		if l.mask != nil {
+			line = l.mask(line)
+		}
+		fmt.Fprintln(l.out, line)
+	}
 }
 
 // Writer returns an io.Writer for one job's command output. Call Flush
