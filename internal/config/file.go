@@ -19,9 +19,11 @@ type File struct {
 	On      Triggers          `yaml:"on"`
 	Env     map[string]string `yaml:"env"`
 	// Concurrency keeps runs of one group from running at the same time.
-	Concurrency *Concurrency       `yaml:"concurrency"`
-	Jobs        map[string]*Job    `yaml:"jobs"`
-	Deploy      map[string]*Deploy `yaml:"deploy"` // environment name → how to deploy there
+	Concurrency *Concurrency `yaml:"concurrency"`
+	// Cache is kept for every job; jobs can add their own.
+	Cache  []*Cache           `yaml:"cache"`
+	Jobs   map[string]*Job    `yaml:"jobs"`
+	Deploy map[string]*Deploy `yaml:"deploy"` // environment name → how to deploy there
 }
 
 // Triggers says which events start the pipeline on the server.
@@ -58,6 +60,14 @@ type Concurrency struct {
 	CancelInProgress bool   `yaml:"cancel_in_progress"`
 }
 
+// Cache is a set of directories kept between runs on the server, such as
+// node_modules. It is restored before a job's steps when the files
+// matching Key are unchanged, and saved after the job succeeds otherwise.
+type Cache struct {
+	Key   []string `yaml:"key"`   // file patterns, e.g. [package-lock.json]
+	Paths []string `yaml:"paths"` // directories or files, relative to the repository
+}
+
 // GroupVars are the names a concurrency group may use as ${name}.
 var GroupVars = []string{"branch", "event", "repo"}
 
@@ -79,6 +89,7 @@ type Job struct {
 	AllowFailure bool                `yaml:"allow_failure"`
 	WorkingDir   string              `yaml:"working_dir"`
 	Secrets      []string            `yaml:"secrets"` // names given to every step, from the server's secret store
+	Cache        []*Cache            `yaml:"cache"`   // directories kept between runs, on the server
 	Steps        []*Step             `yaml:"steps"`
 }
 

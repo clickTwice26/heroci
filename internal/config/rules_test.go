@@ -106,3 +106,17 @@ func TestScheduleRules(t *testing.T) {
 		t.Errorf("error = %v, want one for the second schedule", err)
 	}
 }
+
+func TestCacheRules(t *testing.T) {
+	for _, tt := range []struct{ yaml, wantMsg string }{
+		{"cache: [{paths: [node_modules]}]\njobs:\n  a:\n    steps: [{run: x}]\n", "needs `key:`"},
+		{"jobs:\n  a:\n    cache: [{key: [go.sum], paths: [~/go]}]\n    steps: [{run: x}]\n", "home directory"},
+		{"jobs:\n  a:\n    cache: [{key: [go.sum], paths: [../x]}]\n    steps: [{run: x}]\n", ".. segment"},
+		{"jobs:\n  a:\n    cache: [{key: [go.sum], paths: ['dist/*']}]\n    steps: [{run: x}]\n", "without wildcards"},
+	} {
+		_, err := Parse([]byte("version: 1\n" + tt.yaml))
+		if err == nil || !strings.Contains(err.Error(), tt.wantMsg) {
+			t.Errorf("%q: error %v, want %q", tt.yaml, err, tt.wantMsg)
+		}
+	}
+}

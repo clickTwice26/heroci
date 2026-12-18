@@ -42,6 +42,7 @@ func (c *checker) checkJob(f *File, name string) {
 	c.checkIf(at(path, "if"), job.If)
 	c.checkNeeds(f, name, job.Needs)
 	c.checkMatrix(at(path, "matrix"), job.Matrix)
+	c.checkCaches(at(path, "cache"), job.Cache)
 
 	if len(job.Steps) == 0 {
 		c.add(errcode.ConfigInvalid, path, "at least one step is required")
@@ -209,6 +210,35 @@ func (c *checker) checkSchedules(schedules []string) {
 	for i, expr := range schedules {
 		if _, err := cron.Parse(expr); err != nil {
 			c.add(errcode.ConfigInvalid, []string{"on", "schedule", fmt.Sprintf("[%d]", i)}, "%v", err)
+		}
+	}
+}
+
+func (c *checker) checkCaches(path []string, caches []*Cache) {
+	for i, cache := range caches {
+		p := at(path, fmt.Sprintf("[%d]", i))
+		if cache == nil || len(cache.Key) == 0 || len(cache.Paths) == 0 {
+			c.add(errcode.ConfigInvalid, p, "a cache needs `key:` (files it depends on) and `paths:` (what to keep)")
+			continue
+		}
+		c.checkPatterns(at(p, "key"), cache.Key)
+		c.checkPaths(at(p, "paths"), cache.Paths)
+	}
+}
+
+// checkPaths checks plain paths in the repository, such as cache and
+// artifact paths: relative, no wildcards, no "~".
+func (c *checker) checkPaths(path []string, paths []string) {
+	for _, p := range paths {
+		switch {
+		case strings.HasPrefix(p, "~"):
+			c.add(errcode.ConfigInvalid, path, "%q: paths are relative to the repository; your home directory already persists on the server", p)
+		case strings.ContainsAny(p, "*?["):
+			c.add(errcode.ConfigInvalid, path, "%q: list directories or files, without wildcards", p)
+		default:
+			if err := glob.Valid(p); err != nil {
+				c.add(errcode.ConfigInvalid, path, "%v", err)
+			}
 		}
 	}
 }

@@ -32,6 +32,7 @@
       }
     },
     "env": { "$ref": "#/$defs/env", "description": "Environment variables for every step." },
+    "cache": { "$ref": "#/$defs/caches", "description": "Kept for every job; see the job's cache." },
     "concurrency": {
       "type": "object",
       "additionalProperties": false,
@@ -76,6 +77,19 @@
       "type": "string",
       "description": "A condition: ==, !=, &&, ||, !, parentheses, 'strings', true/false; names event, branch, sha (and job, matrix.<key> in `if`); functions success(), failure(), always()."
     },
+    "caches": {
+      "type": "array",
+      "description": "Directories kept between runs on the server: restored before the steps when the key files are unchanged, saved after a success otherwise. hero run on your computer ignores it.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "paths"],
+        "properties": {
+          "key": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "File patterns the cache depends on, e.g. [package-lock.json]." },
+          "paths": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "Directories or files to keep, relative to the repository." }
+        }
+      }
+    },
     "input": {
       "type": ["object", "null"],
       "additionalProperties": false,
@@ -113,6 +127,7 @@
         "allow_failure": { "type": "boolean", "description": "A failure does not fail the run." },
         "working_dir": { "type": "string", "description": "Directory for every step, relative to the repository." },
         "secrets": { "$ref": "#/$defs/secrets", "description": "Secrets every step of the job gets as environment variables, from the server (hero secrets set). Locally, from your environment." },
+        "cache": { "$ref": "#/$defs/caches" },
         "steps": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/step" } }
       }
     },

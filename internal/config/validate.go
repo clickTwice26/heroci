@@ -68,6 +68,7 @@ func validate(f *File, root *yaml.Node) error {
 	c.checkConcurrency(f.Concurrency)
 	c.checkInputs(f.On.Manual)
 	c.checkSchedules(f.On.Schedule)
+	c.checkCaches([]string{"cache"}, f.Cache)
 	for _, name := range JobNames(f) {
 		c.checkJob(f, name)
 	}
