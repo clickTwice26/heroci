@@ -8,3 +8,8 @@ import _ "embed"
 //
 //go:embed systemd/hero.service
 var SystemdUnit string
+
+// AgentUnit is contrib/systemd/hero-agent.service, for `hero agent run`.
+//
+//go:embed systemd/hero-agent.service
+var AgentUnit string

@@ -1,0 +1,38 @@
+# systemd unit for `hero agent run`, on a machine that runs jobs for a
+# heroci server. First join as the hero-agent user:
+#   sudo -u hero-agent hero agent join <url> <token> --fingerprint <sha256:...> --dir /var/lib/hero-agent
+# Install to /etc/systemd/system/hero-agent.service, then:
+#   systemctl daemon-reload && systemctl enable --now hero-agent
+[Unit]
+Description=heroci agent
+Documentation=https://github.com/clickTwice26/heroci/blob/main/docs/build-agents.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/hero agent run --dir /var/lib/hero-agent
+User=hero-agent
+Group=hero-agent
+# For container: and services:, add hero-agent to the docker group, or
+# use rootless podman.
+
+Restart=always
+RestartSec=5s
+# A running job gets the grace period, and the server is told it stopped.
+TimeoutStopSec=1min
+KillMode=control-group
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+UMask=0027
+ReadWritePaths=/var/lib/hero-agent
+StateDirectory=hero-agent
+StateDirectoryMode=0700
+
+[Install]
+WantedBy=multi-user.target
