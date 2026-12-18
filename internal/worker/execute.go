@@ -14,6 +14,7 @@ import (
 
 	"github.com/clickTwice26/heroci/internal/artifacts"
 	"github.com/clickTwice26/heroci/internal/config"
+	"github.com/clickTwice26/heroci/internal/container"
 	"github.com/clickTwice26/heroci/internal/deploy"
 	"github.com/clickTwice26/heroci/internal/pipeline"
 	"github.com/clickTwice26/heroci/internal/runner"
@@ -33,6 +34,7 @@ type Deps struct {
 	SkipDir      string                                  // step fingerprints, one folder per repository; "": no skipping
 	CacheDir     string                                  // cache archives, one folder per repository; "": no caching
 	ArtifactDir  string                                  // artifacts, one folder per run (artifacts.RunDir); "": not kept
+	Engine       *container.Engine                       // docker or podman for `container:` and `services:`; nil: found when needed
 	ApprovalPoll time.Duration                           // how often a run waiting for approval looks; 0: once a second
 	Grace        time.Duration                           // see runner.Command.Grace; 0 = default
 	Deployer     *deploy.Engine                          // runs hero.yml's deploys; nil: none
@@ -132,6 +134,7 @@ func (d Deps) prepareAndRun(ctx context.Context, run store.Run, work string, log
 		// A pull request may use caches and skips, never plant them.
 		CacheReadOnly: run.Event == pipeline.EventPullRequest,
 		ArtifactDir:   d.artifactDir(run.ID),
+		Engine:        d.Engine,
 		Inputs:        inputs,
 	})
 	if ctx.Err() != nil {

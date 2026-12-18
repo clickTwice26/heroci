@@ -148,7 +148,7 @@ func runStep(ctx context.Context, job *pipeline.Job, step *pipeline.Step, opts O
 		Script:  step.Run,
 		Args:    opts.containers.execArgs(job, step, opts, dir),
 		Dir:     dir,
-		Env:     stepEnv(job, step, opts),
+		Env:     opts.containers.execEnv(stepEnv(job, step, opts)),
 		Timeout: step.Timeout,
 		Grace:   opts.Grace,
 		Output:  out,

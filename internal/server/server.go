@@ -83,6 +83,7 @@ func (s *Server) prepare(ctx context.Context, dirs map[string]string) error {
 		CacheDir:    dirs["cache"],
 		ArtifactDir: dirs["artifacts"],
 	}
+	deps.Engine = s.containerEngine(ctx)
 	// Deploys first: an environment left half-switched by a crash goes back
 	// to its last good release before anything else runs.
 	deps.Deployer = &deploy.Engine{DB: s.db, Env: worker.SafeEnv()}

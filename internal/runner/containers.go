@@ -150,6 +150,15 @@ func (c *jobContainers) execArgs(job *pipeline.Job, step *pipeline.Step, opts Op
 	return c.engine.ExecArgs(c.job, dir, keys, step.Run)
 }
 
+// execEnv is the environment of the `exec` call: the step's, plus what
+// the engine's command line needs to find its daemon.
+func (c *jobContainers) execEnv(env []string) []string {
+	if c == nil || c.job == "" {
+		return env
+	}
+	return append(env, container.ClientEnv(os.Environ())...)
+}
+
 // lookup reads a KEY=VALUE list like os.Getenv.
 func lookup(env []string) func(string) string {
 	m := map[string]string{}

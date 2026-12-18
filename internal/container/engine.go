@@ -185,6 +185,21 @@ func (e *Engine) ExecArgs(id, dir string, envKeys []string, script string) []str
 	return append(args, id, "sh", "-e", "-c", script)
 }
 
+// ClientEnv returns the variables of heroci's own environment that tell
+// the engine's command line where its daemon is (DOCKER_HOST, podman's
+// XDG_RUNTIME_DIR, ...). A step's environment is cut down for safety, so
+// these are added back to it for `exec`; they are not passed inside.
+func ClientEnv(environ []string) []string {
+	var keep []string
+	for _, kv := range environ {
+		if strings.HasPrefix(kv, "DOCKER_") || strings.HasPrefix(kv, "CONTAINER_") ||
+			strings.HasPrefix(kv, "XDG_RUNTIME_DIR=") || strings.HasPrefix(kv, "HOME=") {
+			keep = append(keep, kv)
+		}
+	}
+	return keep
+}
+
 // Remove force-removes containers. It tries every one even if one fails.
 func (e *Engine) Remove(ctx context.Context, ids ...string) error {
 	if len(ids) == 0 {

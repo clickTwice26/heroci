@@ -102,3 +102,10 @@ func TestDetect(t *testing.T) {
 		t.Errorf("Detect = %+v, %v", e, err)
 	}
 }
+
+func TestClientEnv(t *testing.T) {
+	got := ClientEnv([]string{"DOCKER_HOST=tcp://x", "PATH=/bin", "XDG_RUNTIME_DIR=/run/user/1", "AWS_SECRET=x"})
+	if strings.Join(got, ",") != "DOCKER_HOST=tcp://x,XDG_RUNTIME_DIR=/run/user/1" {
+		t.Errorf("ClientEnv = %v", got)
+	}
+}
