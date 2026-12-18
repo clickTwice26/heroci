@@ -194,7 +194,7 @@
       "properties": {
         "needs": { "type": "array", "items": { "type": "string" }, "description": "Jobs that must succeed first. Default: every job." },
         "when": { "$ref": "#/$defs/expression", "description": "Deploy only when this is true, such as branch == 'main'." },
-        "provider": { "enum": ["release", "script"] },
+        "provider": { "enum": ["release", "script", "ssh"] },
         "timeout": { "$ref": "#/$defs/duration", "description": "The whole deploy. Default 30m." },
         "health": { "$ref": "#/$defs/health" },
         "secrets": { "$ref": "#/$defs/secrets", "description": "Secrets the deploy commands get as environment variables." },
@@ -214,6 +214,18 @@
             "prepare": { "type": "string" },
             "activate": { "type": "string" },
             "rollback": { "type": "string" }
+          }
+        },
+        "ssh": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["hosts"],
+          "description": "ssh provider: release-style deploys (files, to, restart, keep) on other hosts, with the hero user's ssh keys and known_hosts.",
+          "properties": {
+            "hosts": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "user@host or user@host:port" },
+            "batch": { "type": "integer", "minimum": 0, "description": "Hosts switched at a time; 0 (default) switches all at once. 1 is a rolling deploy." },
+            "check": { "type": "string", "description": "Command run on each host after its switch, until it exits 0. A host that fails it rolls every host back." },
+            "check_timeout": { "$ref": "#/$defs/duration", "description": "How long check may take to pass on a host. Default 60s." }
           }
         }
       }

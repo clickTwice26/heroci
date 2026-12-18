@@ -77,3 +77,21 @@ func TestDeployApprovalRule(t *testing.T) {
 		t.Errorf("error = %v", err)
 	}
 }
+
+func TestSSHProviderRules(t *testing.T) {
+	base := "version: 1\njobs:\n  a:\n    steps: [{run: x}]\ndeploy:\n  prod:\n    provider: ssh\n    files: [bin/app]\n    to: /srv/app\n"
+	if _, err := Parse([]byte(base + "    ssh: {hosts: [deploy@web1.example.com, 'web2:2222'], batch: 1, check: curl -fsS localhost/health}\n")); err != nil {
+		t.Fatalf("valid ssh deploy: %v", err)
+	}
+	for _, tt := range []struct{ yaml, want string }{
+		{"", "needs `ssh.hosts`"},
+		{"    ssh: {hosts: ['-oProxyCommand=evil']}\n", "is not user@host"},
+		{"    ssh: {hosts: [a], batch: -1}\n", "must be positive"},
+		{"    ssh: {hosts: [a]}\n    script: {activate: x, rollback: y}\n", "only the script provider"},
+	} {
+		_, err := Parse([]byte(base + tt.yaml))
+		if err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%q: error %v, want %q", tt.yaml, err, tt.want)
+		}
+	}
+}

@@ -172,6 +172,17 @@ type Deploy struct {
 
 	// script provider: your own commands, with heroci's lock, health check and rollback.
 	Script *Script `yaml:"script"`
+	// ssh provider: release-style deploys (files, to, restart, keep) on other hosts.
+	SSH *SSH `yaml:"ssh"`
+}
+
+// SSH holds the hosts of the ssh provider. heroci uses the ssh command
+// of the server's hero user, with its keys and known_hosts.
+type SSH struct {
+	Hosts        []string `yaml:"hosts"`         // "user@host" or "user@host:port"
+	Batch        int      `yaml:"batch"`         // hosts switched at a time; 0: all at once
+	Check        string   `yaml:"check"`         // run on each host after its switch, until it exits 0
+	CheckTimeout Duration `yaml:"check_timeout"` // default 60s; then the deploy rolls back
 }
 
 // Script holds the commands of the script provider. Each runs with
