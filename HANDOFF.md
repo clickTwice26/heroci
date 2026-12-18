@@ -10,7 +10,7 @@ Updated: 2026-12-18, after M8 part 3 (build agents): M8 complete.
 | M0 Foundation · M1 Local engine · M2 Server core · M3 CLI ↔ server | merged |
 | M4 Safe deploys · M5 GitHub · M6 Docs + MCP | merged (PR #6 for M6) |
 | M7 Install, secrets, upgrades | merged (PR #7) |
-| **M9 All backends** | **in progress.** Part 1 (branch `feat/m9-backends`): ssh, docker, compose, kubernetes providers. Left: helm, nomad, external providers, blue-green/canary + proxy adapters. |
+| **M9 All backends** | **done.** PR #12: ssh, docker, compose, kubernetes. Part 2: helm, nomad, plugin (`hero-provider-<name>`, JSON protocol v1), blue_green/canary strategies (`internal/deploy/strategy.go`) and proxy adapters (`internal/proxy`: Caddy admin API, nginx/HAProxy/Traefik files). |
 | **M8 Parity I** | **done.** Part 1 merged (PR #9): step skipping, concurrency groups, manual inputs, schedules, cache, artifacts. Part 2 (PR #10): deploy approvals, job containers and services. Part 3: build agents (mTLS, labels). **Done.** |
 
 `main` is clean; every check passes: `make check`, `go test ./test/e2e/ ./test/chaos/`,
@@ -106,12 +106,12 @@ Known limits (also in PLAN's M8 "As built" row): agent tasks do not survive a se
 restart (the run is retried), agents use no cache and no step skipping, and each agent runs
 one job at a time.
 
-M9 is next; see its "As built" rows in PLAN.md. Providers live in `internal/deploy/<name>.go`, settings in `config.Deploy.<Name>`, and providers that cannot roll back from what is live keep files with `saveRelease` (`internal/deploy/saved.go`).
+M10 (migration from GitHub Actions) is next. Deploy notes: providers live in `internal/deploy/<name>.go`, settings in `config.Deploy.<Name>`; providers that cannot roll back from what is live keep files with `saveRelease` (`internal/deploy/saved.go`); strategies wrap any provider with `StartSlot` (docker, script) and keep `slots.json` in the environment's state folder.
 
 Design references: PLAN §4.2 (controller ↔ agents mTLS), §7 (GitHub Actions parity),
 §5 (reliability rules every new state machine must follow) and `RELIABILITY.md`.
 
 ## Starting prompt for a new session
 
-> Read HANDOFF.md, CLAUDE.md and PLAN.md, then continue M9 (part 2: helm, nomad, external providers, blue-green/canary) on a new branch. Commit small,
+> Read HANDOFF.md, CLAUDE.md and PLAN.md, then start M10 on a new branch. Commit small,
 > merge the PR into main without waiting for CI, and update HANDOFF.md when you finish.
