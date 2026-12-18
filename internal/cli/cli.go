@@ -56,6 +56,7 @@ func (a *App) commands() []command {
 		{"status", "[run]", "List recent runs on the server, or show one", runStatus},
 		{"logs", "<run>", "Print a run's log; -f follows it live", runLogs},
 		{"cancel", "<run>", "Cancel a queued or running run", runCancel},
+		{"artifacts", "<run>", "List a run's artifacts, or download one job's with --job", runArtifacts},
 		{"rerun", "<run>", "Run the same commit again", runRerun},
 		{"deploys", "", "List recent deploys on the server", runDeploys},
 		{"envs", "", "Show what is live in each environment", runEnvs},
