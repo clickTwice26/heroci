@@ -46,6 +46,7 @@ type Hello struct {
 type RunDetail struct {
 	Run         store.Run          `json:"run"`
 	Transitions []store.Transition `json:"transitions"`
+	Approvals   []store.Approval   `json:"approvals,omitempty"`
 }
 
 // RunID is the parameter of requests about one run.
@@ -98,6 +99,9 @@ func (a *api) handle(ctx context.Context, method string, params json.RawMessage,
 	if result, ok, err := a.handleArtifacts(ctx, method, params, send); ok {
 		return result, err
 	}
+	if result, ok, err := a.handleApprovals(ctx, method, params); ok {
+		return result, err
+	}
 	return nil, errcode.New(errcode.UnsupportedRequest, "the server does not know the request %q", method)
 }
 
@@ -134,7 +138,11 @@ func (a *api) get(ctx context.Context, id int64) (RunDetail, error) {
 		return RunDetail{}, err
 	}
 	trail, err := a.db.Transitions(ctx, id)
-	return RunDetail{Run: run, Transitions: trail}, err
+	if err != nil {
+		return RunDetail{}, err
+	}
+	approvals, err := a.db.RunApprovals(ctx, id)
+	return RunDetail{Run: run, Transitions: trail, Approvals: approvals}, err
 }
 
 // cancel stops a queued or running run and returns it. A running run is

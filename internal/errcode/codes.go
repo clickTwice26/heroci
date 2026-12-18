@@ -40,6 +40,8 @@ const (
 	RunNotFound        Code = "HERO-E4004"
 	RunFinished        Code = "HERO-E4005"
 	Internal           Code = "HERO-E4006"
+	ApprovalNotFound   Code = "HERO-E4007"
+	ApprovalDecided    Code = "HERO-E4008"
 
 	GitHubAuth Code = "HERO-E5001"
 	GitHubAPI  Code = "HERO-E5002"
@@ -105,6 +107,10 @@ var table = []Info{
 	{Internal, "The server could not complete the request",
 		"Something failed on the server. Its log has the details: `journalctl -u hero`."},
 
+	{ApprovalNotFound, "Nothing is waiting for approval",
+		"The run is not waiting for an approval of this environment. `hero approvals` lists what is waiting; give --env when a run waits for more than one."},
+	{ApprovalDecided, "The approval was already decided",
+		"Someone approved or rejected it first, or it expired. `hero status <run>` shows who decided and when."},
 	{GitHubAuth, "Could not sign in to GitHub",
 		"Check `github.app_id` and `github.private_key_file` (or `github.token_file`) in server.yml, and that the GitHub App is installed on the repository."},
 	{GitHubAPI, "GitHub refused a request",

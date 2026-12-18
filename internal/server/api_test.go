@@ -52,7 +52,7 @@ func newAPIEnv(t *testing.T) *apiEnv {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	e := &apiEnv{db: db, pool: &fakePool{t: t, db: db, running: map[int64]bool{}}}
-	e.api = &api{cfg: cfg, version: "test", db: db, pool: e.pool, wake: func() { e.wakes++ }, logDir: t.TempDir(), poll: 5 * time.Millisecond}
+	e.api = &api{cfg: cfg, version: "test", db: db, pool: e.pool, wake: func() { e.wakes++ }, logDir: t.TempDir(), poll: 5 * time.Millisecond, logger: quiet}
 	return e
 }
 
