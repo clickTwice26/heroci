@@ -34,6 +34,7 @@ type api struct {
 	poll        time.Duration // how often to look for changes while waiting
 	vault       *vault
 	logger      *slog.Logger
+	agents      *agentServer // nil without agents: in server.yml
 }
 
 // Hello is the reply to "hello".
@@ -100,6 +101,9 @@ func (a *api) handle(ctx context.Context, method string, params json.RawMessage,
 		return result, err
 	}
 	if result, ok, err := a.handleApprovals(ctx, method, params); ok {
+		return result, err
+	}
+	if result, ok, err := a.handleAgents(ctx, method, params); ok {
 		return result, err
 	}
 	return nil, errcode.New(errcode.UnsupportedRequest, "the server does not know the request %q", method)

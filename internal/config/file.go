@@ -120,7 +120,7 @@ type BranchFilter struct {
 type Job struct {
 	Needs        []string            `yaml:"needs"`
 	If           string              `yaml:"if"`
-	RunsOn       []string            `yaml:"runs_on"` // agent labels (used by the server)
+	RunsOn       []string            `yaml:"runs_on"` // labels the machine must have, e.g. [linux, arm64]
 	Env          map[string]string   `yaml:"env"`
 	Matrix       map[string][]string `yaml:"matrix"`
 	Timeout      Duration            `yaml:"timeout"`

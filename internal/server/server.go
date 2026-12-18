@@ -37,6 +37,9 @@ type Server struct {
 	snapshots *snapshotter
 	listener  net.Listener // webhooks (TCP)
 	control   net.Listener // CLI requests (unix socket)
+
+	agents        *agentServer // nil without agents: in server.yml
+	agentListener net.Listener
 }
 
 // New prepares the server: data directories, database, crash recovery and
@@ -84,6 +87,9 @@ func (s *Server) prepare(ctx context.Context, dirs map[string]string) error {
 		ArtifactDir: dirs["artifacts"],
 	}
 	deps.Engine = s.containerEngine(ctx)
+	if err := s.prepareAgents(&deps); err != nil {
+		return err
+	}
 	// Deploys first: an environment left half-switched by a crash goes back
 	// to its last good release before anything else runs.
 	deps.Deployer = &deploy.Engine{DB: s.db, Env: worker.SafeEnv()}
@@ -114,6 +120,7 @@ func (s *Server) prepare(ctx context.Context, dirs map[string]string) error {
 		logDir:      dirs["logs"],
 		artifactDir: dirs["artifacts"],
 		poll:        250 * time.Millisecond,
+		agents:      s.agents,
 	}
 
 	// Bind now, so a busy port fails at startup, not after "ready".
@@ -151,6 +158,10 @@ func (s *Server) Serve(ctx context.Context) error {
 	scheduleDone := goDone(func() { s.schedule.loop(stopIntake) })
 	snapshotsDone := goDone(func() { s.snapshots.loop(stopIntake) })
 	poolDone := goDone(func() { s.pool.Run(stopClaiming, killRuns) })
+	// Agents outlive the runs: jobs running on them finish within the grace period.
+	stopAgents, stopAgentsNow := context.WithCancel(background)
+	defer stopAgentsNow()
+	agentsDone := goDone(func() { s.serveAgents(stopAgents) })
 	stopControl, stopControlNow := context.WithCancel(background)
 	defer stopControlNow()
 	controlDone := goDone(func() { s.serveControl(stopControl) })
@@ -196,6 +207,8 @@ func (s *Server) Serve(ctx context.Context) error {
 		killRunsNow() // ...until the grace period is over
 		<-poolDone
 	}
+	stopAgentsNow()
+	<-agentsDone
 	flushCtx, cancelFlush := context.WithTimeout(background, 10*time.Second)
 	s.reporter.DeliverDue(flushCtx) // the final states, if GitHub answers quickly
 	cancelFlush()

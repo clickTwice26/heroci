@@ -29,6 +29,7 @@ const (
 	JobSkipped      Code = "HERO-E2003"
 	RunFailed       Code = "HERO-E2004"
 	ContainerEngine Code = "HERO-E2101"
+	NoRunner        Code = "HERO-E2102"
 
 	WebhookSignature Code = "HERO-E3001"
 	WebhookPayload   Code = "HERO-E3002"
@@ -88,6 +89,8 @@ var table = []Info{
 
 	{ContainerEngine, "A container could not be started or used",
 		"Jobs with `container:` or `services:` need docker or podman on the machine that runs them, and the image must exist or be pullable. The message has the engine's own error. Set HERO_CONTAINER_ENGINE to choose the engine's path."},
+	{NoRunner, "No machine can run the job",
+		"The job's runs_on lists labels that neither the server nor any connected hero agent has. `hero agents` lists agents and their labels; add one with `hero agents add`, or change runs_on."},
 	{WebhookSignature, "Webhook signature is missing or wrong",
 		"The webhook secret in GitHub must equal the content of `webhook_secret_file` for the repository in server.yml. Copy it again into the GitHub webhook settings."},
 	{WebhookPayload, "Webhook payload could not be read",

@@ -16,3 +16,11 @@ func TestUnitIsHardened(t *testing.T) {
 		}
 	}
 }
+
+func TestAgentUnit(t *testing.T) {
+	for _, line := range []string{"ExecStart=/usr/local/bin/hero agent run --dir /var/lib/hero-agent", "User=hero-agent", "Restart=always"} {
+		if !strings.Contains(AgentUnit, line) {
+			t.Errorf("hero-agent.service lacks %s", line)
+		}
+	}
+}

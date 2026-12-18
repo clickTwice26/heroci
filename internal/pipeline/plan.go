@@ -39,6 +39,7 @@ type Job struct {
 	Secrets      []string          `json:"secrets,omitempty"` // names; values come from the runner
 	Cache        []Cache           `json:"cache,omitempty"`   // pipeline cache, then the job's
 	Artifacts    *Artifacts        `json:"artifacts,omitempty"`
+	RunsOn       []string          `json:"runs_on,omitempty"`   // labels the machine must have
 	Container    string            `json:"container,omitempty"` // image the steps run in; "": on the host
 	Services     []Service         `json:"services,omitempty"`  // by name
 	Stage        int               `json:"stage"`               // 0 for jobs that need nothing; for display only
@@ -176,6 +177,7 @@ func expandJob(f *config.File, name string) []*Job {
 			AllowFailure: cj.AllowFailure,
 			WorkingDir:   cj.WorkingDir,
 			Secrets:      slices.Clone(cj.Secrets),
+			RunsOn:       slices.Clone(cj.RunsOn),
 		}
 		if len(combo) > 0 {
 			job.ID = name + "[" + combo.Label() + "]"

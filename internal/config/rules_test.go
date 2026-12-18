@@ -150,3 +150,10 @@ func TestContainerRules(t *testing.T) {
 		}
 	}
 }
+
+func TestRunsOnRule(t *testing.T) {
+	_, err := Parse([]byte("version: 1\njobs:\n  a:\n    runs_on: [linux, 'bad label']\n    steps: [{run: x}]\n"))
+	if err == nil || !strings.Contains(err.Error(), `label "bad label"`) {
+		t.Errorf("error = %v", err)
+	}
+}

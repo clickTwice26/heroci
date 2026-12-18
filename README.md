@@ -9,8 +9,9 @@ and deploys it safely with automatic rollback. You control it from your laptop w
 > **Status: early development.** Done: M0 (foundation), M1 (local pipeline engine), M2
 > (reliable server core), M3 (CLI ↔ server over SSH), M4 (safe deploys), M5 (GitHub checks),
 > M6 (docs and MCP for AI agents) and M7 (install, secrets, backups, upgrades). M8 (GitHub
-> Actions parity) is in progress: step skipping, concurrency groups, manual inputs, schedules,
-> cache and artifacts are done.
+> Actions parity) is done: step skipping, concurrency groups, manual inputs, schedules,
+> cache, artifacts, deploy approvals, job containers and services, and build agents
+> (mTLS, runs_on labels).
 > Nothing here is ready for production yet. See [PLAN.md](PLAN.md) for the full design and roadmap.
 
 ## Why

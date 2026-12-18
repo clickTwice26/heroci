@@ -45,6 +45,11 @@ func (c *checker) checkJob(f *File, name string) {
 	c.checkCaches(at(path, "cache"), job.Cache)
 	c.checkArtifacts(at(path, "artifacts"), job.Artifacts)
 	c.checkContainers(path, job)
+	for _, label := range job.RunsOn {
+		if !namePattern.MatchString(label) {
+			c.add(errcode.ConfigInvalid, at(path, "runs_on"), "label %q may only use letters, digits, '-' and '_'", label)
+		}
+	}
 
 	if len(job.Steps) == 0 {
 		c.add(errcode.ConfigInvalid, path, "at least one step is required")

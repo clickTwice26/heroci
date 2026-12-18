@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -39,6 +40,16 @@ type Config struct {
 	// /etc/hero/secrets.key. Without it, secrets cannot be set or used.
 	SecretsKeyFile string           `yaml:"secrets_key_file"`
 	Repos          map[string]*Repo `yaml:"repos"` // "owner/name" → settings
+	// Labels are this server's labels for runs_on, besides its OS and
+	// architecture, which it always has.
+	Labels []string `yaml:"labels"`
+	Agents *Agents  `yaml:"agents"` // optional: other machines that run jobs
+}
+
+// Agents configures the port hero agents connect to.
+type Agents struct {
+	Listen string   `yaml:"listen"` // e.g. ":7443"; open it to the agents' machines only
+	Hosts  []string `yaml:"hosts"`  // names or IPs agents reach the server by; they go in its certificate
 }
 
 // Repo is one repository heroci builds.
@@ -86,7 +97,8 @@ func ParseLoose(data []byte) (*Config, error) {
 }
 
 // KeyFiles lists the secret files the config names: the secrets key, the
-// webhook secrets and the GitHub credentials.
+// webhook secrets, the GitHub credentials and, with agents:, the agents
+// CA (without it, a restored server would have to join every agent again).
 func (c *Config) KeyFiles() []string {
 	files := []string{c.SecretsKeyFile}
 	for _, name := range sortedRepoNames(c.Repos) {
@@ -96,6 +108,9 @@ func (c *Config) KeyFiles() []string {
 	}
 	if c.GitHub != nil {
 		files = append(files, c.GitHub.PrivateKeyFile, c.GitHub.TokenFile)
+	}
+	if c.Agents != nil {
+		files = append(files, filepath.Join(c.DataDir, "agents", "ca-key.pem"), filepath.Join(c.DataDir, "agents", "ca.pem"))
 	}
 	files = slices.DeleteFunc(files, func(f string) bool { return f == "" })
 	for i := range files {
@@ -166,8 +181,18 @@ func (c *Config) validate() []string {
 	if c.GitHub != nil {
 		problems = append(problems, c.GitHub.validate()...)
 	}
+	for _, l := range c.Labels {
+		if !labelPattern.MatchString(l) {
+			problems = append(problems, fmt.Sprintf("labels: %q may only use letters, digits, '-' and '_'", l))
+		}
+	}
+	if c.Agents != nil && (c.Agents.Listen == "" || len(c.Agents.Hosts) == 0) {
+		problems = append(problems, "agents: needs listen (e.g. \":7443\") and hosts (how agents reach this server)")
+	}
 	return problems
 }
+
+var labelPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
 
 func (c *Config) validateRepo(name string) []string {
 	repo := c.Repos[name]

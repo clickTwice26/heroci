@@ -34,6 +34,8 @@ type Deps struct {
 	SkipDir      string                                  // step fingerprints, one folder per repository; "": no skipping
 	CacheDir     string                                  // cache archives, one folder per repository; "": no caching
 	ArtifactDir  string                                  // artifacts, one folder per run (artifacts.RunDir); "": not kept
+	Labels       []string                                // this machine's labels for runs_on; nil: runs_on is not checked
+	Agents       RemoteRunner                            // runs jobs this machine's labels do not match; nil: those fail
 	Engine       *container.Engine                       // docker or podman for `container:` and `services:`; nil: found when needed
 	ApprovalPoll time.Duration                           // how often a run waiting for approval looks; 0: once a second
 	Grace        time.Duration                           // see runner.Command.Grace; 0 = default
@@ -135,6 +137,8 @@ func (d Deps) prepareAndRun(ctx context.Context, run store.Run, work string, log
 		CacheReadOnly: run.Event == pipeline.EventPullRequest,
 		ArtifactDir:   d.artifactDir(run.ID),
 		Engine:        d.Engine,
+		Labels:        d.Labels,
+		Remote:        d.remote(run),
 		Inputs:        inputs,
 	})
 	if ctx.Err() != nil {
@@ -255,6 +259,20 @@ func repoDir(base, repo string) string {
 		return ""
 	}
 	return filepath.Join(base, filepath.FromSlash(repo))
+}
+
+// RemoteRunner runs a job on another machine (a hero agent).
+type RemoteRunner interface {
+	Run(ctx context.Context, run store.Run, job *pipeline.Job, opts runner.Options) (runner.Status, error)
+}
+
+func (d Deps) remote(run store.Run) func(context.Context, *pipeline.Job, runner.Options) (runner.Status, error) {
+	if d.Agents == nil {
+		return nil
+	}
+	return func(ctx context.Context, job *pipeline.Job, opts runner.Options) (runner.Status, error) {
+		return d.Agents.Run(ctx, run, job, opts)
+	}
 }
 
 func (d Deps) artifactDir(runID int64) string {

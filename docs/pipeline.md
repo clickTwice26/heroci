@@ -48,6 +48,8 @@ jobs:
 | `artifacts` | job | Files kept on the server after the job, to download; see Artifacts below. |
 | `cache` | file, job | Directories kept between runs on the server; see Cache below. |
 | `inputs` | step | Files the step depends on; see Skipping unchanged steps below. |
+| `runs_on` | job | Labels the machine must have, e.g. `[linux, gpu]`; see the build agents page. |
+| `container`, `services` | job | Run in an image, with containers beside it; see Containers and services below. |
 
 Every step also gets `CI=true` and `HERO_*` variables:
 - `HERO_EVENT`

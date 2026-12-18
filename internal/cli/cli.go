@@ -56,6 +56,8 @@ func (a *App) commands() []command {
 		{"status", "[run]", "List recent runs on the server, or show one", runStatus},
 		{"logs", "<run>", "Print a run's log; -f follows it live", runLogs},
 		{"cancel", "<run>", "Cancel a queued or running run", runCancel},
+		{"agent", "join URL TOKEN | run", "Make this machine run jobs for a server (labels, mTLS)", runAgent},
+		{"agents", "[list | add NAME --labels a,b | revoke NAME]", "Manage the machines that run jobs for the server", runAgents},
 		{"approvals", "", "List deploys waiting for a person's approval", runApprovals},
 		{"approve", "<run>", "Let a deploy that waits for approval go ahead", runApprove},
 		{"reject", "<run>", "Refuse a deploy that waits for approval; the run fails", runReject},
