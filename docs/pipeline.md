@@ -236,4 +236,4 @@ Only one run of a group runs at a time, and its deploys are part of it:
 
 ## Deploys
 
-`deploy:` lists environments to deploy to after the jobs succeed. The deploy page explains them.
+`deploy:` lists environments to deploy to after the jobs succeed, with health checks, rollback and optional approval (`approval: required`). The deploy page explains them.
