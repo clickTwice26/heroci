@@ -30,6 +30,7 @@ type Deps struct {
 	WorkDir  string                                  // worktrees, one per run
 	LogDir   string                                  // run logs
 	SkipDir  string                                  // step fingerprints, one folder per repository; "": no skipping
+	CacheDir string                                  // cache archives, one folder per repository; "": no caching
 	Grace    time.Duration                           // see runner.Command.Grace; 0 = default
 	Deployer *deploy.Engine                          // runs hero.yml's deploys; nil: none
 	// Secrets opens the named secrets of a repository; names not set are
@@ -116,15 +117,16 @@ func (d Deps) prepareAndRun(ctx context.Context, run store.Run, work string, log
 	log.Mask(secrets.NewMasker(slices.Collect(maps.Values(values))).Mask)
 
 	result := runner.Run(ctx, plan, runner.Options{
-		Secrets: values,
-		Dir:     work,
-		Env:     SafeEnv(),
-		Info:    workspace.Info{SHA: run.SHA, ShortSHA: run.SHA[:min(7, len(run.SHA))], Branch: run.Ref},
-		Event:   run.Event,
-		Log:     log,
-		Grace:   d.Grace,
-		SkipDir: d.skipDir(run.Repo),
-		Inputs:  inputs,
+		Secrets:  values,
+		Dir:      work,
+		Env:      SafeEnv(),
+		Info:     workspace.Info{SHA: run.SHA, ShortSHA: run.SHA[:min(7, len(run.SHA))], Branch: run.Ref},
+		Event:    run.Event,
+		Log:      log,
+		Grace:    d.Grace,
+		SkipDir:  repoDir(d.SkipDir, run.Repo),
+		CacheDir: repoDir(d.CacheDir, run.Repo),
+		Inputs:   inputs,
 	})
 	if ctx.Err() != nil {
 		return stopped(ctx)
@@ -236,11 +238,12 @@ func SafeEnv() []string {
 	return env
 }
 
-// skipDir is where the step fingerprints of repo are kept. Each repository
-// has its own, so one can never make another's steps skip.
-func (d Deps) skipDir(repo string) string {
-	if d.SkipDir == "" || !workspace.ValidRepo(repo) {
+// repoDir is repo's own folder under base, for step fingerprints and
+// caches: one repository can never make another's steps skip or read
+// another's cache. "" when base is "".
+func repoDir(base, repo string) string {
+	if base == "" || !workspace.ValidRepo(repo) {
 		return ""
 	}
-	return filepath.Join(d.SkipDir, filepath.FromSlash(repo))
+	return filepath.Join(base, filepath.FromSlash(repo))
 }
