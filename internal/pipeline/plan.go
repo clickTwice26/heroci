@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"strings"
@@ -36,7 +37,8 @@ type Job struct {
 	WorkingDir   string            `json:"working_dir,omitempty"`
 	Secrets      []string          `json:"secrets,omitempty"` // names; values come from the runner
 	Cache        []Cache           `json:"cache,omitempty"`   // pipeline cache, then the job's
-	Stage        int               `json:"stage"`             // 0 for jobs that need nothing; for display only
+	Artifacts    *Artifacts        `json:"artifacts,omitempty"`
+	Stage        int               `json:"stage"` // 0 for jobs that need nothing; for display only
 	Steps        []Step            `json:"steps"`
 }
 
@@ -44,6 +46,16 @@ type Job struct {
 type Cache struct {
 	Key   []string `json:"key"`
 	Paths []string `json:"paths"`
+}
+
+// DefaultArtifactRetention is how long artifacts are kept by default.
+const DefaultArtifactRetention = 30 * 24 * time.Hour
+
+// Artifacts are files kept after a job; see config.Artifacts.
+type Artifacts struct {
+	Paths     []string      `json:"paths"`
+	When      string        `json:"when"` // "success", "failure" or "always"
+	Retention time.Duration `json:"retention"`
 }
 
 // Step is one shell command of a job.
@@ -157,6 +169,13 @@ func expandJob(f *config.File, name string) []*Job {
 			job.ID = name + "[" + combo.Label() + "]"
 			for key, value := range combo {
 				job.Env[EnvName(key)] = value
+			}
+		}
+		if a := cj.Artifacts; a != nil {
+			job.Artifacts = &Artifacts{
+				Paths:     slices.Clone(a.Paths),
+				When:      cmp.Or(a.When, "success"),
+				Retention: orDefault(a.Retention, DefaultArtifactRetention),
 			}
 		}
 		for _, c := range slices.Concat(f.Cache, cj.Cache) {

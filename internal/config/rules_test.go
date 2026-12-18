@@ -120,3 +120,16 @@ func TestCacheRules(t *testing.T) {
 		}
 	}
 }
+
+func TestArtifactRules(t *testing.T) {
+	for _, tt := range []struct{ yaml, wantMsg string }{
+		{"    artifacts: {when: always}\n", "need `paths:`"},
+		{"    artifacts: {paths: [dist], when: sometimes}\n", "must be one of"},
+		{"    artifacts: {paths: [/dist]}\n", "must be relative"},
+	} {
+		_, err := Parse([]byte("version: 1\njobs:\n  a:\n" + tt.yaml + "    steps: [{run: x}]\n"))
+		if err == nil || !strings.Contains(err.Error(), tt.wantMsg) {
+			t.Errorf("%q: error %v, want %q", tt.yaml, err, tt.wantMsg)
+		}
+	}
+}

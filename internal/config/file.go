@@ -68,6 +68,17 @@ type Cache struct {
 	Paths []string `yaml:"paths"` // directories or files, relative to the repository
 }
 
+// Artifacts are files a job leaves behind on the server, such as a built
+// binary or test reports, for `hero artifacts` to download.
+type Artifacts struct {
+	Paths     []string `yaml:"paths"`     // files or directories, relative to the repository
+	When      string   `yaml:"when"`      // "success" (default), "failure" or "always"
+	Retention Duration `yaml:"retention"` // how long to keep them (default 30 days)
+}
+
+// ArtifactWhen are the values of artifacts.when.
+var ArtifactWhen = []string{"success", "failure", "always"}
+
 // GroupVars are the names a concurrency group may use as ${name}.
 var GroupVars = []string{"branch", "event", "repo"}
 
@@ -88,8 +99,9 @@ type Job struct {
 	Timeout      Duration            `yaml:"timeout"`
 	AllowFailure bool                `yaml:"allow_failure"`
 	WorkingDir   string              `yaml:"working_dir"`
-	Secrets      []string            `yaml:"secrets"` // names given to every step, from the server's secret store
-	Cache        []*Cache            `yaml:"cache"`   // directories kept between runs, on the server
+	Secrets      []string            `yaml:"secrets"`   // names given to every step, from the server's secret store
+	Cache        []*Cache            `yaml:"cache"`     // directories kept between runs, on the server
+	Artifacts    *Artifacts          `yaml:"artifacts"` // files kept after the job, to download
 	Steps        []*Step             `yaml:"steps"`
 }
 

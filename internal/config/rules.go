@@ -43,6 +43,7 @@ func (c *checker) checkJob(f *File, name string) {
 	c.checkNeeds(f, name, job.Needs)
 	c.checkMatrix(at(path, "matrix"), job.Matrix)
 	c.checkCaches(at(path, "cache"), job.Cache)
+	c.checkArtifacts(at(path, "artifacts"), job.Artifacts)
 
 	if len(job.Steps) == 0 {
 		c.add(errcode.ConfigInvalid, path, "at least one step is required")
@@ -240,5 +241,21 @@ func (c *checker) checkPaths(path []string, paths []string) {
 				c.add(errcode.ConfigInvalid, path, "%v", err)
 			}
 		}
+	}
+}
+
+func (c *checker) checkArtifacts(path []string, a *Artifacts) {
+	if a == nil {
+		return
+	}
+	if len(a.Paths) == 0 {
+		c.add(errcode.ConfigInvalid, path, "artifacts need `paths:`")
+	}
+	c.checkPaths(at(path, "paths"), a.Paths)
+	if a.When != "" && !slices.Contains(ArtifactWhen, a.When) {
+		c.add(errcode.ConfigInvalid, at(path, "when"), "must be one of %s", strings.Join(ArtifactWhen, ", "))
+	}
+	if a.Retention < 0 {
+		c.add(errcode.ConfigInvalid, at(path, "retention"), "must be positive")
 	}
 }
