@@ -21,6 +21,10 @@ internal/expr       tiny, safe expression language used by `if:`
 internal/pipeline   hero.yml → plan: matrix expansion, job selection, ordering, triggers
 internal/runner     runs a plan: shell steps in process groups, timeouts, parallel jobs, logs
 internal/workspace  git: facts about a checkout, bare mirrors, per-run worktrees
+internal/archive    .tar.gz of workspace files for cache and artifacts; never unpacks outside
+internal/artifacts  files jobs leave on the server: save, list, open, expire
+internal/cron       five-field cron expressions for on.schedule, in UTC
+internal/glob       path patterns with "**", and the files that match them
 internal/errcode    stable error codes (HERO-Exxxx) shown to users and documented
 
 internal/state      the run life cycle as an explicit state machine (pure, no I/O)

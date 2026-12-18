@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"strings"
@@ -35,8 +36,26 @@ type Job struct {
 	AllowFailure bool              `json:"allow_failure,omitempty"`
 	WorkingDir   string            `json:"working_dir,omitempty"`
 	Secrets      []string          `json:"secrets,omitempty"` // names; values come from the runner
-	Stage        int               `json:"stage"`             // 0 for jobs that need nothing; for display only
+	Cache        []Cache           `json:"cache,omitempty"`   // pipeline cache, then the job's
+	Artifacts    *Artifacts        `json:"artifacts,omitempty"`
+	Stage        int               `json:"stage"` // 0 for jobs that need nothing; for display only
 	Steps        []Step            `json:"steps"`
+}
+
+// Cache is a set of paths kept between runs; see config.Cache.
+type Cache struct {
+	Key   []string `json:"key"`
+	Paths []string `json:"paths"`
+}
+
+// DefaultArtifactRetention is how long artifacts are kept by default.
+const DefaultArtifactRetention = 30 * 24 * time.Hour
+
+// Artifacts are files kept after a job; see config.Artifacts.
+type Artifacts struct {
+	Paths     []string      `json:"paths"`
+	When      string        `json:"when"` // "success", "failure" or "always"
+	Retention time.Duration `json:"retention"`
 }
 
 // Step is one shell command of a job.
@@ -48,6 +67,7 @@ type Step struct {
 	Timeout      time.Duration     `json:"timeout"`
 	AllowFailure bool              `json:"allow_failure,omitempty"`
 	WorkingDir   string            `json:"working_dir,omitempty"`
+	Inputs       []string          `json:"inputs,omitempty"` // file patterns; see config.Step
 }
 
 // Build makes a plan from a validated file. If only is not empty, the plan
@@ -151,6 +171,16 @@ func expandJob(f *config.File, name string) []*Job {
 				job.Env[EnvName(key)] = value
 			}
 		}
+		if a := cj.Artifacts; a != nil {
+			job.Artifacts = &Artifacts{
+				Paths:     slices.Clone(a.Paths),
+				When:      cmp.Or(a.When, "success"),
+				Retention: orDefault(a.Retention, DefaultArtifactRetention),
+			}
+		}
+		for _, c := range slices.Concat(f.Cache, cj.Cache) {
+			job.Cache = append(job.Cache, Cache{Key: slices.Clone(c.Key), Paths: slices.Clone(c.Paths)})
+		}
 		for _, cs := range cj.Steps {
 			job.Steps = append(job.Steps, buildStep(cs))
 		}
@@ -172,6 +202,7 @@ func buildStep(cs *config.Step) Step {
 		Timeout:      orDefault(cs.Timeout, DefaultStepTimeout),
 		AllowFailure: cs.AllowFailure,
 		WorkingDir:   cs.WorkingDir,
+		Inputs:       slices.Clone(cs.Inputs),
 	}
 }
 

@@ -15,11 +15,15 @@ const SupportedVersion = 1
 
 // File is a parsed hero.yml.
 type File struct {
-	Version int                `yaml:"version"`
-	On      Triggers           `yaml:"on"`
-	Env     map[string]string  `yaml:"env"`
-	Jobs    map[string]*Job    `yaml:"jobs"`
-	Deploy  map[string]*Deploy `yaml:"deploy"` // environment name → how to deploy there
+	Version int               `yaml:"version"`
+	On      Triggers          `yaml:"on"`
+	Env     map[string]string `yaml:"env"`
+	// Concurrency keeps runs of one group from running at the same time.
+	Concurrency *Concurrency `yaml:"concurrency"`
+	// Cache is kept for every job; jobs can add their own.
+	Cache  []*Cache           `yaml:"cache"`
+	Jobs   map[string]*Job    `yaml:"jobs"`
+	Deploy map[string]*Deploy `yaml:"deploy"` // environment name → how to deploy there
 }
 
 // Triggers says which events start the pipeline on the server.
@@ -28,8 +32,55 @@ type Triggers struct {
 	Push        *BranchFilter `yaml:"push"`
 	PullRequest *BranchFilter `yaml:"pull_request"`
 	Tag         []string      `yaml:"tag"`      // tag name patterns, e.g. "v*"
-	Schedule    []string      `yaml:"schedule"` // cron expressions
+	Schedule    []string      `yaml:"schedule"` // cron expressions in UTC; runs the default branch
+	Manual      *Manual       `yaml:"manual"`   // runs asked for by a person
 }
+
+// Manual describes runs started by hand (`hero run`, `hero run --remote`).
+// Manual runs always run; Inputs lets people pass values to them.
+type Manual struct {
+	Inputs map[string]*Input `yaml:"inputs"`
+}
+
+// Input is one value a manual run can be given with --input name=value.
+// Steps see it as $HERO_INPUT_<NAME>, and `if:` as inputs.<name>.
+type Input struct {
+	Description string   `yaml:"description"`
+	Default     string   `yaml:"default"`
+	Options     []string `yaml:"options"`  // allowed values; empty means any
+	Required    bool     `yaml:"required"` // must be given; Default is ignored
+}
+
+// Concurrency names a group of runs of which only one runs at a time,
+// on the server. A newer run waits for the running one, or cancels it
+// with CancelInProgress; an older run still waiting is cancelled.
+type Concurrency struct {
+	// Group may use ${branch}, ${event} and ${repo}, e.g. "deploy-${branch}".
+	Group            string `yaml:"group"`
+	CancelInProgress bool   `yaml:"cancel_in_progress"`
+}
+
+// Cache is a set of directories kept between runs on the server, such as
+// node_modules. It is restored before a job's steps when the files
+// matching Key are unchanged, and saved after the job succeeds otherwise.
+type Cache struct {
+	Key   []string `yaml:"key"`   // file patterns, e.g. [package-lock.json]
+	Paths []string `yaml:"paths"` // directories or files, relative to the repository
+}
+
+// Artifacts are files a job leaves behind on the server, such as a built
+// binary or test reports, for `hero artifacts` to download.
+type Artifacts struct {
+	Paths     []string `yaml:"paths"`     // files or directories, relative to the repository
+	When      string   `yaml:"when"`      // "success" (default), "failure" or "always"
+	Retention Duration `yaml:"retention"` // how long to keep them (default 30 days)
+}
+
+// ArtifactWhen are the values of artifacts.when.
+var ArtifactWhen = []string{"success", "failure", "always"}
+
+// GroupVars are the names a concurrency group may use as ${name}.
+var GroupVars = []string{"branch", "event", "repo"}
 
 // BranchFilter limits a trigger to some branches and changed paths.
 // Empty lists mean "any".
@@ -48,7 +99,9 @@ type Job struct {
 	Timeout      Duration            `yaml:"timeout"`
 	AllowFailure bool                `yaml:"allow_failure"`
 	WorkingDir   string              `yaml:"working_dir"`
-	Secrets      []string            `yaml:"secrets"` // names given to every step, from the server's secret store
+	Secrets      []string            `yaml:"secrets"`   // names given to every step, from the server's secret store
+	Cache        []*Cache            `yaml:"cache"`     // directories kept between runs, on the server
+	Artifacts    *Artifacts          `yaml:"artifacts"` // files kept after the job, to download
 	Steps        []*Step             `yaml:"steps"`
 }
 
@@ -61,6 +114,10 @@ type Step struct {
 	Timeout      Duration          `yaml:"timeout"`
 	AllowFailure bool              `yaml:"allow_failure"`
 	WorkingDir   string            `yaml:"working_dir"`
+	// Inputs are file patterns. When set, the step is skipped if the files
+	// matching them, the command and its env are the same as at the step's
+	// last success.
+	Inputs []string `yaml:"inputs"`
 }
 
 // Deploy says how to deploy a successful run to one environment. Deploys

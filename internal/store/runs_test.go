@@ -141,3 +141,20 @@ func TestPullRequestRun(t *testing.T) {
 		t.Errorf("run = %+v", r)
 	}
 }
+
+func TestRunInputsRoundTrip(t *testing.T) {
+	db := openTest(t)
+	ctx := context.Background()
+	id, err := db.CreateRun(ctx, NewRun{Repo: "o/r", Event: "manual", Ref: "main", SHA: "abc", Inputs: Inputs{"level": "full"}}, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := db.Run(ctx, id)
+	if err != nil || r.Inputs["level"] != "full" {
+		t.Fatalf("inputs = %v, %v", r.Inputs, err)
+	}
+	id, _ = db.CreateRun(ctx, NewRun{Repo: "o/r", Event: "push", Ref: "main", SHA: "abc"}, "test")
+	if r, _ := db.Run(ctx, id); r.Inputs != nil {
+		t.Errorf("a run without inputs has %v", r.Inputs)
+	}
+}

@@ -56,6 +56,7 @@ func (a *App) commands() []command {
 		{"status", "[run]", "List recent runs on the server, or show one", runStatus},
 		{"logs", "<run>", "Print a run's log; -f follows it live", runLogs},
 		{"cancel", "<run>", "Cancel a queued or running run", runCancel},
+		{"artifacts", "<run>", "List a run's artifacts, or download one job's with --job", runArtifacts},
 		{"rerun", "<run>", "Run the same commit again", runRerun},
 		{"deploys", "", "List recent deploys on the server", runDeploys},
 		{"envs", "", "Show what is live in each environment", runEnvs},
@@ -150,6 +151,12 @@ func (a *App) newFlags(cmd string) *flag.FlagSet {
 	fs.SetOutput(a.Stderr)
 	return fs
 }
+
+// listFlag is a flag that may be given more than once, like --input.
+type listFlag []string
+
+func (l *listFlag) String() string     { return strings.Join(*l, ", ") }
+func (l *listFlag) Set(v string) error { *l = append(*l, v); return nil }
 
 // parseFlags parses args and turns flag errors into usage errors.
 func parseFlags(fs *flag.FlagSet, args []string) error {

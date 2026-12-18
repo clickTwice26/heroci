@@ -1,7 +1,7 @@
 # HANDOFF.md — where heroci stands, for the next session
 
 Read this first, then `CLAUDE.md`/`AGENTS.md`, then `PLAN.md` §17 (roadmap).
-Updated: 2026-12-16, after M7 merged (`9ae14a8 Merge #7`).
+Updated: 2026-12-18, after M8 part 1 merged (PR #9).
 
 ## State
 
@@ -10,7 +10,7 @@ Updated: 2026-12-16, after M7 merged (`9ae14a8 Merge #7`).
 | M0 Foundation · M1 Local engine · M2 Server core · M3 CLI ↔ server | merged |
 | M4 Safe deploys · M5 GitHub · M6 Docs + MCP | merged (PR #6 for M6) |
 | M7 Install, secrets, upgrades | merged (PR #7) |
-| **M8 Parity I** | **next — not started** |
+| **M8 Parity I** | **in progress.** Part 1 merged (PR #9): step skipping, concurrency groups, manual inputs, schedules, cache, artifacts. Left: approvals, services and containers, agents (mTLS) with labels |
 
 `main` is clean; every check passes: `make check`, `go test ./test/e2e/ ./test/chaos/`,
 and cross builds for darwin, windows, linux/arm64 and freebsd.
@@ -42,7 +42,7 @@ and cross builds for darwin, windows, linux/arm64 and freebsd.
 - Dependencies need an ADR; the existing ones are 0001–0006. **The next free number is 0007.**
 - Error codes are `HERO-Exxxx` in `internal/errcode/codes.go`. Each code gets `{Code, Title, Help}`.
   Read them with `errcode.Of(err)`; there is no `errcode.Is`. Ranges in use go up to E6xxx
-  (secrets E600x, backup E6101, upgrade E6201); M8 should start a new range.
+  (secrets E600x, backup E6101, upgrade E6201). M8 added E1301 (run inputs).
 - CLI commands are registered in `(a *App) commands()` in `internal/cli/cli.go`, one file per command.
   Helpers: `app.newFlags`, `parseFlags`, `addRemoteFlags` (`--server`, `--json`), `remote.connect`.
 - New `hero.yml`/`server.yml` keys must also go into `internal/schema/*.schema.json` (a test checks it).
@@ -73,32 +73,27 @@ and cross builds for darwin, windows, linux/arm64 and freebsd.
 - From M6: run-log MCP resources, `hero mcp install`, the `--dashboard` tab, and the heroci.dev static docs build.
 - From M5: GitHub's redeliver API isn't used yet. Fork PRs are refused until the sandbox exists.
 
-## Next: M8 — Parity I
+## Next: the rest of M8
 
-From PLAN §17:
-- agents over mTLS, plus labels;
-- services and containers;
-- artifacts and cache;
-- step skipping;
-- concurrency groups;
-- schedules and manual inputs;
-- approvals (which also unlocks the MCP artifacts and approvals tools).
+Already built in part 1 (see `docs/pipeline.md`, which documents every hero.yml key):
+- packages `glob` (patterns with `**`), `cron`, `archive` (safe tar.gz) and `artifacts`;
+- step `inputs:`, `concurrency:`, `on.manual.inputs`, `on.schedule`, `cache:` and `artifacts:`;
+- server data dirs `skip/`, `cache/` and `artifacts/`, plus the scheduler loop (`internal/server/schedules.go`);
+- pull request runs use caches and skips but never save them (`runner.Options.CacheReadOnly`).
+
+Still to do, in this order:
+1. **Approvals:** `approval: required` on a deploy, then `hero approve <run> <env>` / `hero reject`.
+   It needs a deploy state "waiting for approval" in the store, an audit entry, and MCP
+   tools at the operate tier that only a human can confirm.
+2. **Services and containers:** `services:` and `container:` on a job, run with the docker
+   or podman CLI (no SDK dependency). Health-wait each service, and always clean up.
+3. **Agents (mTLS) with labels:** `hero agent`, and `runs_on` labels matched by the controller.
+   This is the biggest piece; it may deserve its own PR.
 
 Design references: PLAN §4.2 (controller ↔ agents mTLS), §7 (GitHub Actions parity),
 §5 (reliability rules every new state machine must follow) and `RELIABILITY.md`.
 
-Suggested order is smallest-risk first. Each item is a few small commits:
-1. step skipping;
-2. concurrency groups;
-3. manual inputs;
-4. schedules;
-5. cache;
-6. artifacts;
-7. services and containers;
-8. approvals;
-9. agents (mTLS) with labels.
-
 ## Starting prompt for a new session
 
-> Read HANDOFF.md, CLAUDE.md and PLAN.md, then start M8 on a new branch. Commit small,
+> Read HANDOFF.md, CLAUDE.md and PLAN.md, then continue M8 (approvals next) on a new branch. Commit small,
 > merge the PR into main without waiting for CI, and update HANDOFF.md when you finish.

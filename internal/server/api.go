@@ -29,9 +29,11 @@ type api struct {
 	mirrors *workspace.Mirrors
 	wake    func()
 	logDir  string
-	poll    time.Duration // how often to look for changes while waiting
-	vault   *vault
-	logger  *slog.Logger
+	// artifactDir holds artifacts.RunDir folders.
+	artifactDir string
+	poll        time.Duration // how often to look for changes while waiting
+	vault       *vault
+	logger      *slog.Logger
 }
 
 // Hello is the reply to "hello".
@@ -91,6 +93,9 @@ func (a *api) handle(ctx context.Context, method string, params json.RawMessage,
 		return result, err
 	}
 	if result, ok, err := a.handleSecrets(ctx, method, params); ok {
+		return result, err
+	}
+	if result, ok, err := a.handleArtifacts(ctx, method, params, send); ok {
 		return result, err
 	}
 	return nil, errcode.New(errcode.UnsupportedRequest, "the server does not know the request %q", method)
@@ -195,7 +200,7 @@ func (a *api) rerun(ctx context.Context, p RunID) (store.Run, error) {
 	if _, ok := a.cfg.Repos[old.Repo]; !ok {
 		return old, errcode.New(errcode.ServerConfig, "repository %s is no longer in server.yml", old.Repo)
 	}
-	newID, err := a.db.CreateRun(ctx, store.NewRun{Repo: old.Repo, Event: old.Event, Ref: old.Ref, Base: old.Base, PR: old.PR, SHA: old.SHA, Reason: p.Reason}, rpc.Actor(ctx))
+	newID, err := a.db.CreateRun(ctx, store.NewRun{Repo: old.Repo, Event: old.Event, Ref: old.Ref, Base: old.Base, PR: old.PR, SHA: old.SHA, Inputs: old.Inputs, Reason: p.Reason}, rpc.Actor(ctx))
 	if err != nil {
 		return old, err
 	}
@@ -205,9 +210,10 @@ func (a *api) rerun(ctx context.Context, p RunID) (store.Run, error) {
 
 // TriggerParams is the parameter of "runs.trigger".
 type TriggerParams struct {
-	Repo   string `json:"repo"`   // owner/name, as in server.yml
-	Branch string `json:"branch"` // run the commit this branch points to now
-	Reason string `json:"reason,omitempty"`
+	Repo   string            `json:"repo"`   // owner/name, as in server.yml
+	Branch string            `json:"branch"` // run the commit this branch points to now
+	Reason string            `json:"reason,omitempty"`
+	Inputs map[string]string `json:"inputs,omitempty"` // checked against hero.yml when the run starts
 }
 
 // trigger fetches the repository, and queues a manual run of the commit
@@ -224,7 +230,7 @@ func (a *api) trigger(ctx context.Context, p TriggerParams) (store.Run, error) {
 	if err != nil {
 		return store.Run{}, errcode.Wrap(errcode.Usage, err, "cannot run %s", p.Repo)
 	}
-	id, err := a.db.CreateRun(ctx, store.NewRun{Repo: p.Repo, Event: pipeline.EventManual, Ref: p.Branch, SHA: sha, Reason: p.Reason}, rpc.Actor(ctx))
+	id, err := a.db.CreateRun(ctx, store.NewRun{Repo: p.Repo, Event: pipeline.EventManual, Ref: p.Branch, SHA: sha, Inputs: p.Inputs, Reason: p.Reason}, rpc.Actor(ctx))
 	if err != nil {
 		return store.Run{}, err
 	}

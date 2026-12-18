@@ -163,3 +163,22 @@ func TestSecretsFromEnv(t *testing.T) {
 		t.Errorf("got %v", got)
 	}
 }
+
+func TestInputsReachStepsAndConditions(t *testing.T) {
+	var out bytes.Buffer
+	opts := testOptions(t, &out)
+	opts.Inputs = map[string]string{"level": "full"}
+	job := &pipeline.Job{ID: "j", Name: "j", Timeout: 10 * time.Second, Steps: []pipeline.Step{
+		step("env", `echo "level=$HERO_INPUT_LEVEL"`),
+		{Name: "full only", Run: "echo running-full", If: "inputs.level == 'full'", Timeout: time.Second},
+		{Name: "quick only", Run: "echo running-quick", If: "inputs.level == 'quick'", Timeout: time.Second},
+	}}
+	if status, err := runJob(context.Background(), job, opts); status != Success {
+		t.Fatalf("status = %s, %v", status, err)
+	}
+	for _, want := range []string{"level=full", "running-full", "- skipped: quick only"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("log lacks %q:\n%s", want, out.String())
+		}
+	}
+}

@@ -7,8 +7,10 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/clickTwice26/heroci/internal/cron"
 	"github.com/clickTwice26/heroci/internal/errcode"
 	"github.com/clickTwice26/heroci/internal/expr"
+	"github.com/clickTwice26/heroci/internal/glob"
 )
 
 var (
@@ -40,6 +42,8 @@ func (c *checker) checkJob(f *File, name string) {
 	c.checkIf(at(path, "if"), job.If)
 	c.checkNeeds(f, name, job.Needs)
 	c.checkMatrix(at(path, "matrix"), job.Matrix)
+	c.checkCaches(at(path, "cache"), job.Cache)
+	c.checkArtifacts(at(path, "artifacts"), job.Artifacts)
 
 	if len(job.Steps) == 0 {
 		c.add(errcode.ConfigInvalid, path, "at least one step is required")
@@ -87,6 +91,16 @@ func (c *checker) checkStep(path []string, step *Step) {
 	}
 	c.checkEnv(at(path, "env"), step.Env)
 	c.checkIf(at(path, "if"), step.If)
+	c.checkPatterns(at(path, "inputs"), step.Inputs)
+}
+
+// checkPatterns checks file patterns such as inputs, cache and artifact paths.
+func (c *checker) checkPatterns(path []string, patterns []string) {
+	for _, pattern := range patterns {
+		if err := glob.Valid(pattern); err != nil {
+			c.add(errcode.ConfigInvalid, path, "%v", err)
+		}
+	}
 }
 
 // checkIf catches syntax errors early. Names are checked when the
@@ -152,4 +166,96 @@ func sortedKeys[V any](m map[string]V) []string {
 // at returns a new path with more segments appended. It never changes path.
 func at(path []string, more ...string) []string {
 	return append(slices.Clone(path), more...)
+}
+
+// groupVar finds ${name} in a concurrency group.
+var groupVar = regexp.MustCompile(`\$\{([^}]*)\}`)
+
+func (c *checker) checkConcurrency(conc *Concurrency) {
+	if conc == nil {
+		return
+	}
+	path := []string{"concurrency", "group"}
+	if strings.TrimSpace(conc.Group) == "" {
+		c.add(errcode.ConfigInvalid, path, "a group name is required, e.g. \"deploy-${branch}\"")
+		return
+	}
+	for _, m := range groupVar.FindAllStringSubmatch(conc.Group, -1) {
+		if !slices.Contains(GroupVars, m[1]) {
+			c.add(errcode.ConfigInvalid, path, "unknown ${%s}; use %s", m[1], strings.Join(GroupVars, ", "))
+		}
+	}
+}
+
+func (c *checker) checkInputs(manual *Manual) {
+	if manual == nil {
+		return
+	}
+	for _, name := range sortedKeys(manual.Inputs) {
+		path := []string{"on", "manual", "inputs", name}
+		in := manual.Inputs[name]
+		switch {
+		case !envKeyPattern.MatchString(name):
+			c.add(errcode.ConfigInvalid, path, "input names may only use letters, digits and '_', and not start with a digit")
+		case in == nil:
+			continue
+		case in.Default != "" && len(in.Options) > 0 && !slices.Contains(in.Options, in.Default):
+			c.add(errcode.ConfigInvalid, at(path, "default"), "%q is not one of the options %v", in.Default, in.Options)
+		case in.Required && in.Default != "":
+			c.add(errcode.ConfigInvalid, path, "an input is either required or has a default, not both")
+		}
+	}
+}
+
+func (c *checker) checkSchedules(schedules []string) {
+	for i, expr := range schedules {
+		if _, err := cron.Parse(expr); err != nil {
+			c.add(errcode.ConfigInvalid, []string{"on", "schedule", fmt.Sprintf("[%d]", i)}, "%v", err)
+		}
+	}
+}
+
+func (c *checker) checkCaches(path []string, caches []*Cache) {
+	for i, cache := range caches {
+		p := at(path, fmt.Sprintf("[%d]", i))
+		if cache == nil || len(cache.Key) == 0 || len(cache.Paths) == 0 {
+			c.add(errcode.ConfigInvalid, p, "a cache needs `key:` (files it depends on) and `paths:` (what to keep)")
+			continue
+		}
+		c.checkPatterns(at(p, "key"), cache.Key)
+		c.checkPaths(at(p, "paths"), cache.Paths)
+	}
+}
+
+// checkPaths checks plain paths in the repository, such as cache and
+// artifact paths: relative, no wildcards, no "~".
+func (c *checker) checkPaths(path []string, paths []string) {
+	for _, p := range paths {
+		switch {
+		case strings.HasPrefix(p, "~"):
+			c.add(errcode.ConfigInvalid, path, "%q: paths are relative to the repository; your home directory already persists on the server", p)
+		case strings.ContainsAny(p, "*?["):
+			c.add(errcode.ConfigInvalid, path, "%q: list directories or files, without wildcards", p)
+		default:
+			if err := glob.Valid(p); err != nil {
+				c.add(errcode.ConfigInvalid, path, "%v", err)
+			}
+		}
+	}
+}
+
+func (c *checker) checkArtifacts(path []string, a *Artifacts) {
+	if a == nil {
+		return
+	}
+	if len(a.Paths) == 0 {
+		c.add(errcode.ConfigInvalid, path, "artifacts need `paths:`")
+	}
+	c.checkPaths(at(path, "paths"), a.Paths)
+	if a.When != "" && !slices.Contains(ArtifactWhen, a.When) {
+		c.add(errcode.ConfigInvalid, at(path, "when"), "must be one of %s", strings.Join(ArtifactWhen, ", "))
+	}
+	if a.Retention < 0 {
+		c.add(errcode.ConfigInvalid, at(path, "retention"), "must be positive")
+	}
 }

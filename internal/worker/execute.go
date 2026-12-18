@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/clickTwice26/heroci/internal/artifacts"
 	"github.com/clickTwice26/heroci/internal/config"
 	"github.com/clickTwice26/heroci/internal/deploy"
 	"github.com/clickTwice26/heroci/internal/pipeline"
@@ -24,16 +25,21 @@ import (
 
 // Deps is everything a worker needs.
 type Deps struct {
-	DB       *store.DB
-	Mirrors  *workspace.Mirrors
-	CloneURL func(repo string) (url string, ok bool) // from server.yml, never from the webhook
-	WorkDir  string                                  // worktrees, one per run
-	LogDir   string                                  // run logs
-	Grace    time.Duration                           // see runner.Command.Grace; 0 = default
-	Deployer *deploy.Engine                          // runs hero.yml's deploys; nil: none
+	DB          *store.DB
+	Mirrors     *workspace.Mirrors
+	CloneURL    func(repo string) (url string, ok bool) // from server.yml, never from the webhook
+	WorkDir     string                                  // worktrees, one per run
+	LogDir      string                                  // run logs
+	SkipDir     string                                  // step fingerprints, one folder per repository; "": no skipping
+	CacheDir    string                                  // cache archives, one folder per repository; "": no caching
+	ArtifactDir string                                  // artifacts, one folder per run (artifacts.RunDir); "": not kept
+	Grace       time.Duration                           // see runner.Command.Grace; 0 = default
+	Deployer    *deploy.Engine                          // runs hero.yml's deploys; nil: none
 	// Secrets opens the named secrets of a repository; names not set are
 	// left out. Nil: no secrets.
 	Secrets func(ctx context.Context, repo string, names []string) (map[string]string, error)
+
+	groups *groups // concurrency groups; set by NewPool, nil: none
 }
 
 // outcome is how a run ended, before it is written to the store.
@@ -92,10 +98,19 @@ func (d Deps) prepareAndRun(ctx context.Context, run store.Run, work string, log
 	if ok, reason := pipeline.Triggered(f, run.Event, run.Ref, run.Base); !ok {
 		return outcome{state.Skipped, reason}
 	}
+	inputs, err := pipeline.ResolveInputs(f, run.Event, run.Inputs)
+	if err != nil {
+		return outcome{state.Failed, err.Error()}
+	}
 	plan, err := pipeline.Build(f, nil)
 	if err != nil {
 		return outcome{state.Failed, err.Error()}
 	}
+	leave, stop := d.enterGroup(ctx, f, run, log)
+	if stop != nil {
+		return *stop
+	}
+	defer leave() // after the deploys too: they are part of the run
 	values, err := d.openSecrets(ctx, run, f, plan)
 	if err != nil {
 		return failure(ctx, err)
@@ -104,13 +119,19 @@ func (d Deps) prepareAndRun(ctx context.Context, run store.Run, work string, log
 	log.Mask(secrets.NewMasker(slices.Collect(maps.Values(values))).Mask)
 
 	result := runner.Run(ctx, plan, runner.Options{
-		Secrets: values,
-		Dir:     work,
-		Env:     SafeEnv(),
-		Info:    workspace.Info{SHA: run.SHA, ShortSHA: run.SHA[:min(7, len(run.SHA))], Branch: run.Ref},
-		Event:   run.Event,
-		Log:     log,
-		Grace:   d.Grace,
+		Secrets:  values,
+		Dir:      work,
+		Env:      SafeEnv(),
+		Info:     workspace.Info{SHA: run.SHA, ShortSHA: run.SHA[:min(7, len(run.SHA))], Branch: run.Ref},
+		Event:    run.Event,
+		Log:      log,
+		Grace:    d.Grace,
+		SkipDir:  repoDir(d.SkipDir, run.Repo),
+		CacheDir: repoDir(d.CacheDir, run.Repo),
+		// A pull request may use caches and skips, never plant them.
+		CacheReadOnly: run.Event == pipeline.EventPullRequest,
+		ArtifactDir:   d.artifactDir(run.ID),
+		Inputs:        inputs,
 	})
 	if ctx.Err() != nil {
 		return stopped(ctx)
@@ -122,6 +143,25 @@ func (d Deps) prepareAndRun(ctx context.Context, run store.Run, work string, log
 		return outcome{state.Failed, "failed jobs: " + strings.Join(failedJobs(result), ", ")}
 	}
 	return outcome{state.Success, ""}
+}
+
+// enterGroup waits until the run may go ahead in its concurrency group.
+// A non-nil outcome means it must not: it was superseded or stopped.
+func (d Deps) enterGroup(ctx context.Context, f *config.File, run store.Run, log *runner.Log) (leave func(), stop *outcome) {
+	if f.Concurrency == nil || d.groups == nil {
+		return func() {}, nil
+	}
+	key := groupName(f.Concurrency.Group, run.Repo, run.Ref, run.Event)
+	logf := func(format string, args ...any) { log.Printf("hero", format, args...) }
+	leave, err := d.groups.enter(ctx, key, run.ID, f.Concurrency.CancelInProgress, logf)
+	if err != nil {
+		result := outcome{state.Cancelled, err.Error()}
+		if ctx.Err() != nil {
+			result = stopped(ctx)
+		}
+		return nil, &result
+	}
+	return leave, nil
 }
 
 // openSecrets opens every secret the jobs and deploys of a run list.
@@ -201,4 +241,21 @@ func SafeEnv() []string {
 		}
 	}
 	return env
+}
+
+// repoDir is repo's own folder under base, for step fingerprints and
+// caches: one repository can never make another's steps skip or read
+// another's cache. "" when base is "".
+func repoDir(base, repo string) string {
+	if base == "" || !workspace.ValidRepo(repo) {
+		return ""
+	}
+	return filepath.Join(base, filepath.FromSlash(repo))
+}
+
+func (d Deps) artifactDir(runID int64) string {
+	if d.ArtifactDir == "" {
+		return ""
+	}
+	return artifacts.RunDir(d.ArtifactDir, runID)
 }

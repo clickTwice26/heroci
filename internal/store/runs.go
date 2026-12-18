@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -26,6 +28,7 @@ type Run struct {
 	Base       string    `json:"base,omitempty"` // pull requests: the branch to merge into
 	PR         int       `json:"pr,omitempty"`   // pull requests: the number
 	SHA        string    `json:"sha"`
+	Inputs     Inputs    `json:"inputs,omitempty"` // manual runs: --input values
 	State      state.Run `json:"state"`
 	Attempt    int       `json:"attempt"`
 	Error      string    `json:"error,omitempty"`
@@ -35,11 +38,47 @@ type Run struct {
 	FinishedAt int64     `json:"finished_at,omitempty"`
 }
 
+// Inputs are the name=value inputs of a manual run. In the database they
+// are a JSON object.
+type Inputs map[string]string
+
+// Value implements driver.Valuer.
+func (in Inputs) Value() (driver.Value, error) {
+	if len(in) == 0 {
+		return "{}", nil
+	}
+	data, err := json.Marshal(map[string]string(in))
+	return string(data), err
+}
+
+// Scan implements sql.Scanner.
+func (in *Inputs) Scan(src any) error {
+	var data []byte
+	switch v := src.(type) {
+	case string:
+		data = []byte(v)
+	case []byte:
+		data = v
+	default:
+		return fmt.Errorf("run inputs: unexpected %T", src)
+	}
+	m := map[string]string{}
+	if err := json.Unmarshal(data, &m); err != nil {
+		return fmt.Errorf("run inputs: %w", err)
+	}
+	if len(m) == 0 {
+		m = nil
+	}
+	*in = m
+	return nil
+}
+
 // NewRun is what is needed to queue a run.
 type NewRun struct {
 	Repo, Event, Ref, SHA string
 	Base                  string // pull requests only
 	PR                    int    // pull requests only
+	Inputs                Inputs // manual runs only
 	Reason                string // why it was queued, for the audit trail; optional
 }
 
@@ -59,12 +98,12 @@ type Transition struct {
 	At     int64     `json:"at"`
 }
 
-const runColumns = `id, repo, event, ref, base, pr, sha, state, attempt, error,
+const runColumns = `id, repo, event, ref, base, pr, sha, inputs, state, attempt, error,
 	created_at, updated_at, started_at, finished_at`
 
 func scanRun(row interface{ Scan(...any) error }) (Run, error) {
 	var r Run
-	err := row.Scan(&r.ID, &r.Repo, &r.Event, &r.Ref, &r.Base, &r.PR, &r.SHA, &r.State, &r.Attempt, &r.Error,
+	err := row.Scan(&r.ID, &r.Repo, &r.Event, &r.Ref, &r.Base, &r.PR, &r.SHA, &r.Inputs, &r.State, &r.Attempt, &r.Error,
 		&r.CreatedAt, &r.UpdatedAt, &r.StartedAt, &r.FinishedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
@@ -86,8 +125,8 @@ func (db *DB) CreateRun(ctx context.Context, n NewRun, actor string) (int64, err
 func insertRun(ctx context.Context, tx *sql.Tx, n NewRun, actor string) (int64, error) {
 	t := now()
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO runs (repo, event, ref, base, pr, sha, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		n.Repo, n.Event, n.Ref, n.Base, n.PR, n.SHA, state.Queued, t, t)
+		`INSERT INTO runs (repo, event, ref, base, pr, sha, inputs, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		n.Repo, n.Event, n.Ref, n.Base, n.PR, n.SHA, n.Inputs, state.Queued, t, t)
 	if err != nil {
 		return 0, fmt.Errorf("insert run: %w", err)
 	}

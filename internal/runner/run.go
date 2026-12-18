@@ -3,8 +3,10 @@ package runner
 import (
 	"context"
 	"runtime"
+	"strings"
 	"time"
 
+	"github.com/clickTwice26/heroci/internal/artifacts"
 	"github.com/clickTwice26/heroci/internal/pipeline"
 )
 
@@ -139,6 +141,7 @@ func runAndTime(ctx context.Context, job *pipeline.Job, opts Options) JobResult 
 	opts.Log.Printf(job.ID, "job started")
 	start := time.Now()
 	status, err := runJob(ctx, job, opts)
+	saveArtifacts(job, status, opts)
 
 	result := JobResult{
 		ID:       job.ID,
@@ -151,4 +154,28 @@ func runAndTime(ctx context.Context, job *pipeline.Job, opts Options) JobResult 
 	}
 	opts.Log.Printf(job.ID, "job %s in %s", status, result.Duration.Round(time.Millisecond))
 	return result
+}
+
+// saveArtifacts keeps the job's artifacts if its `when:` matches status.
+// Failing to keep them is logged; it does not change the job's result.
+func saveArtifacts(job *pipeline.Job, status Status, opts Options) {
+	a := job.Artifacts
+	if a == nil || opts.ArtifactDir == "" {
+		return
+	}
+	wanted := a.When == "always" ||
+		(a.When == "success" && status == Success) ||
+		(a.When == "failure" && status == Failed)
+	if !wanted {
+		return
+	}
+	info, err := artifacts.Save(opts.ArtifactDir, opts.Dir, job.ID, a.Paths, a.Retention)
+	if err != nil {
+		opts.Log.Printf(job.ID, "! artifacts not kept: %v", err)
+		return
+	}
+	opts.Log.Printf(job.ID, "✓ artifacts kept: %s (%d bytes, until %s)", strings.Join(a.Paths, ", "), info.Size, info.Expires.Format("2006-01-02"))
+	if len(info.Missing) > 0 {
+		opts.Log.Printf(job.ID, "! artifacts not found: %s", strings.Join(info.Missing, ", "))
+	}
 }

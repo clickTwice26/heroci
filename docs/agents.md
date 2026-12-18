@@ -43,7 +43,7 @@ key may do on the server, the agent may ask for, limited by the tier below.
 
 | `--tier` | Tools |
 |---|---|
-| `read` (default) | `search_docs`, `get_doc`, `explain_error`, `get_schema`, `validate_config`, `plan_pipeline`; with a server: `list_runs`, `get_run`, `get_logs`, `list_deploys`, `list_environments`, `list_secret_names`, `server_doctor` |
+| `read` (default) | `search_docs`, `get_doc`, `explain_error`, `get_schema`, `validate_config`, `plan_pipeline`; with a server: `list_runs`, `get_run`, `get_logs`, `list_deploys`, `list_environments`, `list_secret_names`, `list_artifacts`, `server_doctor` |
 | `operate` | + `trigger_run`, `rerun`, `cancel_run` |
 | `production` | + `freeze_environment`, `unfreeze_environment` |
 

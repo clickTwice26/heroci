@@ -12,6 +12,7 @@ const (
 	EventManual      = "manual" // hero run, or a person asking the server
 	EventPush        = "push"
 	EventPullRequest = "pull_request"
+	EventSchedule    = "schedule" // queued by the server's scheduler, for on.schedule
 )
 
 // Triggered reports whether f asks to run for event on branch. When it
@@ -30,6 +31,11 @@ func Triggered(f *config.File, event, branch, base string) (ok bool, reason stri
 		return branchMatches(f.On.Push, branch, "on.push")
 	case EventPullRequest:
 		return branchMatches(f.On.PullRequest, base, "on.pull_request")
+	case EventSchedule:
+		if len(f.On.Schedule) == 0 {
+			return false, "hero.yml has no `on.schedule` any more"
+		}
+		return true, ""
 	default:
 		return false, fmt.Sprintf("hero.yml does not handle %q events yet", event)
 	}

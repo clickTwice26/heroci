@@ -29,13 +29,15 @@ type Pool struct {
 // NewPool returns a pool of n workers.
 func NewPool(deps Deps, n int, logger *slog.Logger) *Pool {
 	n = max(n, 1)
-	return &Pool{
+	p := &Pool{
 		deps:    deps,
 		workers: n,
 		logger:  logger,
 		wake:    make(chan struct{}, n),
 		running: map[int64]context.CancelCauseFunc{},
 	}
+	p.deps.groups = newGroups(p.Cancel)
+	return p
 }
 
 // Cancel stops a run this pool is executing; it is then recorded as

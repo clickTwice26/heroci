@@ -16,10 +16,33 @@
         "push": { "$ref": "#/$defs/branchFilter", "description": "Pushes to matching branches." },
         "pull_request": { "$ref": "#/$defs/branchFilter", "description": "Pull requests that merge into matching branches. Pull requests from forks are not built." },
         "tag": { "type": "array", "items": { "type": "string" }, "description": "Reserved: tag patterns, not used yet." },
-        "schedule": { "type": "array", "items": { "type": "string" }, "description": "Reserved: cron expressions, not used yet." }
+        "schedule": { "type": "array", "items": { "type": "string" }, "description": "Cron expressions in UTC (minute hour day month weekday), e.g. \"0 3 * * *\". Scheduled runs build the default branch." },
+        "manual": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "description": "Runs started by hand. They always run; inputs are passed with hero run --input name=value.",
+          "properties": {
+            "inputs": {
+              "type": "object",
+              "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+              "additionalProperties": { "$ref": "#/$defs/input" }
+            }
+          }
+        }
       }
     },
     "env": { "$ref": "#/$defs/env", "description": "Environment variables for every step." },
+    "cache": { "$ref": "#/$defs/caches", "description": "Kept for every job; see the job's cache." },
+    "concurrency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["group"],
+      "description": "Only one run of a group runs at a time on the server. A newer run waits, and an older one still waiting is cancelled.",
+      "properties": {
+        "group": { "type": "string", "minLength": 1, "description": "Group name; may use ${branch}, ${event} and ${repo}, e.g. \"deploy-${branch}\"." },
+        "cancel_in_progress": { "type": "boolean", "description": "A newer run cancels the running one instead of waiting." }
+      }
+    },
     "jobs": {
       "type": "object",
       "minProperties": 1,
@@ -54,6 +77,30 @@
       "type": "string",
       "description": "A condition: ==, !=, &&, ||, !, parentheses, 'strings', true/false; names event, branch, sha (and job, matrix.<key> in `if`); functions success(), failure(), always()."
     },
+    "caches": {
+      "type": "array",
+      "description": "Directories kept between runs on the server: restored before the steps when the key files are unchanged, saved after a success otherwise. hero run on your computer ignores it.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "paths"],
+        "properties": {
+          "key": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "File patterns the cache depends on, e.g. [package-lock.json]." },
+          "paths": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "Directories or files to keep, relative to the repository." }
+        }
+      }
+    },
+    "input": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "description": "A value for manual runs. Steps see it as $HERO_INPUT_<NAME>, if: as inputs.<name>.",
+      "properties": {
+        "description": { "type": "string" },
+        "default": { "type": "string" },
+        "options": { "type": "array", "items": { "type": "string" }, "description": "Allowed values; empty means any." },
+        "required": { "type": "boolean", "description": "Must be given; then there is no default." }
+      }
+    },
     "branchFilter": {
       "type": ["object", "null"],
       "additionalProperties": false,
@@ -80,6 +127,18 @@
         "allow_failure": { "type": "boolean", "description": "A failure does not fail the run." },
         "working_dir": { "type": "string", "description": "Directory for every step, relative to the repository." },
         "secrets": { "$ref": "#/$defs/secrets", "description": "Secrets every step of the job gets as environment variables, from the server (hero secrets set). Locally, from your environment." },
+        "cache": { "$ref": "#/$defs/caches" },
+        "artifacts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["paths"],
+          "description": "Files kept on the server after the job, for hero artifacts to download.",
+          "properties": {
+            "paths": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "Files or directories, relative to the repository." },
+            "when": { "enum": ["success", "failure", "always"], "description": "Keep them after a success (default), a failure, or always." },
+            "retention": { "$ref": "#/$defs/duration", "description": "How long to keep them. Default 720h (30 days)." }
+          }
+        },
         "steps": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/step" } }
       }
     },
@@ -94,7 +153,11 @@
         "env": { "$ref": "#/$defs/env" },
         "timeout": { "$ref": "#/$defs/duration", "description": "Default 15m." },
         "allow_failure": { "type": "boolean" },
-        "working_dir": { "type": "string" }
+        "working_dir": { "type": "string" },
+        "inputs": {
+          "type": "array", "minItems": 1, "items": { "type": "string" },
+          "description": "File patterns (\"**/*.go\", \"go.sum\"). The step is skipped when these files, its command and env are unchanged since its last success."
+        }
       }
     },
     "deploy": {

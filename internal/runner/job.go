@@ -27,6 +27,22 @@ type Options struct {
 	// Secrets holds the values of secrets, by name. A job gets only those
 	// its `secrets:` lists; a listed name missing here fails the job.
 	Secrets map[string]string
+	// SkipDir keeps the fingerprints of steps with `inputs:`, so unchanged
+	// steps are skipped in later runs. Empty: steps are never skipped.
+	SkipDir string
+	// Inputs are the run's resolved inputs (pipeline.ResolveInputs).
+	Inputs map[string]string
+	// CacheDir keeps the jobs' `cache:` archives. Empty: no caching, as on
+	// your computer, where the checkout is your own working copy.
+	CacheDir string
+	// CacheReadOnly restores caches and skips unchanged steps, but saves
+	// neither caches nor step fingerprints. Pull request runs use it, so a
+	// pull request cannot plant a cache or a skip that other branches use.
+	CacheReadOnly bool
+	// ArtifactDir keeps this run's artifacts (artifacts.RunDir). Empty:
+	// artifacts are not kept, as on your computer, where the files stay
+	// in your checkout anyway.
+	ArtifactDir string
 }
 
 // runJob runs the steps of one job in order and returns its status.
@@ -37,6 +53,8 @@ func runJob(ctx context.Context, job *pipeline.Job, opts Options) (Status, error
 		opts.Log.Printf(job.ID, "✗ %v", err)
 		return Failed, err
 	}
+
+	caches := restoreCaches(job, opts)
 
 	var firstErr error
 	for i := range job.Steps {
@@ -52,7 +70,7 @@ func runJob(ctx context.Context, job *pipeline.Job, opts Options) (Status, error
 			continue
 		}
 
-		err = runStep(jobCtx, job, step, opts)
+		err = runOrSkip(jobCtx, job, i, opts)
 		switch {
 		case ctx.Err() != nil:
 			return Cancelled, ctx.Err()
@@ -65,7 +83,42 @@ func runJob(ctx context.Context, job *pipeline.Job, opts Options) (Status, error
 	if firstErr != nil {
 		return Failed, firstErr
 	}
+	if !opts.CacheReadOnly {
+		saveCaches(job, caches, opts)
+	}
 	return Success, nil
+}
+
+// runOrSkip runs step i of job, unless its inputs are unchanged since
+// its last success.
+func runOrSkip(ctx context.Context, job *pipeline.Job, i int, opts Options) error {
+	step := &job.Steps[i]
+	skip := newSkipper(opts.SkipDir)
+	if skip == nil || len(step.Inputs) == 0 {
+		return runStep(ctx, job, step, opts)
+	}
+	fp, err := skip.fingerprint(job, step, opts.Dir)
+	if err != nil {
+		opts.Log.Printf(job.ID, "! %s: cannot check inputs, running it: %v", step.Name, err)
+		return runStep(ctx, job, step, opts)
+	}
+	if skip.unchanged(job, i, fp) {
+		opts.Log.Printf(job.ID, "✓ %s (inputs unchanged, skipped)", step.Name)
+		return nil
+	}
+
+	err = runStep(ctx, job, step, opts)
+	if err != nil {
+		skip.forget(job, i)
+		return err
+	}
+	if opts.CacheReadOnly {
+		return nil
+	}
+	if werr := skip.remember(job, i, fp); werr != nil {
+		opts.Log.Printf(job.ID, "! %s: cannot record inputs: %v", step.Name, werr)
+	}
+	return nil
 }
 
 func runStep(ctx context.Context, job *pipeline.Job, step *pipeline.Step, opts Options) error {
@@ -134,6 +187,9 @@ func exprVars(job *pipeline.Job, opts Options) map[string]string {
 	for key, value := range job.Matrix {
 		vars["matrix."+key] = value
 	}
+	for name, value := range opts.Inputs {
+		vars["inputs."+name] = value
+	}
 	return vars
 }
 
@@ -171,7 +227,7 @@ func SecretsFromEnv(plan *pipeline.Plan, env []string) map[string]string {
 }
 
 // stepEnv builds a step's environment. Later layers win:
-// base environment, HERO_* variables, job env (with matrix), step env,
+// base environment, HERO_* variables and inputs, job env (with matrix), step env,
 // then the job's secrets.
 func stepEnv(job *pipeline.Job, step *pipeline.Step, opts Options) []string {
 	env := map[string]string{}
@@ -191,6 +247,9 @@ func stepEnv(job *pipeline.Job, step *pipeline.Step, opts Options) []string {
 		"HERO_JOB_ID":    job.ID,
 		"HERO_WORKSPACE": opts.Dir,
 	})
+	for name, value := range opts.Inputs {
+		env[pipeline.InputEnvName(name)] = value
+	}
 	maps.Copy(env, job.Env)
 	maps.Copy(env, step.Env)
 	for _, name := range job.Secrets { // validation keeps these apart from env

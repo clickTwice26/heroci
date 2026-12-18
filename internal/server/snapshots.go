@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/clickTwice26/heroci/internal/artifacts"
 	"github.com/clickTwice26/heroci/internal/store"
 )
 
@@ -22,10 +23,11 @@ const (
 )
 
 type snapshotter struct {
-	db     *store.DB
-	dir    string // <data_dir>/backups
-	logger *slog.Logger
-	now    func() time.Time
+	db        *store.DB
+	dir       string // <data_dir>/backups
+	artifacts string // <data_dir>/artifacts: expired ones are deleted hourly; "": none
+	logger    *slog.Logger
+	now       func() time.Time
 }
 
 // loop takes a snapshot when the newest is a day old, checking hourly,
@@ -37,6 +39,7 @@ func (s *snapshotter) loop(ctx context.Context) {
 		if err := s.once(ctx); err != nil && ctx.Err() == nil {
 			s.logger.Warn("automatic database snapshot failed", "err", err)
 		}
+		s.pruneArtifacts()
 		select {
 		case <-ctx.Done():
 			return
@@ -102,4 +105,17 @@ func (s *snapshotter) prune() error {
 		}
 	}
 	return nil
+}
+
+// pruneArtifacts deletes artifacts past their retention.
+func (s *snapshotter) pruneArtifacts() {
+	if s.artifacts == "" {
+		return
+	}
+	n, err := artifacts.Prune(s.artifacts, s.now())
+	if err != nil {
+		s.logger.Warn("delete expired artifacts", "err", err)
+	} else if n > 0 {
+		s.logger.Info("deleted expired artifacts", "count", n)
+	}
 }

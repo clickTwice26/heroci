@@ -31,6 +31,8 @@ func TestTriggered(t *testing.T) {
 		{"pull request into a listed base", prToMain, EventPullRequest, "feature", "main", true},
 		{"pull request into another base", prToMain, EventPullRequest, "feature", "dev", false},
 		{"no on.pull_request", anyBranch, EventPullRequest, "main", "main", false},
+		{"schedule", &config.File{On: config.Triggers{Schedule: []string{"@daily"}}}, EventSchedule, "main", "", true},
+		{"schedule removed since", anyBranch, EventSchedule, "main", "", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
