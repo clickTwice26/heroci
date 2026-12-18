@@ -94,3 +94,24 @@ func TestContainerStartFailureCleansUp(t *testing.T) {
 		t.Errorf("network left behind:\n%s", data)
 	}
 }
+
+// TestRealEngine runs a job in a real container with a real service. It
+// pulls images, so it runs only with HERO_TEST_CONTAINERS=1.
+func TestRealEngine(t *testing.T) {
+	if os.Getenv("HERO_TEST_CONTAINERS") != "1" {
+		t.Skip("set HERO_TEST_CONTAINERS=1 to run against docker or podman")
+	}
+	var out bytes.Buffer
+	opts := testOptions(t, &out)
+	job := &pipeline.Job{
+		ID: "real", Name: "real", Timeout: 5 * time.Minute, Container: "alpine:3",
+		Services: []pipeline.Service{{Name: "web", Image: "nginx:alpine", Ports: []int{80}, Health: "wget -q -O /dev/null http://127.0.0.1/"}},
+		Steps:    []pipeline.Step{step("fetch", "wget -q -O page http://$HERO_SERVICE_WEB_HOST/ && grep -q nginx page && touch ok")},
+	}
+	if status, err := runJob(context.Background(), job, opts); status != Success {
+		t.Fatalf("status %v, %v\n%s", status, err, out.String())
+	}
+	if _, err := os.Stat(filepath.Join(opts.Dir, "ok")); err != nil {
+		t.Errorf("step did not write to the workspace: %v", err)
+	}
+}
