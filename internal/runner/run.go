@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/clickTwice26/heroci/internal/artifacts"
+	"github.com/clickTwice26/heroci/internal/errcode"
 	"github.com/clickTwice26/heroci/internal/pipeline"
 )
 
@@ -140,7 +141,7 @@ func decideWithoutRunning(ctx context.Context, job *pipeline.Job, results map[st
 func runAndTime(ctx context.Context, job *pipeline.Job, opts Options) JobResult {
 	opts.Log.Printf(job.ID, "job started")
 	start := time.Now()
-	status, err := runJob(ctx, job, opts)
+	status, err := runHereOrThere(ctx, job, opts)
 	saveArtifacts(job, status, opts)
 
 	result := JobResult{
@@ -154,6 +155,20 @@ func runAndTime(ctx context.Context, job *pipeline.Job, opts Options) JobResult 
 	}
 	opts.Log.Printf(job.ID, "job %s in %s", status, result.Duration.Round(time.Millisecond))
 	return result
+}
+
+// runHereOrThere runs a job on this machine, or through opts.Remote when
+// this machine lacks a label of its runs_on.
+func runHereOrThere(ctx context.Context, job *pipeline.Job, opts Options) (Status, error) {
+	if len(job.RunsOn) == 0 || opts.Labels == nil || HasLabels(opts.Labels, job.RunsOn) {
+		return runJob(ctx, job, opts)
+	}
+	if opts.Remote == nil {
+		err := errcode.New(errcode.NoRunner, "no machine has the labels %v (this one has %v)", job.RunsOn, opts.Labels)
+		opts.Log.Printf(job.ID, "✗ %v", err)
+		return Failed, err
+	}
+	return opts.Remote(ctx, job, opts)
 }
 
 // saveArtifacts keeps the job's artifacts if its `when:` matches status.

@@ -48,7 +48,32 @@ type Options struct {
 	// found when a job needs one (container.Detect).
 	Engine *container.Engine
 
+	// Labels are this machine's labels, matched against `runs_on:`. Nil:
+	// runs_on is not checked, as on your computer.
+	Labels []string
+	// Remote runs a job whose runs_on this machine does not match on
+	// another machine (a hero agent). It writes the job's log to
+	// opts.Log and its artifact files into opts.Dir. Nil: such a job fails.
+	Remote func(ctx context.Context, job *pipeline.Job, opts Options) (Status, error)
+
 	containers *jobContainers // set by runJob for its own steps
+}
+
+// RunJob runs one job here, whatever its runs_on says. A hero agent uses
+// it for the jobs the server sends.
+func RunJob(ctx context.Context, job *pipeline.Job, opts Options) (Status, error) {
+	return runJob(ctx, job, opts)
+}
+
+// HasLabels reports whether a machine with labels can run a job that
+// needs wanted.
+func HasLabels(labels, wanted []string) bool {
+	for _, w := range wanted {
+		if !slices.Contains(labels, w) {
+			return false
+		}
+	}
+	return true
 }
 
 // runJob runs the steps of one job in order and returns its status.

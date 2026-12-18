@@ -116,7 +116,6 @@
       "properties": {
         "needs": { "type": "array", "items": { "type": "string" }, "description": "Jobs that must finish successfully first." },
         "if": { "$ref": "#/$defs/expression", "description": "Run the job only when this is true." },
-        "runs_on": { "type": "array", "items": { "type": "string" }, "description": "Reserved: agent labels, not used yet." },
         "env": { "$ref": "#/$defs/env" },
         "matrix": {
           "type": "object",
@@ -128,6 +127,11 @@
         "working_dir": { "type": "string", "description": "Directory for every step, relative to the repository." },
         "secrets": { "$ref": "#/$defs/secrets", "description": "Secrets every step of the job gets as environment variables, from the server (hero secrets set). Locally, from your environment." },
         "cache": { "$ref": "#/$defs/caches" },
+        "runs_on": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$" },
+          "description": "Labels the machine running the job must have, e.g. [linux, arm64]. The server has its OS and architecture (and server.yml labels); hero agent machines have theirs."
+        },
         "container": {
           "description": "Run the steps in this image (docker or podman), with the checkout mounted at the same path.",
           "oneOf": [
