@@ -45,6 +45,7 @@ jobs:
 | `allow_failure` | job, step | A failure is shown, but does not fail the run. |
 | `working_dir` | job, step | Directory to run in, relative to the repository. |
 | `secrets` | job | Secrets the steps get as environment variables; see the secrets page. |
+| `cache` | file, job | Directories kept between runs on the server; see Cache below. |
 | `inputs` | step | Files the step depends on; see Skipping unchanged steps below. |
 
 Every step also gets `CI=true` and `HERO_*` variables:
@@ -142,12 +143,45 @@ The log then says `inputs unchanged, skipped`, and the step counts as a success.
 - A step that fails is never skipped the next time.
 - Fingerprints are kept per checkout on your computer (`hero run --no-skip` ignores them),
   and per repository on the server.
+- Pull request runs can skip steps but never record a success, so a pull request cannot make
+  other branches skip a step.
 - When heroci cannot read the inputs, the step runs. A doubt is never a reason to skip.
 - **List everything the result depends on.** A file you leave out can change without the step
   running again. Tool versions also count: `go.mod` pins Go's version, but a system
   compiler upgrade is not seen. When in doubt, leave `inputs:` out.
 - Secret values are not part of the fingerprint, so heroci never writes them to disk in
   any form. If a step's result depends on a secret's value, don't give it `inputs:`.
+
+## Cache
+
+Each server run starts from a fresh checkout. `cache:` keeps directories such as
+`node_modules` from one run to the next:
+
+```yaml
+jobs:
+  build:
+    cache:
+      - key: [package-lock.json]
+        paths: [node_modules]
+    steps:
+      - run: test -d node_modules || npm ci
+      - run: npm run build
+```
+
+- Before the steps, a cache whose `key` files are unchanged is unpacked into the checkout.
+  The log says `cache restored`.
+- After the job **succeeds**, a cache that was not found is saved. A failed job saves
+  nothing, so a broken build never ends up in the cache.
+- The key also covers the `paths`, the matrix values and the server's platform.
+- `cache:` at the top of the file applies to every job. A job's own `cache:` adds to it.
+- `paths` are relative to the repository. Your home directory (`~/go/pkg/mod`,
+  `~/.cargo`) already persists between runs on the server, so it needs no cache.
+- Pull request runs use caches but never save one, so a pull request cannot plant files
+  that other branches' runs restore.
+- Caches unused for 7 days are deleted. Each repository has its own.
+- `hero run` on your computer ignores `cache:`: there, the checkout is your own working copy.
+- A cache can never write outside the checkout, not even through a symbolic link committed
+  to the repository.
 
 ## Concurrency groups
 
