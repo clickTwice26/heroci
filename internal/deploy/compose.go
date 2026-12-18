@@ -2,11 +2,9 @@ package deploy
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 
 	"github.com/clickTwice26/heroci/internal/config"
 	"github.com/clickTwice26/heroci/internal/container"
@@ -40,35 +38,19 @@ func newComposeProvider(c *config.Deploy, sh shell, state string, keep int) *com
 func (p *composeProvider) dir(id string) string { return filepath.Join(p.state, id) }
 
 func (p *composeProvider) Prepare(ctx context.Context, r Release) (string, error) {
-	if p.state == "" {
-		return "", errors.New("the compose provider needs the server's state folder")
-	}
-	if err := p.save(r); err != nil {
+	err := saveRelease(p.state, r.ID, func(tmp string) error {
+		for _, f := range p.files {
+			if err := copyFromRepo(r.Source, f, tmp); err != nil {
+				return fmt.Errorf("keep %s: %w", f, err)
+			}
+		}
+		return nil
+	})
+	if err != nil {
 		return "", err
 	}
 	// Build from the checkout, where the build contexts are.
 	return r.Source, p.compose(ctx, r, r.Source, "build")
-}
-
-// save copies the compose files into <state>/<release>, all or nothing.
-func (p *composeProvider) save(r Release) error {
-	dir := p.dir(r.ID)
-	if _, err := os.Stat(dir); err == nil {
-		return nil // saved before a crash
-	}
-	tmp := dir + ".partial"
-	if err := os.RemoveAll(tmp); err != nil {
-		return err
-	}
-	if err := os.MkdirAll(tmp, 0o700); err != nil {
-		return err
-	}
-	for _, f := range p.files {
-		if err := copyFromRepo(r.Source, f, tmp); err != nil {
-			return fmt.Errorf("keep %s: %w", f, err)
-		}
-	}
-	return os.Rename(tmp, dir)
 }
 
 func (p *composeProvider) Activate(ctx context.Context, r Release) error {
@@ -76,10 +58,11 @@ func (p *composeProvider) Activate(ctx context.Context, r Release) error {
 }
 
 func (p *composeProvider) Rollback(ctx context.Context, to Release) error {
-	if _, err := os.Stat(p.dir(to.ID)); err != nil {
-		return fmt.Errorf("the compose files of release %s are gone: %w", to.ID, err)
+	dir, err := savedDir(p.state, to.ID)
+	if err != nil {
+		return err
 	}
-	return p.compose(ctx, to, p.dir(to.ID), "up", "--detach", "--remove-orphans")
+	return p.compose(ctx, to, dir, "up", "--detach", "--remove-orphans")
 }
 
 // compose runs `compose <args>` on the release's saved files, with dir
@@ -96,24 +79,5 @@ func (p *composeProvider) compose(ctx context.Context, r Release, dir string, ar
 // Cleanup removes the saved files of old releases, never those in keep.
 // Images are left to `docker image prune`.
 func (p *composeProvider) Cleanup(_ context.Context, keep []string) error {
-	entries, err := os.ReadDir(p.state)
-	if err != nil {
-		return err
-	}
-	var ids []string
-	for _, e := range entries {
-		if e.IsDir() && filepath.Ext(e.Name()) != ".partial" {
-			ids = append(ids, e.Name())
-		}
-	}
-	slices.Sort(ids)
-	slices.Reverse(ids)
-	for i, id := range ids {
-		if i >= p.keep && !slices.Contains(keep, id) {
-			if err := os.RemoveAll(p.dir(id)); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
+	return cleanupSaved(p.state, p.keep, keep)
 }
