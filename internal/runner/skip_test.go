@@ -104,3 +104,16 @@ func TestNoSkipDirMeansNoSkipping(t *testing.T) {
 		t.Errorf("step ran %d times, want 2", n)
 	}
 }
+
+func TestReadOnlyNeverRecordsSkips(t *testing.T) {
+	var out bytes.Buffer
+	opts := testOptions(t, &out)
+	opts.SkipDir, opts.CacheReadOnly = t.TempDir(), true
+	counter := filepath.Join(t.TempDir(), "count")
+	for range 2 {
+		_, _ = runJob(context.Background(), skipJob(t, counter), opts)
+	}
+	if n := runs(t, counter); n != 2 {
+		t.Errorf("step ran %d times; a read-only run must not record a skip", n)
+	}
+}

@@ -35,8 +35,9 @@ type Options struct {
 	// CacheDir keeps the jobs' `cache:` archives. Empty: no caching, as on
 	// your computer, where the checkout is your own working copy.
 	CacheDir string
-	// CacheReadOnly restores caches but never saves them. Pull request runs
-	// use it, so a pull request cannot plant a cache other branches use.
+	// CacheReadOnly restores caches and skips unchanged steps, but saves
+	// neither caches nor step fingerprints. Pull request runs use it, so a
+	// pull request cannot plant a cache or a skip that other branches use.
 	CacheReadOnly bool
 }
 
@@ -106,6 +107,9 @@ func runOrSkip(ctx context.Context, job *pipeline.Job, i int, opts Options) erro
 	if err != nil {
 		skip.forget(job, i)
 		return err
+	}
+	if opts.CacheReadOnly {
+		return nil
 	}
 	if werr := skip.remember(job, i, fp); werr != nil {
 		opts.Log.Printf(job.ID, "! %s: cannot record inputs: %v", step.Name, werr)
