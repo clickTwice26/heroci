@@ -56,9 +56,117 @@ hero ALL=(root) NOPASSWD: /usr/bin/systemctl restart myapp
 Files must stay inside the repository, and the copy refuses symlinks that point outside
 it, so a commit cannot make heroci read `/etc/shadow`.
 
+### `ssh`: releases on other hosts
+
+The `release` provider on one or more other machines. heroci uses the `ssh` command of
+the server's `hero` user, with its keys.
+
+```yaml
+deploy:
+  production:
+    provider: ssh
+    files: [dist/app]
+    to: /srv/myapp
+    restart: sudo systemctl restart myapp
+    ssh:
+      hosts: [deploy@web1.example.com, deploy@web2.example.com:2222]
+      batch: 1                                   # rolling: one host at a time
+      check: curl -fsS http://127.0.0.1:8080/health
+      check_timeout: 60s
+```
+
+- **Prepare:** the files are packed once and unpacked on every host, into
+  `<to>/releases/<id>`. Nothing changes for users yet.
+- **Activate:** hosts are switched `batch` at a time (default: all at once). On each host,
+  the `current` symlink is renamed into place and `restart` runs. Then `check` runs in
+  `current` until it passes.
+- **Rollback:** if a host's check fails, the switch stops there, and every host returns to
+  the last good release at once. Hosts not reached yet never changed.
+- `migrate` runs once, on the heroci server, in the checkout.
+- Add every host to the `hero` user's `known_hosts` first (`ssh-keyscan`). heroci never
+  accepts an unknown host key and never asks for a password.
+- Hosts must be Linux (GNU `mv -T`).
+
+### `docker`: one container
+
+Builds an image per release and replaces the container:
+
+```yaml
+deploy:
+  production:
+    provider: docker
+    secrets: [DATABASE_URL]          # passed into the container
+    docker:
+      name: web
+      image: ghcr.io/acme/web        # default hero/<name>
+      context: .                     # build context; dockerfile defaults to <context>/Dockerfile
+      ports: ["127.0.0.1:8080:8080"]
+      env: { MODE: production }
+      volumes: ["/srv/web-data:/data"]
+    health: { url: http://127.0.0.1:8080/health }
+```
+
+- Each release is built as `<image>:<release id>`. Rolling back runs the earlier image,
+  so it needs no rebuild.
+- Activate removes the container and starts a new one with the same name. Users see a
+  short gap while it starts. Zero-downtime blue-green deploys come with the proxy
+  adapters.
+- Secret values go to the container through the environment, never on the command line.
+- Images older than `keep` releases are removed; the last good one is always kept.
+- Uses `docker`, or `podman` when that is what is installed (or `HERO_CONTAINER_ENGINE`).
+
+### `compose`: a compose stack
+
+```yaml
+deploy:
+  production:
+    provider: compose
+    compose:
+      project: shop
+      files: [deploy/compose.yaml]   # default compose.yaml
+```
+
+```yaml
+# deploy/compose.yaml
+services:
+  web:
+    build: ..
+    image: shop-web:${HERO_RELEASE}  # one image per release
+```
+
+- **Prepare:** keeps a copy of the compose files for this release in the server's data
+  folder, then runs `compose build` in the checkout.
+- **Activate:** `compose up --detach --remove-orphans` with this release's files.
+- **Rollback:** the same, with the last good release's saved files and images.
+- The files get `HERO_RELEASE`, `HERO_SHA` and the deploy's secrets as variables.
+- Use absolute paths for bind mounts: `up` runs from the saved copy, not the checkout.
+
+### `kubernetes`: kubectl
+
+```yaml
+deploy:
+  production:
+    provider: kubernetes
+    kubernetes:
+      manifests: [k8s/]              # files or folders; or: kustomize: k8s/overlays/prod
+      namespace: shop
+      context: prod-cluster          # default: the current kubeconfig context
+      wait: [deployment/web]         # default: every Deployment, StatefulSet and DaemonSet
+      wait_timeout: 5m
+```
+
+- **Prepare:** renders the manifests (Kustomize too), replaces `${HERO_RELEASE}` and
+  `${HERO_SHA}` (nothing else), keeps the result, and has the cluster check it with a
+  server-side dry run.
+- **Activate:** `kubectl apply`, then `kubectl rollout status` for each workload.
+- **Rollback:** applies the last good release's saved manifest and waits again. Objects
+  that only the failed release added stay; remove them by hand if needed.
+- kubectl runs as the `hero` user, with its kubeconfig. Give it a service account that can
+  change only this app's namespace.
+
 ### `script`: your own commands
 
-For anything else (Docker, Kubernetes, a remote host), give the commands:
+For anything else, give the commands:
 
 ```yaml
 deploy:
