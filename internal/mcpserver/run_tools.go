@@ -8,6 +8,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/clickTwice26/heroci/internal/artifacts"
 	"github.com/clickTwice26/heroci/internal/doctor"
 	"github.com/clickTwice26/heroci/internal/errcode"
 	"github.com/clickTwice26/heroci/internal/server"
@@ -21,6 +22,10 @@ type listRunsIn struct {
 
 type runsOut struct {
 	Runs []store.Run `json:"runs"`
+}
+
+type artifactsOut struct {
+	Artifacts []artifacts.Info `json:"artifacts"`
 }
 
 type runIn struct {
@@ -86,6 +91,16 @@ func (h *handlers) addRunTools(s *mcp.Server) {
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in runIn) (*mcp.CallToolResult, server.RunDetail, error) {
 		var out server.RunDetail
 		err := h.call(ctx, req, "runs.get", server.RunID{ID: in.ID}, &out)
+		return nil, out, err
+	})
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "list_artifacts",
+		Description: "List the artifacts a run kept (hero.yml's artifacts:): job, paths, size and expiry. A person downloads them with `hero artifacts <run> --job <job>`.",
+		Annotations: readOnly,
+	}, func(ctx context.Context, req *mcp.CallToolRequest, in runIn) (*mcp.CallToolResult, artifactsOut, error) {
+		var out artifactsOut
+		err := h.call(ctx, req, "artifacts.list", server.ArtifactsParams{ID: in.ID}, &out.Artifacts)
 		return nil, out, err
 	})
 
