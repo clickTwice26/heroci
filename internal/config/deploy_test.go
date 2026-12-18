@@ -95,3 +95,21 @@ func TestSSHProviderRules(t *testing.T) {
 		}
 	}
 }
+
+func TestDockerProviderRules(t *testing.T) {
+	base := "version: 1\njobs:\n  a:\n    steps: [{run: x}]\ndeploy:\n  prod:\n    provider: docker\n"
+	if _, err := Parse([]byte(base + "    docker: {name: web, image: ghcr.io/acme/web, ports: ['127.0.0.1:8080:8080'], env: {MODE: prod}}\n")); err != nil {
+		t.Fatalf("valid docker deploy: %v", err)
+	}
+	for _, tt := range []struct{ yaml, want string }{
+		{"", "needs `docker.name`"},
+		{"    docker: {name: web, image: Web:latest}\n", "lowercase image name"},
+		{"    docker: {name: web, context: ../other}\n", "inside the repository"},
+		{"    docker: {name: web, volumes: ['--privileged']}\n", "may not start with '-'"},
+	} {
+		_, err := Parse([]byte(base + tt.yaml))
+		if err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%q: error %v, want %q", tt.yaml, err, tt.want)
+		}
+	}
+}

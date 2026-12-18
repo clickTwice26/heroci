@@ -15,10 +15,14 @@ const (
 	ProviderRelease = "release"
 	ProviderScript  = "script"
 	ProviderSSH     = "ssh"
+	ProviderDocker  = "docker"
 )
 
 // providers lists the providers for messages.
-var providers = []string{ProviderRelease, ProviderScript, ProviderSSH}
+var providers = []string{ProviderRelease, ProviderScript, ProviderSSH, ProviderDocker}
+
+// imageRef is a lowercase image repository, as docker requires.
+var imageRef = regexp.MustCompile(`^[a-z0-9][a-z0-9._/:-]*[a-z0-9]$`)
 
 // sshHost is "user@host[:port]". It may not start with "-", so a host can
 // never be read as an ssh option.
@@ -69,6 +73,8 @@ func (c *checker) checkDeploy(f *File, env string) {
 	case ProviderSSH:
 		c.checkRelease(p, d)
 		c.checkSSH(at(p, "ssh"), d.SSH)
+	case ProviderDocker:
+		c.checkDocker(at(p, "docker"), d.Docker)
 	case "":
 		c.add(errcode.ConfigInvalid, at(p, "provider"), "is required: one of %s", strings.Join(providers, ", "))
 	default:
@@ -79,7 +85,7 @@ func (c *checker) checkDeploy(f *File, env string) {
 // checkProviderBlocks refuses a provider's block under another provider,
 // which would be silently ignored.
 func (c *checker) checkProviderBlocks(p []string, d *Deploy) {
-	blocks := map[string]bool{ProviderScript: d.Script != nil, ProviderSSH: d.SSH != nil}
+	blocks := map[string]bool{ProviderScript: d.Script != nil, ProviderSSH: d.SSH != nil, ProviderDocker: d.Docker != nil}
 	for _, name := range sortedKeys(blocks) {
 		if blocks[name] && d.Provider != name {
 			c.add(errcode.ConfigInvalid, at(p, name), "only the %s provider uses `%s:`", name, name)
@@ -146,4 +152,33 @@ func (c *checker) checkHealth(p []string, h *Health) {
 	if h.Timeout < 0 || h.StableFor < 0 || h.Interval < 0 {
 		c.add(errcode.ConfigInvalid, p, "durations must be positive")
 	}
+}
+
+func (c *checker) checkDocker(p []string, d *Docker) {
+	if d == nil || !namePattern.MatchString(d.Name) {
+		c.add(errcode.ConfigInvalid, p, "the docker provider needs `docker.name`, the container name (letters, digits, '-', '_')")
+		return
+	}
+	if d.Image != "" && (!imageRef.MatchString(d.Image) || strings.Contains(d.Image, "@")) {
+		c.add(errcode.ConfigInvalid, at(p, "image"), "%q is not a lowercase image name without a tag", d.Image)
+	}
+	for key, value := range map[string]string{"context": d.Context, "dockerfile": d.Dockerfile} {
+		if value != "" && !insideRepo(value) {
+			c.add(errcode.ConfigInvalid, at(p, key), "%q must be a path inside the repository", value)
+		}
+	}
+	c.checkEnv(at(p, "env"), d.Env)
+	for _, list := range [][]string{d.Ports, d.Volumes} {
+		for _, v := range list {
+			if strings.HasPrefix(v, "-") {
+				c.add(errcode.ConfigInvalid, p, "%q may not start with '-'", v)
+			}
+		}
+	}
+}
+
+// insideRepo reports whether a relative path stays in the repository.
+func insideRepo(file string) bool {
+	clean := path.Clean(filepath.ToSlash(file))
+	return !path.IsAbs(clean) && clean != ".." && !strings.HasPrefix(clean, "../")
 }

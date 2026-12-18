@@ -174,6 +174,21 @@ type Deploy struct {
 	Script *Script `yaml:"script"`
 	// ssh provider: release-style deploys (files, to, restart, keep) on other hosts.
 	SSH *SSH `yaml:"ssh"`
+	// docker provider: build an image per release, replace the container.
+	Docker *Docker `yaml:"docker"`
+}
+
+// Docker holds the docker provider's settings. Each release is built as
+// <image>:<release ID>, so rolling back runs an image that already exists.
+type Docker struct {
+	Name       string            `yaml:"name"`       // container name (required)
+	Image      string            `yaml:"image"`      // image repository; default hero/<name>
+	Context    string            `yaml:"context"`    // build context in the repository; default "."
+	Dockerfile string            `yaml:"dockerfile"` // relative to the repository; default <context>/Dockerfile
+	Ports      []string          `yaml:"ports"`      // published, e.g. "127.0.0.1:8080:8080"
+	Env        map[string]string `yaml:"env"`        // container environment (secrets: use the deploy's secrets:)
+	Volumes    []string          `yaml:"volumes"`    // e.g. "/srv/data:/data"
+	Network    string            `yaml:"network"`
 }
 
 // SSH holds the hosts of the ssh provider. heroci uses the ssh command
