@@ -92,7 +92,7 @@ func (s *Server) prepare(ctx context.Context, dirs map[string]string) error {
 	}
 	// Deploys first: an environment left half-switched by a crash goes back
 	// to its last good release before anything else runs.
-	deps.Deployer = &deploy.Engine{DB: s.db, Env: worker.SafeEnv()}
+	deps.Deployer = &deploy.Engine{DB: s.db, Env: worker.SafeEnv(), StateDir: filepath.Join(s.cfg.DataDir, "deploys")}
 	if err := deps.Deployer.Recover(ctx, logWriter{s.logger}, s.logger); err != nil {
 		return fmt.Errorf("recover deploys after restart: %w", err)
 	}

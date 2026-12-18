@@ -3,6 +3,7 @@ package deploy
 import (
 	"context"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/clickTwice26/heroci/internal/runner"
@@ -37,6 +38,25 @@ const maxCommand = 2 * time.Hour
 type shell struct {
 	env []string  // complete environment
 	out io.Writer // the run's log
+}
+
+// exec runs a program with arguments, no shell: values from hero.yml
+// never need quoting.
+func (s shell) exec(ctx context.Context, dir string, extraEnv []string, argv ...string) error {
+	return s.execInput(ctx, nil, dir, extraEnv, argv...)
+}
+
+// execInput is exec with stdin.
+func (s shell) execInput(ctx context.Context, stdin io.Reader, dir string, extraEnv []string, argv ...string) error {
+	return runner.Exec(ctx, runner.Command{
+		Stdin:   stdin,
+		Script:  strings.Join(argv, " "), // for messages only; Args is what runs
+		Args:    argv,
+		Dir:     dir,
+		Env:     append(append([]string(nil), s.env...), extraEnv...),
+		Timeout: maxCommand,
+		Output:  s.out,
+	})
 }
 
 func (s shell) run(ctx context.Context, script, dir string, extraEnv ...string) error {

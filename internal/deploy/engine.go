@@ -35,6 +35,9 @@ type Engine struct {
 	DB          *store.DB
 	Env         []string // environment for deploy commands; never the daemon's own
 	MaxFailures int      // circuit breaker: automatic deploys pause after this many failures in a row
+	// StateDir keeps what providers need to roll back without a checkout
+	// (rendered manifests, compose files), one folder per environment.
+	StateDir string
 
 	lockPoll time.Duration // how often to look whether the deploy lock is free; tests shorten it
 }
@@ -166,12 +169,15 @@ func (e *Engine) maxFailures() int {
 }
 
 func newProvider(c *config.Deploy, sh shell) Provider {
-	if c.Provider == config.ProviderScript {
-		return &scriptProvider{script: *c.Script, sh: sh}
-	}
 	keep := c.Keep
 	if keep <= 0 {
 		keep = defaultKeep
+	}
+	switch c.Provider {
+	case config.ProviderScript:
+		return &scriptProvider{script: *c.Script, sh: sh}
+	case config.ProviderSSH:
+		return newSSHProvider(c, sh, keep)
 	}
 	return &releaseProvider{to: c.To, files: c.Files, restart: c.Restart, keep: keep, sh: sh}
 }

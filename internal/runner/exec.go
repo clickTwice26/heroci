@@ -25,6 +25,8 @@ type Command struct {
 	// Args, when set, is run instead of the shell, with Script left to
 	// it: a step in a container is `docker exec ... sh -e -c <script>`.
 	Args []string
+	// Stdin is the command's input; nil: none.
+	Stdin io.Reader
 }
 
 // Exec runs c and waits for it. It returns nil when the script exits with
@@ -42,6 +44,7 @@ func Exec(ctx context.Context, c Command) error {
 	cmd := exec.CommandContext(runCtx, shell, args...)
 	cmd.Dir = c.Dir
 	cmd.Env = c.Env
+	cmd.Stdin = c.Stdin
 	cmd.Stdout = c.Output
 	cmd.Stderr = c.Output
 	cmd.WaitDelay = c.Grace
