@@ -126,7 +126,9 @@ func (d Deps) prepareAndRun(ctx context.Context, run store.Run, work string, log
 		Grace:    d.Grace,
 		SkipDir:  repoDir(d.SkipDir, run.Repo),
 		CacheDir: repoDir(d.CacheDir, run.Repo),
-		Inputs:   inputs,
+		// A pull request may restore caches, never plant one.
+		CacheReadOnly: run.Event == pipeline.EventPullRequest,
+		Inputs:        inputs,
 	})
 	if ctx.Err() != nil {
 		return stopped(ctx)

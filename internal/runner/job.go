@@ -35,6 +35,9 @@ type Options struct {
 	// CacheDir keeps the jobs' `cache:` archives. Empty: no caching, as on
 	// your computer, where the checkout is your own working copy.
 	CacheDir string
+	// CacheReadOnly restores caches but never saves them. Pull request runs
+	// use it, so a pull request cannot plant a cache other branches use.
+	CacheReadOnly bool
 }
 
 // runJob runs the steps of one job in order and returns its status.
@@ -75,7 +78,9 @@ func runJob(ctx context.Context, job *pipeline.Job, opts Options) (Status, error
 	if firstErr != nil {
 		return Failed, firstErr
 	}
-	saveCaches(job, caches, opts)
+	if !opts.CacheReadOnly {
+		saveCaches(job, caches, opts)
+	}
 	return Success, nil
 }
 

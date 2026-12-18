@@ -92,3 +92,16 @@ func TestPruneCache(t *testing.T) {
 		t.Error("recent entry deleted")
 	}
 }
+
+func TestReadOnlyCacheIsNeverSaved(t *testing.T) {
+	var out bytes.Buffer
+	opts := testOptions(t, &out)
+	opts.CacheDir, opts.CacheReadOnly = t.TempDir(), true
+	opts.Dir = freshWorkspace(t, "v1")
+	if status, _ := runJob(context.Background(), cacheJob(filepath.Join(t.TempDir(), "n")), opts); status != Success {
+		t.Fatal("job failed")
+	}
+	if entries, _ := os.ReadDir(opts.CacheDir); len(entries) != 0 {
+		t.Errorf("read-only cache saved: %v", entries)
+	}
+}
