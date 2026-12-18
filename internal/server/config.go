@@ -97,7 +97,8 @@ func ParseLoose(data []byte) (*Config, error) {
 }
 
 // KeyFiles lists the secret files the config names: the secrets key, the
-// webhook secrets and the GitHub credentials.
+// webhook secrets, the GitHub credentials and, with agents:, the agents
+// CA (without it, a restored server would have to join every agent again).
 func (c *Config) KeyFiles() []string {
 	files := []string{c.SecretsKeyFile}
 	for _, name := range sortedRepoNames(c.Repos) {
@@ -107,6 +108,9 @@ func (c *Config) KeyFiles() []string {
 	}
 	if c.GitHub != nil {
 		files = append(files, c.GitHub.PrivateKeyFile, c.GitHub.TokenFile)
+	}
+	if c.Agents != nil {
+		files = append(files, filepath.Join(c.DataDir, "agents", "ca-key.pem"), filepath.Join(c.DataDir, "agents", "ca.pem"))
 	}
 	files = slices.DeleteFunc(files, func(f string) bool { return f == "" })
 	for i := range files {

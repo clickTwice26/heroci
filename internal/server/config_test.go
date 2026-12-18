@@ -97,3 +97,11 @@ repos:
 		t.Errorf("KeyFiles = %v", got)
 	}
 }
+
+func TestKeyFilesIncludeAgentsCA(t *testing.T) {
+	c := &Config{DataDir: "/var/lib/hero", Agents: &Agents{Listen: ":7443", Hosts: []string{"x"}}}
+	got := strings.Join(c.KeyFiles(), ",")
+	if !strings.Contains(got, "/var/lib/hero/agents/ca-key.pem") || !strings.Contains(got, "/var/lib/hero/agents/ca.pem") {
+		t.Errorf("KeyFiles = %s", got)
+	}
+}

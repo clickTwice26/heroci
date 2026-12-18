@@ -25,6 +25,7 @@ internal/archive    .tar.gz of workspace files for cache and artifacts; never un
 internal/artifacts  files jobs leave on the server: save, list, open, expire
 internal/cron       five-field cron expressions for on.schedule, in UTC
 internal/glob       path patterns with "**", and the files that match them
+internal/container  docker or podman command line: job containers, services, cleanup
 internal/errcode    stable error codes (HERO-Exxxx) shown to users and documented
 
 internal/state      the run life cycle as an explicit state machine (pure, no I/O)
@@ -43,6 +44,9 @@ internal/mcpserver  hero mcp: MCP tools for AI agents, in tiers, on top of rpc a
 internal/secrets    the secrets key, sealing (AES-256-GCM) and masking of secret values in logs
 internal/backup     backup archives of a live server, and restore that checks before it changes
 internal/doctor     health check results, and the checks that do not depend on heroci itself
+internal/pki        the server's small CA: agent client certificates and its own TLS certificate
+internal/agentapi   the server ↔ hero agent protocol (HTTPS with mutual TLS)
+internal/agent      hero agent: join, renew, claim jobs, run them, stream logs back
 internal/support    support bundles, every secret value masked
 internal/upgrade    signed-release checks, atomic binary swap, rollback of binary and database
 contrib             files installed on servers (the systemd unit), embedded for hero connect
