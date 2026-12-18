@@ -45,6 +45,7 @@ jobs:
 | `allow_failure` | job, step | A failure is shown, but does not fail the run. |
 | `working_dir` | job, step | Directory to run in, relative to the repository. |
 | `secrets` | job | Secrets the steps get as environment variables; see the secrets page. |
+| `artifacts` | job | Files kept on the server after the job, to download; see Artifacts below. |
 | `cache` | file, job | Directories kept between runs on the server; see Cache below. |
 | `inputs` | step | Files the step depends on; see Skipping unchanged steps below. |
 
@@ -182,6 +183,36 @@ jobs:
 - `hero run` on your computer ignores `cache:`: there, the checkout is your own working copy.
 - A cache can never write outside the checkout, not even through a symbolic link committed
   to the repository.
+
+## Artifacts
+
+`artifacts:` keeps files a job made, such as a binary or test reports, on the server:
+
+```yaml
+jobs:
+  build:
+    steps:
+      - run: go build -o dist/app ./cmd/app
+    artifacts: { paths: [dist/app], retention: 720h }
+  test:
+    steps:
+      - run: go test -json ./... > report.json
+    artifacts: { paths: [report.json], when: always }
+```
+
+```bash
+hero artifacts 42                        # list what run 42 kept
+hero artifacts 42 --job build            # unpack into ./artifacts-42
+hero artifacts 42 --job build --tar a.tar.gz
+```
+
+- `when` is `success` (the default), `failure` or `always`.
+- `retention` defaults to 720h (30 days). Expired artifacts are deleted within the hour.
+- A path that does not exist is listed as missing in the log. If none exists, nothing is
+  kept, and the job's result does not change.
+- A matrix job keeps one set per combination, named by its job ID, e.g. `test[go=1.27]`.
+- Agents can list them with the MCP tool `list_artifacts`.
+- `hero run` on your computer ignores `artifacts:`: the files are already in your checkout.
 
 ## Concurrency groups
 
