@@ -194,6 +194,8 @@ func newProvider(c *config.Deploy, sh shell, state string) Provider {
 		return newComposeProvider(c, sh, state, keep)
 	case config.ProviderK8s:
 		return newKubernetesProvider(c, sh, state, keep)
+	case config.ProviderHelm:
+		return newHelmProvider(c, sh, state, keep)
 	}
 	return &releaseProvider{to: c.To, files: c.Files, restart: c.Restart, keep: keep, sh: sh}
 }
