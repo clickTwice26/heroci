@@ -88,5 +88,15 @@ func showRun(ctx context.Context, app *App, remote *remoteFlags, args []string) 
 		}
 		fmt.Fprintf(w, "  %s\t%s → %s\t%s\t%s\n", clock(t.At), from, t.To, t.Actor, t.Reason)
 	}
+	if len(d.Approvals) > 0 {
+		fmt.Fprintln(w, "\napprovals")
+		for _, a := range d.Approvals {
+			who := a.DecidedBy
+			if a.State == store.ApprovalPending {
+				who = fmt.Sprintf("hero approve %d --env %s", r.ID, a.Env)
+			}
+			fmt.Fprintf(w, "  %s\t%s\t%s\t%s\n", a.Env, a.State, who, a.Reason)
+		}
+	}
 	return w.Flush()
 }

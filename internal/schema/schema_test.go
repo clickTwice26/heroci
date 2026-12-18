@@ -47,6 +47,13 @@ func compare(t *testing.T, root, n node, typ reflect.Type, path string) {
 	switch typ.Kind() {
 	case reflect.Struct:
 		props, _ := n["properties"].(node)
+		if props == nil { // a short form and an object form: check the object
+			for _, v := range asList(n["oneOf"]) {
+				if p, ok := v["properties"].(node); ok {
+					props = p
+				}
+			}
+		}
 		fields := yamlFields(typ)
 		if got, want := slices.Sorted(maps.Keys(props)), slices.Sorted(maps.Keys(fields)); !slices.Equal(got, want) {
 			t.Errorf("%s: schema has %v, Go has %v", path, got, want)
@@ -67,6 +74,18 @@ func compare(t *testing.T, root, n node, typ reflect.Type, path string) {
 			compare(t, root, items, typ.Elem(), path+"[]")
 		}
 	}
+}
+
+// asList returns the objects of a JSON array such as oneOf.
+func asList(v any) []node {
+	items, _ := v.([]any)
+	var list []node
+	for _, item := range items {
+		if n, ok := item.(node); ok {
+			list = append(list, n)
+		}
+	}
+	return list
 }
 
 func resolve(t *testing.T, root, n node) node {

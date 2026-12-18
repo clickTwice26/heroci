@@ -55,6 +55,8 @@ func (f *fakeServe) handle(ctx context.Context, method string, params json.RawMe
 		return store.Run{ID: 8, State: "queued"}, nil
 	case "doctor":
 		return []doctor.Check{doctor.Okf("database", "intact")}, nil
+	case "approvals.list":
+		return []store.Approval{{RunID: 7, Env: "production", State: "pending"}}, nil
 	case "artifacts.list":
 		return []artifacts.Info{{Job: "build", Paths: []string{"dist/app"}}}, nil
 	case "secrets.list":
@@ -230,6 +232,9 @@ func TestRunTools(t *testing.T) {
 	}
 	if out, _ := call(t, s, "server_doctor", map[string]any{}); len(out["checks"].([]any)) != 1 {
 		t.Errorf("server_doctor = %v", out)
+	}
+	if out, _ := call(t, s, "list_approvals", map[string]any{}); len(out["approvals"].([]any)) != 1 {
+		t.Errorf("list_approvals = %v", out)
 	}
 	if out, _ := call(t, s, "list_artifacts", map[string]any{"id": 7}); len(out["artifacts"].([]any)) != 1 {
 		t.Errorf("list_artifacts = %v", out)

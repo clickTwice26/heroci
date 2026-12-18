@@ -104,6 +104,36 @@ deploy back: a service that starts and then crashes does not pass.
 If there is no earlier good release (the very first deploy fails), the new release stays
 live and `hero envs` shows it as failed.
 
+## Approvals
+
+A deploy with `approval: required` waits, after the jobs pass, until a person decides:
+
+```yaml
+deploy:
+  production:
+    approval: required
+    approval_timeout: 4h     # default 24h
+    provider: release
+    # ...
+```
+
+```bash
+hero approvals                              # what is waiting
+hero approve 42 --reason "checked staging"  # go ahead
+hero reject 42 --reason "wait for Monday"   # the run fails, nothing is deployed
+```
+
+- Give `--env` when one run waits for more than one environment.
+- The decision is recorded with the SSH user who made it and the reason.
+  `hero status 42` shows it.
+- If nobody decides before `approval_timeout`, the deploy is not done and the run fails.
+- Cancelling the run cancels its approval.
+- If heroci restarts while a run waits, the run is retried and waits on the **same**
+  approval. A decision made in between still counts.
+- **AI agents cannot approve.** `hero mcp` has no approve tool. Agents can list what waits
+  (`list_approvals`) and ask you to decide.
+- A waiting run keeps its worker until it is decided.
+
 ## Seeing what happened
 
 ```bash

@@ -40,6 +40,11 @@ func (d Deps) deployAll(ctx context.Context, f *config.File, run store.Run, work
 			log.Printf("deploy:"+env, "not deploying: %v", err)
 			return outcome{state.Failed, fmt.Sprintf("deploy to %s: %v", env, err)}, false
 		}
+		if settings.Approval == "required" {
+			if stop := d.waitForApproval(ctx, run, env, settings, log); stop != nil {
+				return *stop, false
+			}
+		}
 		result, err := d.Deployer.Deploy(ctx, deploy.Request{
 			RunID: run.ID, Repo: run.Repo, Env: env, SHA: run.SHA, Source: work,
 			Config: settings, Auto: run.Event == pipeline.EventPush, Secrets: secrets,

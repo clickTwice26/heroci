@@ -128,6 +128,29 @@
         "working_dir": { "type": "string", "description": "Directory for every step, relative to the repository." },
         "secrets": { "$ref": "#/$defs/secrets", "description": "Secrets every step of the job gets as environment variables, from the server (hero secrets set). Locally, from your environment." },
         "cache": { "$ref": "#/$defs/caches" },
+        "container": {
+          "description": "Run the steps in this image (docker or podman), with the checkout mounted at the same path.",
+          "oneOf": [
+            { "type": "string", "minLength": 1 },
+            { "type": "object", "additionalProperties": false, "required": ["image"], "properties": { "image": { "type": "string", "minLength": 1 } } }
+          ]
+        },
+        "services": {
+          "type": "object",
+          "description": "Containers started before the steps and removed after, by name. Steps in a container reach them by name; host steps on 127.0.0.1 and $HERO_SERVICE_<NAME>_PORT.",
+          "propertyNames": { "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["image"],
+            "properties": {
+              "image": { "type": "string", "minLength": 1 },
+              "env": { "$ref": "#/$defs/env" },
+              "ports": { "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 65535 }, "description": "Container ports to publish on 127.0.0.1." },
+              "health": { "type": "string", "description": "Command run inside the service until it exits 0, e.g. pg_isready." }
+            }
+          }
+        },
         "artifacts": {
           "type": "object",
           "additionalProperties": false,
@@ -171,6 +194,8 @@
         "timeout": { "$ref": "#/$defs/duration", "description": "The whole deploy. Default 30m." },
         "health": { "$ref": "#/$defs/health" },
         "secrets": { "$ref": "#/$defs/secrets", "description": "Secrets the deploy commands get as environment variables." },
+        "approval": { "const": "required", "description": "Wait, after the jobs, until a person runs hero approve <run> (or hero reject). AI agents cannot approve." },
+        "approval_timeout": { "$ref": "#/$defs/duration", "description": "How long to wait for an approval. Default 24h; then the deploy is not done and the run fails." },
         "files": { "type": "array", "items": { "type": "string" }, "description": "release: paths in the repository copied into each release." },
         "to": { "type": "string", "description": "release: absolute directory holding releases/ and the current symlink." },
         "migrate": { "type": "string", "description": "Command run in the new release before it goes live." },

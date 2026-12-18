@@ -30,6 +30,12 @@ func (c *checker) checkDeploy(f *File, env string) {
 	if !namePattern.MatchString(env) {
 		c.add(errcode.ConfigInvalid, p, "environment name may only use letters, digits, '-' and '_'")
 	}
+	if d.Approval != "" && d.Approval != "required" {
+		c.add(errcode.ConfigInvalid, at(p, "approval"), "must be \"required\" (or left out)")
+	}
+	if d.ApprovalTimeout < 0 {
+		c.add(errcode.ConfigInvalid, at(p, "approval_timeout"), "must be positive")
+	}
 	for _, need := range d.Needs {
 		if !hasKey(f.Jobs, need) {
 			c.add(errcode.UnknownJob, at(p, "needs"), "unknown job %q", need)

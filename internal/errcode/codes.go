@@ -24,10 +24,11 @@ const (
 	ExpressionEval   Code = "HERO-E1202"
 	InputInvalid     Code = "HERO-E1301"
 
-	StepFailed  Code = "HERO-E2001"
-	StepTimeout Code = "HERO-E2002"
-	JobSkipped  Code = "HERO-E2003"
-	RunFailed   Code = "HERO-E2004"
+	StepFailed      Code = "HERO-E2001"
+	StepTimeout     Code = "HERO-E2002"
+	JobSkipped      Code = "HERO-E2003"
+	RunFailed       Code = "HERO-E2004"
+	ContainerEngine Code = "HERO-E2101"
 
 	WebhookSignature Code = "HERO-E3001"
 	WebhookPayload   Code = "HERO-E3002"
@@ -40,6 +41,8 @@ const (
 	RunNotFound        Code = "HERO-E4004"
 	RunFinished        Code = "HERO-E4005"
 	Internal           Code = "HERO-E4006"
+	ApprovalNotFound   Code = "HERO-E4007"
+	ApprovalDecided    Code = "HERO-E4008"
 
 	GitHubAuth Code = "HERO-E5001"
 	GitHubAPI  Code = "HERO-E5002"
@@ -83,6 +86,8 @@ var table = []Info{
 	{RunFailed, "The pipeline failed",
 		"At least one job failed. The summary lists which ones; their logs explain why."},
 
+	{ContainerEngine, "A container could not be started or used",
+		"Jobs with `container:` or `services:` need docker or podman on the machine that runs them, and the image must exist or be pullable. The message has the engine's own error. Set HERO_CONTAINER_ENGINE to choose the engine's path."},
 	{WebhookSignature, "Webhook signature is missing or wrong",
 		"The webhook secret in GitHub must equal the content of `webhook_secret_file` for the repository in server.yml. Copy it again into the GitHub webhook settings."},
 	{WebhookPayload, "Webhook payload could not be read",
@@ -105,6 +110,10 @@ var table = []Info{
 	{Internal, "The server could not complete the request",
 		"Something failed on the server. Its log has the details: `journalctl -u hero`."},
 
+	{ApprovalNotFound, "Nothing is waiting for approval",
+		"The run is not waiting for an approval of this environment. `hero approvals` lists what is waiting; give --env when a run waits for more than one."},
+	{ApprovalDecided, "The approval was already decided",
+		"Someone approved or rejected it first, or it expired. `hero status <run>` shows who decided and when."},
 	{GitHubAuth, "Could not sign in to GitHub",
 		"Check `github.app_id` and `github.private_key_file` (or `github.token_file`) in server.yml, and that the GitHub App is installed on the repository."},
 	{GitHubAPI, "GitHub refused a request",

@@ -22,6 +22,9 @@ type Command struct {
 	Timeout time.Duration
 	Grace   time.Duration // 0 means DefaultGrace
 	Output  io.Writer     // receives stdout and stderr
+	// Args, when set, is run instead of the shell, with Script left to
+	// it: a step in a container is `docker exec ... sh -e -c <script>`.
+	Args []string
 }
 
 // Exec runs c and waits for it. It returns nil when the script exits with
@@ -33,6 +36,9 @@ func Exec(ctx context.Context, c Command) error {
 	defer cancel()
 
 	shell, args := shellCommand(c.Script)
+	if len(c.Args) > 0 {
+		shell, args = c.Args[0], c.Args[1:]
+	}
 	cmd := exec.CommandContext(runCtx, shell, args...)
 	cmd.Dir = c.Dir
 	cmd.Env = c.Env

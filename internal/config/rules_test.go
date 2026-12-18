@@ -133,3 +133,20 @@ func TestArtifactRules(t *testing.T) {
 		}
 	}
 }
+
+func TestContainerRules(t *testing.T) {
+	f, err := Parse([]byte("version: 1\njobs:\n  a:\n    container: golang:1.27\n    services:\n      db: {image: postgres:17, ports: [5432], health: pg_isready}\n    steps: [{run: x}]\n"))
+	if err != nil || f.Jobs["a"].Container.Image != "golang:1.27" || f.Jobs["a"].Services["db"].Ports[0] != 5432 {
+		t.Fatalf("parse: %+v, %v", f, err)
+	}
+	for _, tt := range []struct{ yaml, wantMsg string }{
+		{"    container: {image: ''}\n", "needs an image"},
+		{"    services: {db: {env: {A: b}}}\n", "a service needs an image"},
+		{"    services: {db: {image: x, ports: [70000]}}\n", "is not a port"},
+	} {
+		_, err := Parse([]byte("version: 1\njobs:\n  a:\n" + tt.yaml + "    steps: [{run: x}]\n"))
+		if err == nil || !strings.Contains(err.Error(), tt.wantMsg) {
+			t.Errorf("%q: error %v, want %q", tt.yaml, err, tt.wantMsg)
+		}
+	}
+}
