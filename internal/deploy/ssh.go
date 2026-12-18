@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
 	"sync"
@@ -38,6 +39,9 @@ type sshProvider struct {
 }
 
 func newSSHProvider(c *config.Deploy, sh shell, keep int) *sshProvider {
+	if sh.out != nil {
+		sh.out = &lockedWriter{w: sh.out} // hosts run in parallel
+	}
 	p := &sshProvider{hosts: c.SSH.Hosts, batch: c.SSH.Batch, check: c.SSH.Check,
 		checkTimeout: time.Duration(c.SSH.CheckTimeout), to: c.To, files: c.Files, restart: c.Restart, keep: keep, sh: sh,
 		bin: "ssh"}
@@ -189,6 +193,18 @@ func (p *sshProvider) eachHost(ctx context.Context, hosts []string, parallel int
 		return ctx.Err()
 	}
 	return errors.Join(errs...)
+}
+
+// lockedWriter lets several commands share one log.
+type lockedWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (l *lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
 }
 
 // quote makes s one word for a POSIX shell.
