@@ -184,6 +184,15 @@ type Deploy struct {
 	Helm *Helm `yaml:"helm"`
 	// nomad provider: nomad job run with each release's job file.
 	Nomad *Nomad `yaml:"nomad"`
+	// plugin provider: a hero-provider-<name> program on the server.
+	Plugin *Plugin `yaml:"plugin"`
+}
+
+// Plugin names an outside provider: heroci runs hero-provider-<name>
+// from the server's PATH, and passes With to it unchanged.
+type Plugin struct {
+	Name string         `yaml:"name"`
+	With map[string]any `yaml:"with"`
 }
 
 // Nomad holds the nomad provider's settings. ${HERO_RELEASE} and

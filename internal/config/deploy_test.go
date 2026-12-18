@@ -188,3 +188,15 @@ func TestNomadProviderRules(t *testing.T) {
 		}
 	}
 }
+
+func TestPluginProviderRules(t *testing.T) {
+	base := "version: 1\njobs:\n  a:\n    steps: [{run: x}]\ndeploy:\n  prod:\n    provider: plugin\n"
+	if _, err := Parse([]byte(base + "    plugin: {name: fly, with: {app: shop, regions: [ams, fra]}}\n")); err != nil {
+		t.Fatalf("valid plugin deploy: %v", err)
+	}
+	for _, yaml := range []string{"", "    plugin: {name: ../evil}\n", "    plugin: {name: Fly}\n"} {
+		if _, err := Parse([]byte(base + yaml)); err == nil || !strings.Contains(err.Error(), "needs `plugin.name`") {
+			t.Errorf("%q: error %v", yaml, err)
+		}
+	}
+}

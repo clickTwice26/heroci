@@ -50,6 +50,15 @@ func (c *checker) checkNomad(p []string, n *Nomad) {
 	c.noFlags(p, n.Namespace, n.Region)
 }
 
+// pluginName becomes part of a program name, so it is kept plain.
+var pluginName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+
+func (c *checker) checkPlugin(p []string, pl *Plugin) {
+	if pl == nil || !pluginName.MatchString(pl.Name) {
+		c.add(errcode.ConfigInvalid, p, "the plugin provider needs `plugin.name` (lowercase letters, digits and '-'); heroci runs hero-provider-<name>")
+	}
+}
+
 // noFlags refuses values a command line would read as an option.
 func (c *checker) noFlags(p []string, values ...string) {
 	for _, v := range values {

@@ -194,7 +194,7 @@
       "properties": {
         "needs": { "type": "array", "items": { "type": "string" }, "description": "Jobs that must succeed first. Default: every job." },
         "when": { "$ref": "#/$defs/expression", "description": "Deploy only when this is true, such as branch == 'main'." },
-        "provider": { "enum": ["release", "script", "ssh", "docker", "compose", "kubernetes", "helm", "nomad"] },
+        "provider": { "enum": ["release", "script", "ssh", "docker", "compose", "kubernetes", "helm", "nomad", "plugin"] },
         "timeout": { "$ref": "#/$defs/duration", "description": "The whole deploy. Default 30m." },
         "health": { "$ref": "#/$defs/health" },
         "secrets": { "$ref": "#/$defs/secrets", "description": "Secrets the deploy commands get as environment variables." },
@@ -292,6 +292,16 @@
             "job": { "type": "string", "description": "Job file in the repository." },
             "namespace": { "type": "string" },
             "region": { "type": "string" }
+          }
+        },
+        "plugin": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name"],
+          "description": "plugin provider: runs hero-provider-<name> from the server's PATH, speaking JSON on stdin and stdout (see docs/deploy.md).",
+          "properties": {
+            "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+            "with": { "type": "object", "description": "Settings passed to the plugin unchanged." }
           }
         }
       }
