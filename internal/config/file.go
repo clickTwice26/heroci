@@ -76,6 +76,33 @@ type Artifacts struct {
 	Retention Duration `yaml:"retention"` // how long to keep them (default 30 days)
 }
 
+// Container runs a job's steps inside an image, with the checkout
+// mounted at the same path. Written as `container: golang:1.27` or
+// `container: { image: golang:1.27 }`.
+type Container struct {
+	Image string `yaml:"image"`
+}
+
+// UnmarshalYAML accepts the short form, a plain image name.
+func (c *Container) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind == yaml.ScalarNode {
+		c.Image = node.Value
+		return nil
+	}
+	type plain Container
+	return node.Decode((*plain)(c))
+}
+
+// Service is a container started before a job's steps and removed after,
+// such as a database for the tests. Steps in a container reach it by its
+// name; steps on the host reach its ports on 127.0.0.1.
+type Service struct {
+	Image  string            `yaml:"image"`
+	Env    map[string]string `yaml:"env"`
+	Ports  []int             `yaml:"ports"`  // container ports to publish on 127.0.0.1 for host steps
+	Health string            `yaml:"health"` // command run in the service until it exits 0
+}
+
 // ArtifactWhen are the values of artifacts.when.
 var ArtifactWhen = []string{"success", "failure", "always"}
 
@@ -102,6 +129,8 @@ type Job struct {
 	Secrets      []string            `yaml:"secrets"`   // names given to every step, from the server's secret store
 	Cache        []*Cache            `yaml:"cache"`     // directories kept between runs, on the server
 	Artifacts    *Artifacts          `yaml:"artifacts"` // files kept after the job, to download
+	Container    *Container          `yaml:"container"` // run the steps in this image
+	Services     map[string]*Service `yaml:"services"`  // containers started for the job, by name
 	Steps        []*Step             `yaml:"steps"`
 }
 

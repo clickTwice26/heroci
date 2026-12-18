@@ -44,6 +44,7 @@ func (c *checker) checkJob(f *File, name string) {
 	c.checkMatrix(at(path, "matrix"), job.Matrix)
 	c.checkCaches(at(path, "cache"), job.Cache)
 	c.checkArtifacts(at(path, "artifacts"), job.Artifacts)
+	c.checkContainers(path, job)
 
 	if len(job.Steps) == 0 {
 		c.add(errcode.ConfigInvalid, path, "at least one step is required")
@@ -257,5 +258,28 @@ func (c *checker) checkArtifacts(path []string, a *Artifacts) {
 	}
 	if a.Retention < 0 {
 		c.add(errcode.ConfigInvalid, at(path, "retention"), "must be positive")
+	}
+}
+
+func (c *checker) checkContainers(path []string, job *Job) {
+	if job.Container != nil && strings.TrimSpace(job.Container.Image) == "" {
+		c.add(errcode.ConfigInvalid, at(path, "container"), "needs an image, e.g. golang:1.27")
+	}
+	for _, name := range sortedKeys(job.Services) {
+		p := at(path, "services", name)
+		svc := job.Services[name]
+		switch {
+		case !namePattern.MatchString(name):
+			c.add(errcode.ConfigInvalid, p, "service names may only use letters, digits, '-' and '_'")
+		case svc == nil || strings.TrimSpace(svc.Image) == "":
+			c.add(errcode.ConfigInvalid, p, "a service needs an image, e.g. postgres:17")
+			continue
+		}
+		c.checkEnv(at(p, "env"), svc.Env)
+		for _, port := range svc.Ports {
+			if port < 1 || port > 65535 {
+				c.add(errcode.ConfigInvalid, at(p, "ports"), "%d is not a port", port)
+			}
+		}
 	}
 }
