@@ -29,9 +29,11 @@ type api struct {
 	mirrors *workspace.Mirrors
 	wake    func()
 	logDir  string
-	poll    time.Duration // how often to look for changes while waiting
-	vault   *vault
-	logger  *slog.Logger
+	// artifactDir holds artifacts.RunDir folders.
+	artifactDir string
+	poll        time.Duration // how often to look for changes while waiting
+	vault       *vault
+	logger      *slog.Logger
 }
 
 // Hello is the reply to "hello".
@@ -91,6 +93,9 @@ func (a *api) handle(ctx context.Context, method string, params json.RawMessage,
 		return result, err
 	}
 	if result, ok, err := a.handleSecrets(ctx, method, params); ok {
+		return result, err
+	}
+	if result, ok, err := a.handleArtifacts(ctx, method, params, send); ok {
 		return result, err
 	}
 	return nil, errcode.New(errcode.UnsupportedRequest, "the server does not know the request %q", method)

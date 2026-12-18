@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/clickTwice26/heroci/internal/artifacts"
 	"github.com/clickTwice26/heroci/internal/config"
 	"github.com/clickTwice26/heroci/internal/deploy"
 	"github.com/clickTwice26/heroci/internal/pipeline"
@@ -24,15 +25,16 @@ import (
 
 // Deps is everything a worker needs.
 type Deps struct {
-	DB       *store.DB
-	Mirrors  *workspace.Mirrors
-	CloneURL func(repo string) (url string, ok bool) // from server.yml, never from the webhook
-	WorkDir  string                                  // worktrees, one per run
-	LogDir   string                                  // run logs
-	SkipDir  string                                  // step fingerprints, one folder per repository; "": no skipping
-	CacheDir string                                  // cache archives, one folder per repository; "": no caching
-	Grace    time.Duration                           // see runner.Command.Grace; 0 = default
-	Deployer *deploy.Engine                          // runs hero.yml's deploys; nil: none
+	DB          *store.DB
+	Mirrors     *workspace.Mirrors
+	CloneURL    func(repo string) (url string, ok bool) // from server.yml, never from the webhook
+	WorkDir     string                                  // worktrees, one per run
+	LogDir      string                                  // run logs
+	SkipDir     string                                  // step fingerprints, one folder per repository; "": no skipping
+	CacheDir    string                                  // cache archives, one folder per repository; "": no caching
+	ArtifactDir string                                  // artifacts, one folder per run (artifacts.RunDir); "": not kept
+	Grace       time.Duration                           // see runner.Command.Grace; 0 = default
+	Deployer    *deploy.Engine                          // runs hero.yml's deploys; nil: none
 	// Secrets opens the named secrets of a repository; names not set are
 	// left out. Nil: no secrets.
 	Secrets func(ctx context.Context, repo string, names []string) (map[string]string, error)
@@ -128,6 +130,7 @@ func (d Deps) prepareAndRun(ctx context.Context, run store.Run, work string, log
 		CacheDir: repoDir(d.CacheDir, run.Repo),
 		// A pull request may use caches and skips, never plant them.
 		CacheReadOnly: run.Event == pipeline.EventPullRequest,
+		ArtifactDir:   d.artifactDir(run.ID),
 		Inputs:        inputs,
 	})
 	if ctx.Err() != nil {
@@ -248,4 +251,11 @@ func repoDir(base, repo string) string {
 		return ""
 	}
 	return filepath.Join(base, filepath.FromSlash(repo))
+}
+
+func (d Deps) artifactDir(runID int64) string {
+	if d.ArtifactDir == "" {
+		return ""
+	}
+	return artifacts.RunDir(d.ArtifactDir, runID)
 }

@@ -44,7 +44,7 @@ type Server struct {
 // version is reported to the CLI.
 func New(ctx context.Context, cfg *Config, version string, logger *slog.Logger) (*Server, error) {
 	dirs := map[string]string{}
-	for _, name := range []string{"inbox", "repos", "work", "logs", "skip", "cache"} {
+	for _, name := range []string{"inbox", "repos", "work", "logs", "skip", "cache", "artifacts"} {
 		dirs[name] = filepath.Join(cfg.DataDir, name)
 		if err := os.MkdirAll(dirs[name], 0o750); err != nil {
 			return nil, fmt.Errorf("create %s: %w", dirs[name], err)
@@ -73,14 +73,15 @@ func (s *Server) prepare(ctx context.Context, dirs map[string]string) error {
 		return err
 	}
 	deps := worker.Deps{
-		Secrets:  vault.resolve,
-		DB:       s.db,
-		Mirrors:  workspace.NewMirrors(dirs["repos"]),
-		CloneURL: s.cfg.CloneURL,
-		WorkDir:  dirs["work"],
-		LogDir:   dirs["logs"],
-		SkipDir:  dirs["skip"],
-		CacheDir: dirs["cache"],
+		Secrets:     vault.resolve,
+		DB:          s.db,
+		Mirrors:     workspace.NewMirrors(dirs["repos"]),
+		CloneURL:    s.cfg.CloneURL,
+		WorkDir:     dirs["work"],
+		LogDir:      dirs["logs"],
+		SkipDir:     dirs["skip"],
+		CacheDir:    dirs["cache"],
+		ArtifactDir: dirs["artifacts"],
 	}
 	// Deploys first: an environment left half-switched by a crash goes back
 	// to its last good release before anything else runs.
@@ -93,7 +94,7 @@ func (s *Server) prepare(ctx context.Context, dirs map[string]string) error {
 	}
 	s.pool = worker.NewPool(deps, s.cfg.Workers, s.logger)
 	s.intake = newIntake(s.cfg, in, s.db, s.pool.Wake, s.logger)
-	s.snapshots = &snapshotter{db: s.db, dir: filepath.Join(s.cfg.DataDir, "backups"), logger: s.logger, now: time.Now}
+	s.snapshots = &snapshotter{db: s.db, dir: filepath.Join(s.cfg.DataDir, "backups"), artifacts: dirs["artifacts"], logger: s.logger, now: time.Now}
 	s.reconcile = &reconciler{cfg: s.cfg, db: s.db, heads: workspace.RemoteHeads, wake: s.pool.Wake, logger: s.logger}
 	s.schedule = &scheduler{cfg: s.cfg, db: s.db, mirrors: deps.Mirrors, wake: s.pool.Wake, logger: s.logger, now: time.Now}
 	s.reporter = &report.Reporter{
@@ -101,16 +102,17 @@ func (s *Server) prepare(ctx context.Context, dirs map[string]string) error {
 		LogDir: dirs["logs"], WorkDir: dirs["work"], Logger: s.logger,
 	}
 	s.api = &api{
-		vault:   vault,
-		logger:  s.logger,
-		cfg:     s.cfg,
-		version: s.version,
-		db:      s.db,
-		pool:    s.pool,
-		mirrors: deps.Mirrors,
-		wake:    s.pool.Wake,
-		logDir:  dirs["logs"],
-		poll:    250 * time.Millisecond,
+		vault:       vault,
+		logger:      s.logger,
+		cfg:         s.cfg,
+		version:     s.version,
+		db:          s.db,
+		pool:        s.pool,
+		mirrors:     deps.Mirrors,
+		wake:        s.pool.Wake,
+		logDir:      dirs["logs"],
+		artifactDir: dirs["artifacts"],
+		poll:        250 * time.Millisecond,
 	}
 
 	// Bind now, so a busy port fails at startup, not after "ready".
