@@ -24,10 +24,11 @@ const (
 	ExpressionEval   Code = "HERO-E1202"
 	InputInvalid     Code = "HERO-E1301"
 
-	StepFailed  Code = "HERO-E2001"
-	StepTimeout Code = "HERO-E2002"
-	JobSkipped  Code = "HERO-E2003"
-	RunFailed   Code = "HERO-E2004"
+	StepFailed      Code = "HERO-E2001"
+	StepTimeout     Code = "HERO-E2002"
+	JobSkipped      Code = "HERO-E2003"
+	RunFailed       Code = "HERO-E2004"
+	ContainerEngine Code = "HERO-E2101"
 
 	WebhookSignature Code = "HERO-E3001"
 	WebhookPayload   Code = "HERO-E3002"
@@ -85,6 +86,8 @@ var table = []Info{
 	{RunFailed, "The pipeline failed",
 		"At least one job failed. The summary lists which ones; their logs explain why."},
 
+	{ContainerEngine, "A container could not be started or used",
+		"Jobs with `container:` or `services:` need docker or podman on the machine that runs them, and the image must exist or be pullable. The message has the engine's own error. Set HERO_CONTAINER_ENGINE to choose the engine's path."},
 	{WebhookSignature, "Webhook signature is missing or wrong",
 		"The webhook secret in GitHub must equal the content of `webhook_secret_file` for the repository in server.yml. Copy it again into the GitHub webhook settings."},
 	{WebhookPayload, "Webhook payload could not be read",
