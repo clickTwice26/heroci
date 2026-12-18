@@ -1,7 +1,7 @@
 # HANDOFF.md — where heroci stands, for the next session
 
 Read this first, then `CLAUDE.md`/`AGENTS.md`, then `PLAN.md` §17 (roadmap).
-Updated: 2026-12-18, after M8 part 2 (approvals, containers).
+Updated: 2026-12-18, after M8 part 3 (build agents): M8 complete.
 
 ## State
 
@@ -10,7 +10,7 @@ Updated: 2026-12-18, after M8 part 2 (approvals, containers).
 | M0 Foundation · M1 Local engine · M2 Server core · M3 CLI ↔ server | merged |
 | M4 Safe deploys · M5 GitHub · M6 Docs + MCP | merged (PR #6 for M6) |
 | M7 Install, secrets, upgrades | merged (PR #7) |
-| **M8 Parity I** | **in progress.** Part 1 merged (PR #9): step skipping, concurrency groups, manual inputs, schedules, cache, artifacts. Part 2 (branch `feat/m8-approvals`): deploy approvals, job containers and services. Left: agents (mTLS) with labels |
+| **M8 Parity I** | **done.** Part 1 merged (PR #9): step skipping, concurrency groups, manual inputs, schedules, cache, artifacts. Part 2 (PR #10): deploy approvals, job containers and services. Part 3: build agents (mTLS, labels). **Done.** |
 
 `main` is clean; every check passes: `make check`, `go test ./test/e2e/ ./test/chaos/`,
 and cross builds for darwin, windows, linux/arm64 and freebsd.
@@ -42,7 +42,7 @@ and cross builds for darwin, windows, linux/arm64 and freebsd.
 - Dependencies need an ADR; the existing ones are 0001–0006. **The next free number is 0007.**
 - Error codes are `HERO-Exxxx` in `internal/errcode/codes.go`. Each code gets `{Code, Title, Help}`.
   Read them with `errcode.Of(err)`; there is no `errcode.Is`. Ranges in use go up to E6xxx
-  (secrets E600x, backup E6101, upgrade E6201). M8 added E1301 (run inputs), E2101 (container engine), E4007/E4008 (approvals).
+  (secrets E600x, backup E6101, upgrade E6201). M8 added E1301 (run inputs), E2101 (container engine), E4007/E4008 (approvals), E2102 (no runner).
 - CLI commands are registered in `(a *App) commands()` in `internal/cli/cli.go`, one file per command.
   Helpers: `app.newFlags`, `parseFlags`, `addRemoteFlags` (`--server`, `--json`), `remote.connect`.
 - New `hero.yml`/`server.yml` keys must also go into `internal/schema/*.schema.json` (a test checks it).
@@ -73,7 +73,7 @@ and cross builds for darwin, windows, linux/arm64 and freebsd.
 - From M6: run-log MCP resources, `hero mcp install`, the `--dashboard` tab, and the heroci.dev static docs build.
 - From M5: GitHub's redeliver API isn't used yet. Fork PRs are refused until the sandbox exists.
 
-## Next: the rest of M8
+## M8, as built
 
 Already built in part 1 (see `docs/pipeline.md`, which documents every hero.yml key):
 - packages `glob` (patterns with `**`), `cron`, `archive` (safe tar.gz) and `artifacts`;
@@ -93,14 +93,24 @@ Built in part 2 (PR for `feat/m8-approvals`):
   always cleans up; the server removes leftovers at start (owner label per data dir).
   `HERO_TEST_CONTAINERS=1` runs the real-engine test.
 
-Still to do:
-1. **Agents (mTLS) with labels:** `hero agent`, and `runs_on` labels matched by the controller.
-   This is the biggest piece; it deserves its own PR (part 3).
+Built in part 3 (branch `feat/m8-agents`), so **M8 is complete**:
+- **Build agents:** `internal/pki` (the server's CA, `<data_dir>/agents/`), `internal/agentapi`
+  (protocol: HTTPS + mutual TLS), `internal/server/{dispatch,agents_http,agents}.go` (queue,
+  agents port, `agents.add|list|revoke`), `internal/agent` (join, renew, claim, run, stream
+  logs, send artifacts), CLI `hero agent join|run` and `hero agents`, and
+  `contrib/systemd/hero-agent.service`. Store migration 0010 (`agents`). Docs:
+  `docs/build-agents.md`. Error code E2102 (no machine has the labels).
+
+Known limits (also in PLAN's M8 "As built" row): agent tasks do not survive a server
+restart (the run is retried), agents use no cache and no step skipping, and each agent runs
+one job at a time.
+
+Next milestone: **M9** in PLAN.md.
 
 Design references: PLAN §4.2 (controller ↔ agents mTLS), §7 (GitHub Actions parity),
 §5 (reliability rules every new state machine must follow) and `RELIABILITY.md`.
 
 ## Starting prompt for a new session
 
-> Read HANDOFF.md, CLAUDE.md and PLAN.md, then continue M8 (agents next) on a new branch. Commit small,
+> Read HANDOFF.md, CLAUDE.md and PLAN.md, then start M9 on a new branch. Commit small,
 > merge the PR into main without waiting for CI, and update HANDOFF.md when you finish.
