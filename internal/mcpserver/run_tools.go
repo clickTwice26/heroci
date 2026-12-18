@@ -24,6 +24,10 @@ type runsOut struct {
 	Runs []store.Run `json:"runs"`
 }
 
+type approvalsOut struct {
+	Approvals []store.Approval `json:"approvals"`
+}
+
 type artifactsOut struct {
 	Artifacts []artifacts.Info `json:"artifacts"`
 }
@@ -101,6 +105,16 @@ func (h *handlers) addRunTools(s *mcp.Server) {
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in runIn) (*mcp.CallToolResult, artifactsOut, error) {
 		var out artifactsOut
 		err := h.call(ctx, req, "artifacts.list", server.ArtifactsParams{ID: in.ID}, &out.Artifacts)
+		return nil, out, err
+	})
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "list_approvals",
+		Description: "List deploys waiting for a person's approval (hero.yml's approval: required). Agents cannot approve: ask the person to run `hero approve <run> --env <env>`.",
+		Annotations: readOnly,
+	}, func(ctx context.Context, req *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, approvalsOut, error) {
+		var out approvalsOut
+		err := h.call(ctx, req, "approvals.list", server.ApprovalsParams{}, &out.Approvals)
 		return nil, out, err
 	})
 
