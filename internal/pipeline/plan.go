@@ -35,8 +35,15 @@ type Job struct {
 	AllowFailure bool              `json:"allow_failure,omitempty"`
 	WorkingDir   string            `json:"working_dir,omitempty"`
 	Secrets      []string          `json:"secrets,omitempty"` // names; values come from the runner
+	Cache        []Cache           `json:"cache,omitempty"`   // pipeline cache, then the job's
 	Stage        int               `json:"stage"`             // 0 for jobs that need nothing; for display only
 	Steps        []Step            `json:"steps"`
+}
+
+// Cache is a set of paths kept between runs; see config.Cache.
+type Cache struct {
+	Key   []string `json:"key"`
+	Paths []string `json:"paths"`
 }
 
 // Step is one shell command of a job.
@@ -151,6 +158,9 @@ func expandJob(f *config.File, name string) []*Job {
 			for key, value := range combo {
 				job.Env[EnvName(key)] = value
 			}
+		}
+		for _, c := range slices.Concat(f.Cache, cj.Cache) {
+			job.Cache = append(job.Cache, Cache{Key: slices.Clone(c.Key), Paths: slices.Clone(c.Paths)})
 		}
 		for _, cs := range cj.Steps {
 			job.Steps = append(job.Steps, buildStep(cs))

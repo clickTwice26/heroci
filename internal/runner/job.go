@@ -32,6 +32,9 @@ type Options struct {
 	SkipDir string
 	// Inputs are the run's resolved inputs (pipeline.ResolveInputs).
 	Inputs map[string]string
+	// CacheDir keeps the jobs' `cache:` archives. Empty: no caching, as on
+	// your computer, where the checkout is your own working copy.
+	CacheDir string
 }
 
 // runJob runs the steps of one job in order and returns its status.
@@ -42,6 +45,8 @@ func runJob(ctx context.Context, job *pipeline.Job, opts Options) (Status, error
 		opts.Log.Printf(job.ID, "✗ %v", err)
 		return Failed, err
 	}
+
+	caches := restoreCaches(job, opts)
 
 	var firstErr error
 	for i := range job.Steps {
@@ -70,6 +75,7 @@ func runJob(ctx context.Context, job *pipeline.Job, opts Options) (Status, error
 	if firstErr != nil {
 		return Failed, firstErr
 	}
+	saveCaches(job, caches, opts)
 	return Success, nil
 }
 
