@@ -234,6 +234,43 @@ Only one run of a group runs at a time, and its deploys are part of it:
   the groups you expect to wait at the same time.
 - `hero run` on your computer ignores `concurrency:`.
 
+## Containers and services
+
+A job can run its steps inside an image, and start containers it needs, such as a database
+for the tests. heroci uses the `docker` or `podman` command on the machine that runs the job
+(set `HERO_CONTAINER_ENGINE` to pick one).
+
+```yaml
+jobs:
+  test:
+    matrix: { go: ["1.26", "1.27"] }
+    container: golang:${HERO_MATRIX_GO}   # optional: steps run in this image
+    services:
+      db:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: test }
+        ports: [5432]
+        health: pg_isready -U postgres     # run inside the service until it exits 0
+    steps:
+      - run: go test ./...                 # DATABASE_URL built from the variables below
+        env: { DATABASE_URL: "postgres://postgres:test@$HERO_SERVICE_DB_HOST:$HERO_SERVICE_DB_PORT/postgres" }
+```
+
+- Each service gets `HERO_SERVICE_<NAME>_HOST` and `HERO_SERVICE_<NAME>_PORT` (and
+  `_PORT_<n>` for each port).
+  - With `container:`, steps reach a service by its name on its own port.
+  - Without it, steps run on the host and reach the service on `127.0.0.1`, on a port the
+    engine picked. Only the listed `ports` are published there.
+- The checkout is mounted at the same path, and steps run as heroci's own user, so the
+  files they write stay heroci's.
+- Only the variables heroci and hero.yml set (and the job's secrets) go into the
+  container. The host's `PATH` and `HOME` do not.
+- Everything is removed when the job ends, including when it fails or is cancelled. If
+  heroci stops without cleaning up, the server removes what is left the next time it
+  starts. Everything heroci creates has the label `dev.heroci.owner`.
+- An image name can use the job's variables, so a matrix can choose the image.
+- Service health checks wait up to 2 minutes.
+
 ## Deploys
 
 `deploy:` lists environments to deploy to after the jobs succeed, with health checks, rollback and optional approval (`approval: required`). The deploy page explains them.

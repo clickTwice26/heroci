@@ -1,7 +1,7 @@
 # HANDOFF.md — where heroci stands, for the next session
 
 Read this first, then `CLAUDE.md`/`AGENTS.md`, then `PLAN.md` §17 (roadmap).
-Updated: 2026-12-18, after M8 part 1 merged (PR #9).
+Updated: 2026-12-18, after M8 part 2 (approvals, containers).
 
 ## State
 
@@ -10,7 +10,7 @@ Updated: 2026-12-18, after M8 part 1 merged (PR #9).
 | M0 Foundation · M1 Local engine · M2 Server core · M3 CLI ↔ server | merged |
 | M4 Safe deploys · M5 GitHub · M6 Docs + MCP | merged (PR #6 for M6) |
 | M7 Install, secrets, upgrades | merged (PR #7) |
-| **M8 Parity I** | **in progress.** Part 1 merged (PR #9): step skipping, concurrency groups, manual inputs, schedules, cache, artifacts. Left: approvals, services and containers, agents (mTLS) with labels |
+| **M8 Parity I** | **in progress.** Part 1 merged (PR #9): step skipping, concurrency groups, manual inputs, schedules, cache, artifacts. Part 2 (branch `feat/m8-approvals`): deploy approvals, job containers and services. Left: agents (mTLS) with labels |
 
 `main` is clean; every check passes: `make check`, `go test ./test/e2e/ ./test/chaos/`,
 and cross builds for darwin, windows, linux/arm64 and freebsd.
@@ -42,7 +42,7 @@ and cross builds for darwin, windows, linux/arm64 and freebsd.
 - Dependencies need an ADR; the existing ones are 0001–0006. **The next free number is 0007.**
 - Error codes are `HERO-Exxxx` in `internal/errcode/codes.go`. Each code gets `{Code, Title, Help}`.
   Read them with `errcode.Of(err)`; there is no `errcode.Is`. Ranges in use go up to E6xxx
-  (secrets E600x, backup E6101, upgrade E6201). M8 added E1301 (run inputs).
+  (secrets E600x, backup E6101, upgrade E6201). M8 added E1301 (run inputs), E2101 (container engine), E4007/E4008 (approvals).
 - CLI commands are registered in `(a *App) commands()` in `internal/cli/cli.go`, one file per command.
   Helpers: `app.newFlags`, `parseFlags`, `addRemoteFlags` (`--server`, `--json`), `remote.connect`.
 - New `hero.yml`/`server.yml` keys must also go into `internal/schema/*.schema.json` (a test checks it).
@@ -81,19 +81,26 @@ Already built in part 1 (see `docs/pipeline.md`, which documents every hero.yml 
 - server data dirs `skip/`, `cache/` and `artifacts/`, plus the scheduler loop (`internal/server/schedules.go`);
 - pull request runs use caches and skips but never save them (`runner.Options.CacheReadOnly`).
 
-Still to do, in this order:
-1. **Approvals:** `approval: required` on a deploy, then `hero approve <run> <env>` / `hero reject`.
-   It needs a deploy state "waiting for approval" in the store, an audit entry, and MCP
-   tools at the operate tier that only a human can confirm.
-2. **Services and containers:** `services:` and `container:` on a job, run with the docker
-   or podman CLI (no SDK dependency). Health-wait each service, and always clean up.
-3. **Agents (mTLS) with labels:** `hero agent`, and `runs_on` labels matched by the controller.
-   This is the biggest piece; it may deserve its own PR.
+Built in part 2 (PR for `feat/m8-approvals`):
+- **Approvals:** `approval: required` / `approval_timeout` on a deploy; table `approvals`
+  (migration 0009), decided once, kept across retries; the worker waits in
+  `internal/worker/approvals.go`; API `approvals.list` / `approvals.decide`; CLI
+  `hero approvals|approve|reject`; MCP has only the read tool `list_approvals` (agents
+  cannot approve, on purpose).
+- **Containers and services:** package `internal/container` drives the docker or podman CLI
+  (values go through the environment, never argv); `runner/containers.go` starts the
+  network, services (health-waited) and job container, runs steps with `docker exec`, and
+  always cleans up; the server removes leftovers at start (owner label per data dir).
+  `HERO_TEST_CONTAINERS=1` runs the real-engine test.
+
+Still to do:
+1. **Agents (mTLS) with labels:** `hero agent`, and `runs_on` labels matched by the controller.
+   This is the biggest piece; it deserves its own PR (part 3).
 
 Design references: PLAN §4.2 (controller ↔ agents mTLS), §7 (GitHub Actions parity),
 §5 (reliability rules every new state machine must follow) and `RELIABILITY.md`.
 
 ## Starting prompt for a new session
 
-> Read HANDOFF.md, CLAUDE.md and PLAN.md, then continue M8 (approvals next) on a new branch. Commit small,
+> Read HANDOFF.md, CLAUDE.md and PLAN.md, then continue M8 (agents next) on a new branch. Commit small,
 > merge the PR into main without waiting for CI, and update HANDOFF.md when you finish.
