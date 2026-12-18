@@ -39,6 +39,10 @@ type Options struct {
 	// neither caches nor step fingerprints. Pull request runs use it, so a
 	// pull request cannot plant a cache or a skip that other branches use.
 	CacheReadOnly bool
+	// ArtifactDir keeps this run's artifacts (artifacts.RunDir). Empty:
+	// artifacts are not kept, as on your computer, where the files stay
+	// in your checkout anyway.
+	ArtifactDir string
 }
 
 // runJob runs the steps of one job in order and returns its status.

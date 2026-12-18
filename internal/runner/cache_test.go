@@ -105,3 +105,27 @@ func TestReadOnlyCacheIsNeverSaved(t *testing.T) {
 		t.Errorf("read-only cache saved: %v", entries)
 	}
 }
+
+func TestArtifactsKeptByWhen(t *testing.T) {
+	for _, tt := range []struct {
+		when, run string
+		kept      bool
+	}{
+		{"success", "true", true},
+		{"success", "false", false},
+		{"failure", "false", true},
+		{"always", "false", true},
+	} {
+		var out bytes.Buffer
+		opts := testOptions(t, &out)
+		opts.ArtifactDir = t.TempDir()
+		job := &pipeline.Job{ID: "build", Name: "build", Timeout: 10 * time.Second,
+			Artifacts: &pipeline.Artifacts{Paths: []string{"out.txt"}, When: tt.when, Retention: time.Hour},
+			Steps:     []pipeline.Step{step("make", "echo hi > out.txt; "+tt.run)}}
+		Run(context.Background(), &pipeline.Plan{Jobs: []*pipeline.Job{job}}, opts)
+		_, err := os.Stat(filepath.Join(opts.ArtifactDir, "build.tar.gz"))
+		if (err == nil) != tt.kept {
+			t.Errorf("when=%s, step %s: kept=%v, want %v\n%s", tt.when, tt.run, err == nil, tt.kept, out.String())
+		}
+	}
+}
