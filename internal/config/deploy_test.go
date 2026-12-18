@@ -70,3 +70,10 @@ func TestDeployValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestDeployApprovalRule(t *testing.T) {
+	_, err := Parse([]byte("version: 1\njobs:\n  a:\n    steps: [{run: x}]\ndeploy:\n  prod:\n    provider: script\n    approval: maybe\n    script: {activate: x, rollback: y}\n"))
+	if err == nil || !strings.Contains(err.Error(), `must be "required"`) {
+		t.Errorf("error = %v", err)
+	}
+}

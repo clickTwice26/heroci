@@ -171,6 +171,8 @@
         "timeout": { "$ref": "#/$defs/duration", "description": "The whole deploy. Default 30m." },
         "health": { "$ref": "#/$defs/health" },
         "secrets": { "$ref": "#/$defs/secrets", "description": "Secrets the deploy commands get as environment variables." },
+        "approval": { "const": "required", "description": "Wait, after the jobs, until a person runs hero approve <run> (or hero reject). AI agents cannot approve." },
+        "approval_timeout": { "$ref": "#/$defs/duration", "description": "How long to wait for an approval. Default 24h; then the deploy is not done and the run fails." },
         "files": { "type": "array", "items": { "type": "string" }, "description": "release: paths in the repository copied into each release." },
         "to": { "type": "string", "description": "release: absolute directory holding releases/ and the current symlink." },
         "migrate": { "type": "string", "description": "Command run in the new release before it goes live." },

@@ -129,6 +129,10 @@ type Deploy struct {
 	Timeout  Duration `yaml:"timeout"`  // whole deploy, health checks included (default 30m)
 	Health   *Health  `yaml:"health"`   // must pass, or the deploy is rolled back
 	Secrets  []string `yaml:"secrets"`  // names given to the deploy commands
+	// Approval "required" makes the run wait, after its jobs, until a
+	// person runs `hero approve` (or `hero reject`).
+	Approval        string   `yaml:"approval"`
+	ApprovalTimeout Duration `yaml:"approval_timeout"` // how long to wait (default 24h); then the deploy is not done
 
 	// release provider: atomic symlink releases.
 	Files   []string `yaml:"files"`   // paths in the repository, copied into each release
