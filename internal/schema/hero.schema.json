@@ -194,7 +194,7 @@
       "properties": {
         "needs": { "type": "array", "items": { "type": "string" }, "description": "Jobs that must succeed first. Default: every job." },
         "when": { "$ref": "#/$defs/expression", "description": "Deploy only when this is true, such as branch == 'main'." },
-        "provider": { "enum": ["release", "script", "ssh", "docker"] },
+        "provider": { "enum": ["release", "script", "ssh", "docker", "compose"] },
         "timeout": { "$ref": "#/$defs/duration", "description": "The whole deploy. Default 30m." },
         "health": { "$ref": "#/$defs/health" },
         "secrets": { "$ref": "#/$defs/secrets", "description": "Secrets the deploy commands get as environment variables." },
@@ -242,6 +242,16 @@
             "env": { "$ref": "#/$defs/env" },
             "volumes": { "type": "array", "items": { "type": "string" }, "description": "e.g. /srv/data:/data" },
             "network": { "type": "string" }
+          }
+        },
+        "compose": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["project"],
+          "description": "compose provider: docker compose (or podman compose) up. The files see HERO_RELEASE and HERO_SHA; each release's files are kept for rollback.",
+          "properties": {
+            "project": { "type": "string", "description": "Compose project name." },
+            "files": { "type": "array", "items": { "type": "string" }, "description": "Compose files in the repository. Default [compose.yaml]." }
           }
         }
       }

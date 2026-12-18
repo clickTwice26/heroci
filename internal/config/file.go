@@ -176,6 +176,17 @@ type Deploy struct {
 	SSH *SSH `yaml:"ssh"`
 	// docker provider: build an image per release, replace the container.
 	Docker *Docker `yaml:"docker"`
+	// compose provider: docker compose / podman compose stacks.
+	Compose *Compose `yaml:"compose"`
+}
+
+// Compose holds the compose provider's settings. The compose files see
+// HERO_RELEASE and HERO_SHA, so images can be tagged per release
+// (image: app:${HERO_RELEASE}). Each release's files are kept, so rolling
+// back brings up exactly what ran before.
+type Compose struct {
+	Project string   `yaml:"project"` // compose project name (required)
+	Files   []string `yaml:"files"`   // in the repository; default [compose.yaml]
 }
 
 // Docker holds the docker provider's settings. Each release is built as

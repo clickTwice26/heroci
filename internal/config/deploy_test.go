@@ -114,3 +114,20 @@ func TestDockerProviderRules(t *testing.T) {
 		}
 	}
 }
+
+func TestComposeProviderRules(t *testing.T) {
+	base := "version: 1\njobs:\n  a:\n    steps: [{run: x}]\ndeploy:\n  prod:\n    provider: compose\n"
+	if _, err := Parse([]byte(base + "    compose: {project: shop, files: [deploy/compose.yaml]}\n")); err != nil {
+		t.Fatalf("valid compose deploy: %v", err)
+	}
+	for _, tt := range []struct{ yaml, want string }{
+		{"", "needs `compose.project`"},
+		{"    compose: {project: Shop}\n", "needs `compose.project`"},
+		{"    compose: {project: shop, files: [/etc/passwd]}\n", "inside the repository"},
+	} {
+		_, err := Parse([]byte(base + tt.yaml))
+		if err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%q: error %v, want %q", tt.yaml, err, tt.want)
+		}
+	}
+}

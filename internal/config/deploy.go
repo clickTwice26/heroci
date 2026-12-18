@@ -16,10 +16,11 @@ const (
 	ProviderScript  = "script"
 	ProviderSSH     = "ssh"
 	ProviderDocker  = "docker"
+	ProviderCompose = "compose"
 )
 
 // providers lists the providers for messages.
-var providers = []string{ProviderRelease, ProviderScript, ProviderSSH, ProviderDocker}
+var providers = []string{ProviderRelease, ProviderScript, ProviderSSH, ProviderDocker, ProviderCompose}
 
 // imageRef is a lowercase image repository, as docker requires.
 var imageRef = regexp.MustCompile(`^[a-z0-9][a-z0-9._/:-]*[a-z0-9]$`)
@@ -75,6 +76,8 @@ func (c *checker) checkDeploy(f *File, env string) {
 		c.checkSSH(at(p, "ssh"), d.SSH)
 	case ProviderDocker:
 		c.checkDocker(at(p, "docker"), d.Docker)
+	case ProviderCompose:
+		c.checkCompose(at(p, "compose"), d.Compose)
 	case "":
 		c.add(errcode.ConfigInvalid, at(p, "provider"), "is required: one of %s", strings.Join(providers, ", "))
 	default:
@@ -85,7 +88,7 @@ func (c *checker) checkDeploy(f *File, env string) {
 // checkProviderBlocks refuses a provider's block under another provider,
 // which would be silently ignored.
 func (c *checker) checkProviderBlocks(p []string, d *Deploy) {
-	blocks := map[string]bool{ProviderScript: d.Script != nil, ProviderSSH: d.SSH != nil, ProviderDocker: d.Docker != nil}
+	blocks := map[string]bool{ProviderScript: d.Script != nil, ProviderSSH: d.SSH != nil, ProviderDocker: d.Docker != nil, ProviderCompose: d.Compose != nil}
 	for _, name := range sortedKeys(blocks) {
 		if blocks[name] && d.Provider != name {
 			c.add(errcode.ConfigInvalid, at(p, name), "only the %s provider uses `%s:`", name, name)
@@ -183,3 +186,18 @@ func insideRepo(file string) bool {
 	clean := path.Clean(filepath.ToSlash(file))
 	return !path.IsAbs(clean) && clean != ".." && !strings.HasPrefix(clean, "../")
 }
+
+func (c *checker) checkCompose(p []string, d *Compose) {
+	if d == nil || !composeProject.MatchString(d.Project) {
+		c.add(errcode.ConfigInvalid, p, "the compose provider needs `compose.project`: lowercase letters, digits, '-' and '_'")
+		return
+	}
+	for i, f := range d.Files {
+		if !insideRepo(f) {
+			c.add(errcode.ConfigInvalid, at(p, "files", fmt.Sprintf("[%d]", i)), "%q must be a path inside the repository", f)
+		}
+	}
+}
+
+// composeProject is what compose accepts as a project name.
+var composeProject = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
