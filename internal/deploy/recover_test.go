@@ -28,7 +28,7 @@ func (e *engineEnv) crashedDeploy(release Release, steps ...string) store.Deploy
 			e.t.Fatal(err)
 		}
 		if s == stepActivate { // it went live before the crash
-			p := newProvider(e.settings(), shell{env: e.engine.Env, out: io.Discard})
+			p := newProvider(e.settings(), shell{env: e.engine.Env, out: io.Discard}, "")
 			release.ID = d.Release
 			if _, err := p.Prepare(ctx, release); err != nil {
 				e.t.Fatal(err)

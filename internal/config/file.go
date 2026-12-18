@@ -172,6 +172,56 @@ type Deploy struct {
 
 	// script provider: your own commands, with heroci's lock, health check and rollback.
 	Script *Script `yaml:"script"`
+	// ssh provider: release-style deploys (files, to, restart, keep) on other hosts.
+	SSH *SSH `yaml:"ssh"`
+	// docker provider: build an image per release, replace the container.
+	Docker *Docker `yaml:"docker"`
+	// compose provider: docker compose / podman compose stacks.
+	Compose *Compose `yaml:"compose"`
+	// kubernetes provider: kubectl apply, then wait for the rollouts.
+	Kubernetes *Kubernetes `yaml:"kubernetes"`
+}
+
+// Kubernetes holds the kubernetes provider's settings. ${HERO_RELEASE}
+// and ${HERO_SHA} in the manifests are replaced; nothing else is.
+type Kubernetes struct {
+	Manifests   []string `yaml:"manifests"`    // YAML files or folders in the repository
+	Kustomize   string   `yaml:"kustomize"`    // or: a kustomization folder in the repository
+	Namespace   string   `yaml:"namespace"`    // default: the kubeconfig's
+	Context     string   `yaml:"context"`      // kubeconfig context; default: the current one
+	Wait        []string `yaml:"wait"`         // e.g. deployment/web; default: every Deployment, StatefulSet and DaemonSet
+	WaitTimeout Duration `yaml:"wait_timeout"` // for each rollout; default 5m
+}
+
+// Compose holds the compose provider's settings. The compose files see
+// HERO_RELEASE and HERO_SHA, so images can be tagged per release
+// (image: app:${HERO_RELEASE}). Each release's files are kept, so rolling
+// back brings up exactly what ran before.
+type Compose struct {
+	Project string   `yaml:"project"` // compose project name (required)
+	Files   []string `yaml:"files"`   // in the repository; default [compose.yaml]
+}
+
+// Docker holds the docker provider's settings. Each release is built as
+// <image>:<release ID>, so rolling back runs an image that already exists.
+type Docker struct {
+	Name       string            `yaml:"name"`       // container name (required)
+	Image      string            `yaml:"image"`      // image repository; default hero/<name>
+	Context    string            `yaml:"context"`    // build context in the repository; default "."
+	Dockerfile string            `yaml:"dockerfile"` // relative to the repository; default <context>/Dockerfile
+	Ports      []string          `yaml:"ports"`      // published, e.g. "127.0.0.1:8080:8080"
+	Env        map[string]string `yaml:"env"`        // container environment (secrets: use the deploy's secrets:)
+	Volumes    []string          `yaml:"volumes"`    // e.g. "/srv/data:/data"
+	Network    string            `yaml:"network"`
+}
+
+// SSH holds the hosts of the ssh provider. heroci uses the ssh command
+// of the server's hero user, with its keys and known_hosts.
+type SSH struct {
+	Hosts        []string `yaml:"hosts"`         // "user@host" or "user@host:port"
+	Batch        int      `yaml:"batch"`         // hosts switched at a time; 0: all at once
+	Check        string   `yaml:"check"`         // run on each host after its switch, until it exits 0
+	CheckTimeout Duration `yaml:"check_timeout"` // default 60s; then the deploy rolls back
 }
 
 // Script holds the commands of the script provider. Each runs with

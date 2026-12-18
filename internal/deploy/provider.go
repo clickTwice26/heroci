@@ -1,8 +1,12 @@
 package deploy
 
 import (
+	"bytes"
 	"context"
+	"fmt"
 	"io"
+	"os/exec"
+	"strings"
 	"time"
 
 	"github.com/clickTwice26/heroci/internal/runner"
@@ -37,6 +41,37 @@ const maxCommand = 2 * time.Hour
 type shell struct {
 	env []string  // complete environment
 	out io.Writer // the run's log
+}
+
+// exec runs a program with arguments, no shell: values from hero.yml
+// never need quoting.
+func (s shell) exec(ctx context.Context, dir string, argv ...string) error {
+	return s.execWith(ctx, nil, dir, nil, argv...)
+}
+
+// execWith is exec with stdin and more environment variables.
+func (s shell) execWith(ctx context.Context, stdin io.Reader, dir string, extraEnv []string, argv ...string) error {
+	return runner.Exec(ctx, runner.Command{
+		Stdin:   stdin,
+		Script:  strings.Join(argv, " "), // for messages only; Args is what runs
+		Args:    argv,
+		Dir:     dir,
+		Env:     append(append([]string(nil), s.env...), extraEnv...),
+		Timeout: maxCommand,
+		Output:  s.out,
+	})
+}
+
+// output runs a program and returns what it printed on stdout.
+func (s shell) output(ctx context.Context, argv ...string) (string, error) {
+	var stdout, stderr bytes.Buffer
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd.Env = s.env
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("%s: %w: %s", strings.Join(argv, " "), err, strings.TrimSpace(stderr.String()))
+	}
+	return stdout.String(), nil
 }
 
 func (s shell) run(ctx context.Context, script, dir string, extraEnv ...string) error {

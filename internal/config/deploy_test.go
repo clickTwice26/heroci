@@ -77,3 +77,75 @@ func TestDeployApprovalRule(t *testing.T) {
 		t.Errorf("error = %v", err)
 	}
 }
+
+func TestSSHProviderRules(t *testing.T) {
+	base := "version: 1\njobs:\n  a:\n    steps: [{run: x}]\ndeploy:\n  prod:\n    provider: ssh\n    files: [bin/app]\n    to: /srv/app\n"
+	if _, err := Parse([]byte(base + "    ssh: {hosts: [deploy@web1.example.com, 'web2:2222'], batch: 1, check: curl -fsS localhost/health}\n")); err != nil {
+		t.Fatalf("valid ssh deploy: %v", err)
+	}
+	for _, tt := range []struct{ yaml, want string }{
+		{"", "needs `ssh.hosts`"},
+		{"    ssh: {hosts: ['-oProxyCommand=evil']}\n", "is not user@host"},
+		{"    ssh: {hosts: [a], batch: -1}\n", "must be positive"},
+		{"    ssh: {hosts: [a]}\n    script: {activate: x, rollback: y}\n", "only the script provider"},
+	} {
+		_, err := Parse([]byte(base + tt.yaml))
+		if err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%q: error %v, want %q", tt.yaml, err, tt.want)
+		}
+	}
+}
+
+func TestDockerProviderRules(t *testing.T) {
+	base := "version: 1\njobs:\n  a:\n    steps: [{run: x}]\ndeploy:\n  prod:\n    provider: docker\n"
+	if _, err := Parse([]byte(base + "    docker: {name: web, image: ghcr.io/acme/web, ports: ['127.0.0.1:8080:8080'], env: {MODE: prod}}\n")); err != nil {
+		t.Fatalf("valid docker deploy: %v", err)
+	}
+	for _, tt := range []struct{ yaml, want string }{
+		{"", "needs `docker.name`"},
+		{"    docker: {name: web, image: Web}\n", "lowercase image name"},
+		{"    docker: {name: web, image: 'localhost:5000/web:latest'}\n", "without a tag"},
+		{"    docker: {name: web, context: ../other}\n", "inside the repository"},
+		{"    docker: {name: web, volumes: ['--privileged']}\n", "may not start with '-'"},
+	} {
+		_, err := Parse([]byte(base + tt.yaml))
+		if err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%q: error %v, want %q", tt.yaml, err, tt.want)
+		}
+	}
+}
+
+func TestComposeProviderRules(t *testing.T) {
+	base := "version: 1\njobs:\n  a:\n    steps: [{run: x}]\ndeploy:\n  prod:\n    provider: compose\n"
+	if _, err := Parse([]byte(base + "    compose: {project: shop, files: [deploy/compose.yaml]}\n")); err != nil {
+		t.Fatalf("valid compose deploy: %v", err)
+	}
+	for _, tt := range []struct{ yaml, want string }{
+		{"", "needs `compose.project`"},
+		{"    compose: {project: Shop}\n", "needs `compose.project`"},
+		{"    compose: {project: shop, files: [/etc/passwd]}\n", "inside the repository"},
+	} {
+		_, err := Parse([]byte(base + tt.yaml))
+		if err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%q: error %v, want %q", tt.yaml, err, tt.want)
+		}
+	}
+}
+
+func TestKubernetesProviderRules(t *testing.T) {
+	base := "version: 1\njobs:\n  a:\n    steps: [{run: x}]\ndeploy:\n  prod:\n    provider: kubernetes\n"
+	if _, err := Parse([]byte(base + "    kubernetes: {manifests: [k8s/], namespace: shop, wait: [deployment/web]}\n")); err != nil {
+		t.Fatalf("valid kubernetes deploy: %v", err)
+	}
+	for _, tt := range []struct{ yaml, want string }{
+		{"", "either `kubernetes.manifests` or `kubernetes.kustomize`"},
+		{"    kubernetes: {manifests: [a.yaml], kustomize: k}\n", "either"},
+		{"    kubernetes: {kustomize: ../x}\n", "inside the repository"},
+		{"    kubernetes: {kustomize: k, wait: [pod/x]}\n", "is not kind/name"},
+	} {
+		_, err := Parse([]byte(base + tt.yaml))
+		if err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%q: error %v, want %q", tt.yaml, err, tt.want)
+		}
+	}
+}

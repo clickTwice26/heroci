@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
+	"path/filepath"
 	"time"
 
 	"github.com/clickTwice26/heroci/internal/config"
@@ -35,6 +37,9 @@ type Engine struct {
 	DB          *store.DB
 	Env         []string // environment for deploy commands; never the daemon's own
 	MaxFailures int      // circuit breaker: automatic deploys pause after this many failures in a row
+	// StateDir keeps what providers need to roll back without a checkout
+	// (rendered manifests, compose files), one folder per environment.
+	StateDir string
 
 	lockPoll time.Duration // how often to look whether the deploy lock is free; tests shorten it
 }
@@ -96,7 +101,7 @@ func (e *Engine) Deploy(ctx context.Context, req Request, log *runner.Log) (Outc
 	log.Printf(prefix, "deploy %d: release %s of %s", d.ID, d.Release, req.SHA)
 	env := e.env(req)
 	j := &job{engine: e, deploy: d, log: log, prefix: prefix, env: env,
-		provider: newProvider(req.Config, shell{env: env, out: log.Writer(prefix)})}
+		provider: newProvider(req.Config, shell{env: env, out: log.Writer(prefix)}, e.stateDir(req.Repo, req.Env))}
 	state, reason := j.run(ctx, req)
 
 	// Record the outcome even if ctx is done: the lock must be released.
@@ -165,13 +170,30 @@ func (e *Engine) maxFailures() int {
 	return defaultMaxFailures
 }
 
-func newProvider(c *config.Deploy, sh shell) Provider {
-	if c.Provider == config.ProviderScript {
-		return &scriptProvider{script: *c.Script, sh: sh}
+// stateDir is the environment's own folder under StateDir.
+func (e *Engine) stateDir(repo, env string) string {
+	if e.StateDir == "" {
+		return ""
 	}
+	return filepath.Join(e.StateDir, url.PathEscape(repo), env)
+}
+
+func newProvider(c *config.Deploy, sh shell, state string) Provider {
 	keep := c.Keep
 	if keep <= 0 {
 		keep = defaultKeep
+	}
+	switch c.Provider {
+	case config.ProviderScript:
+		return &scriptProvider{script: *c.Script, sh: sh}
+	case config.ProviderSSH:
+		return newSSHProvider(c, sh, keep)
+	case config.ProviderDocker:
+		return newDockerProvider(c, sh, keep)
+	case config.ProviderCompose:
+		return newComposeProvider(c, sh, state, keep)
+	case config.ProviderK8s:
+		return newKubernetesProvider(c, sh, state, keep)
 	}
 	return &releaseProvider{to: c.To, files: c.Files, restart: c.Restart, keep: keep, sh: sh}
 }

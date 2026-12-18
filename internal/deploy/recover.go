@@ -48,6 +48,6 @@ func (e *Engine) recoverOne(ctx context.Context, d store.Deploy, out io.Writer) 
 	}
 	ctx, cancel := context.WithTimeout(ctx, rollbackTimeout)
 	defer cancel()
-	p := newProvider(&settings, shell{env: e.Env, out: out})
+	p := newProvider(&settings, shell{env: e.Env, out: out}, e.stateDir(d.Repo, d.Env))
 	return rollbackTo(ctx, e.DB, d, p, "heroci stopped while the release was going live")
 }
