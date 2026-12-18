@@ -79,6 +79,28 @@ hero run --remote --input target=eu --input level=full
 - Runs started by a push or a pull request get the defaults.
 - `hero rerun` keeps the inputs of the run it repeats.
 
+## Schedules
+
+`on.schedule` runs the pipeline at set times, on the repository's **default branch**:
+
+```yaml
+on:
+  schedule: ["0 3 * * *", "@weekly"]   # 03:00 UTC every day, and Sunday midnight
+```
+
+- Each schedule has five fields: minute, hour, day of the month, month and day of the week
+  (0 or 7 is Sunday).
+- Each field takes `*`, a number, a range (`1-5`), a list (`1,15`) and steps (`*/15`).
+- `@hourly`, `@daily`, `@weekly`, `@monthly` and `@yearly` work too.
+- Times are **UTC**, so daylight saving time never moves a run.
+- Runs have the event `schedule`, so `if: event == 'schedule'` picks out nightly-only steps.
+- The server reads `on.schedule` from the default branch. A change to it counts once the
+  server has fetched that branch, which happens on every push it builds.
+- If the server was down when a schedule should have fired, the missed time runs **once** at
+  the next start, looking back a week at most.
+- A newly added repository starts counting from the moment the server first sees it.
+- `hero run` on your computer ignores schedules.
+
 ## Conditions
 
 `if:` takes a small expression. It runs no code. You can use:
@@ -86,7 +108,7 @@ hero run --remote --input target=eu --input level=full
 - `'strings'`, `true` and `false`.
 
 The names it knows:
-- `event`, `branch` and `sha`;
+- `event` (`push`, `pull_request`, `manual` or `schedule`), `branch` and `sha`;
 - in jobs and steps, also `job`, `matrix.<key>` and `inputs.<name>`.
 
 The functions:
