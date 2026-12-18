@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/clickTwice26/heroci/internal/config"
@@ -61,15 +62,25 @@ func (p *dockerProvider) Rollback(ctx context.Context, to Release) error {
 // replace removes the running container and starts one from the
 // release's image, with the same name.
 func (p *dockerProvider) replace(ctx context.Context, id string) error {
-	// Fails when there is no container yet; a real problem shows up in run.
-	_ = p.sh.exec(ctx, "", p.bin, "rm", "--force", p.cfg.Name)
-	return p.sh.exec(ctx, "", p.runArgs(id)...)
+	return p.start(ctx, id, p.cfg.Name, p.cfg.Ports)
 }
 
-func (p *dockerProvider) runArgs(id string) []string {
-	args := []string{p.bin, "run", "--detach", "--name", p.cfg.Name, "--restart", "unless-stopped",
+// StartSlot runs a release in a slot's own container, <name>-<slot>,
+// published on the slot's address. The other slot keeps running.
+func (p *dockerProvider) StartSlot(ctx context.Context, r Release, s slot) error {
+	return p.start(ctx, r.ID, p.cfg.Name+"-"+s.Name, []string{s.Addr + ":" + strconv.Itoa(p.cfg.Port)})
+}
+
+func (p *dockerProvider) start(ctx context.Context, id, name string, ports []string) error {
+	// Fails when there is no container yet; a real problem shows up in run.
+	_ = p.sh.exec(ctx, "", p.bin, "rm", "--force", name)
+	return p.sh.exec(ctx, "", p.runArgs(id, name, ports)...)
+}
+
+func (p *dockerProvider) runArgs(id, name string, ports []string) []string {
+	args := []string{p.bin, "run", "--detach", "--name", name, "--restart", "unless-stopped",
 		"--label", releaseLabel + "=" + id}
-	for _, port := range p.cfg.Ports {
+	for _, port := range ports {
 		args = append(args, "--publish", port)
 	}
 	for _, v := range p.cfg.Volumes {

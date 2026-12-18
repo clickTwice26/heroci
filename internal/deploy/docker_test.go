@@ -73,3 +73,19 @@ func TestDockerProvider(t *testing.T) {
 		}
 	}
 }
+
+func TestDockerStartSlot(t *testing.T) {
+	bin, log := fakeDocker(t)
+	c := &config.Deploy{Provider: config.ProviderDocker, Docker: &config.Docker{Name: "web", Port: 8080}}
+	p := newDockerProvider(c, shell{out: &bytes.Buffer{}}, 1)
+	p.bin = bin
+	if err := p.StartSlot(context.Background(), Release{ID: "00000002-b"}, slot{"green", "127.0.0.1:8082"}); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(log)
+	for _, want := range []string{"rm --force web-green", "run --detach --name web-green --restart unless-stopped --label dev.heroci.release=00000002-b --publish 127.0.0.1:8082:8080 hero/web:00000002-b"} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("no call %q in:\n%s", want, data)
+		}
+	}
+}

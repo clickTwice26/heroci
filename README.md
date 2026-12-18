@@ -11,8 +11,9 @@ and deploys it safely with automatic rollback. You control it from your laptop w
 > M6 (docs and MCP for AI agents) and M7 (install, secrets, backups, upgrades). M8 (GitHub
 > Actions parity) is done: step skipping, concurrency groups, manual inputs, schedules,
 > cache, artifacts, deploy approvals, job containers and services, and build agents
-> (mTLS, runs_on labels). M9 (every backend) is in progress: ssh, docker, compose and
-> kubernetes deploys are done.
+> (mTLS, runs_on labels). M9 (every backend) is done: ssh, docker, compose, kubernetes,
+> helm, nomad and plugin deploys, and zero-downtime blue-green and canary rollouts through
+> Caddy, nginx, HAProxy or Traefik.
 > Nothing here is ready for production yet. See [PLAN.md](PLAN.md) for the full design and roadmap.
 
 ## Why

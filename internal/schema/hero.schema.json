@@ -194,9 +194,36 @@
       "properties": {
         "needs": { "type": "array", "items": { "type": "string" }, "description": "Jobs that must succeed first. Default: every job." },
         "when": { "$ref": "#/$defs/expression", "description": "Deploy only when this is true, such as branch == 'main'." },
-        "provider": { "enum": ["release", "script", "ssh", "docker", "compose", "kubernetes"] },
+        "provider": { "enum": ["release", "script", "ssh", "docker", "compose", "kubernetes", "helm", "nomad", "plugin"] },
         "timeout": { "$ref": "#/$defs/duration", "description": "The whole deploy. Default 30m." },
         "health": { "$ref": "#/$defs/health" },
+        "strategy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "blue", "green", "proxy"],
+          "description": "Zero-downtime rollout (docker and script providers): the new release starts in the idle slot, passes the health check (aim it at ${HERO_UPSTREAM}), then the proxy moves the traffic. The old slot stays up for instant rollback.",
+          "properties": {
+            "type": { "enum": ["blue_green", "canary"] },
+            "blue": { "type": "string", "description": "host:port the blue slot listens on, e.g. 127.0.0.1:8081." },
+            "green": { "type": "string", "description": "host:port the green slot listens on, e.g. 127.0.0.1:8082." },
+            "steps": { "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 99 }, "description": "canary: percent of traffic to the new release, in order. Default [10, 50]." },
+            "step_time": { "$ref": "#/$defs/duration", "description": "canary: how long each step is watched. Default 1m." },
+            "proxy": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["type"],
+              "properties": {
+                "type": { "enum": ["caddy", "nginx", "haproxy", "traefik"] },
+                "admin": { "type": "string", "description": "caddy: admin API address. Default http://127.0.0.1:2019." },
+                "id": { "type": "string", "description": "caddy: the @id of your reverse_proxy handler." },
+                "file": { "type": "string", "description": "nginx, haproxy, traefik: absolute path of the file heroci owns and rewrites." },
+                "name": { "type": "string", "description": "nginx upstream, haproxy backend or traefik service name." },
+                "check": { "type": "string", "description": "nginx, haproxy: command testing the new file, e.g. nginx -t." },
+                "reload": { "type": "string", "description": "nginx, haproxy: command loading the new file." }
+              }
+            }
+          }
+        },
         "secrets": { "$ref": "#/$defs/secrets", "description": "Secrets the deploy commands get as environment variables." },
         "approval": { "const": "required", "description": "Wait, after the jobs, until a person runs hero approve <run> (or hero reject). AI agents cannot approve." },
         "approval_timeout": { "$ref": "#/$defs/duration", "description": "How long to wait for an approval. Default 24h; then the deploy is not done and the run fails." },
@@ -241,7 +268,8 @@
             "ports": { "type": "array", "items": { "type": "string" }, "description": "Published ports, e.g. 127.0.0.1:8080:8080." },
             "env": { "$ref": "#/$defs/env" },
             "volumes": { "type": "array", "items": { "type": "string" }, "description": "e.g. /srv/data:/data" },
-            "network": { "type": "string" }
+            "network": { "type": "string" },
+            "port": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "With a strategy: the port the app listens on in the container." }
           }
         },
         "compose": {
@@ -265,6 +293,43 @@
             "context": { "type": "string", "description": "kubeconfig context. Default: the current one." },
             "wait": { "type": "array", "items": { "type": "string", "pattern": "^(deployment|statefulset|daemonset)/" }, "description": "Workloads to wait for. Default: every Deployment, StatefulSet and DaemonSet in the manifests." },
             "wait_timeout": { "$ref": "#/$defs/duration", "description": "For each rollout. Default 5m." }
+          }
+        },
+        "helm": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["chart", "release"],
+          "description": "helm provider: helm upgrade --install --wait; rollback returns to the last good release's helm revision. hero.release and hero.sha are always set.",
+          "properties": {
+            "chart": { "type": "string", "description": "A chart folder in the repository, repo/name, or oci://..." },
+            "version": { "type": "string", "description": "Chart version, for a chart from a repository." },
+            "release": { "type": "string", "description": "Helm release name." },
+            "namespace": { "type": "string" },
+            "context": { "type": "string", "description": "kubeconfig context. Default: the current one." },
+            "values": { "type": "array", "items": { "type": "string" }, "description": "Values files in the repository." },
+            "set": { "type": "object", "additionalProperties": { "type": "string" }, "description": "--set-string values; ${HERO_RELEASE} and ${HERO_SHA} are replaced." },
+            "timeout": { "$ref": "#/$defs/duration", "description": "For the rollout. Default 5m." }
+          }
+        },
+        "nomad": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["job"],
+          "description": "nomad provider: nomad job run with the release's job file, kept for rollback. ${HERO_RELEASE} and ${HERO_SHA} are replaced. Uses NOMAD_ADDR and NOMAD_TOKEN.",
+          "properties": {
+            "job": { "type": "string", "description": "Job file in the repository." },
+            "namespace": { "type": "string" },
+            "region": { "type": "string" }
+          }
+        },
+        "plugin": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name"],
+          "description": "plugin provider: runs hero-provider-<name> from the server's PATH, speaking JSON on stdin and stdout (see docs/deploy.md).",
+          "properties": {
+            "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+            "with": { "type": "object", "description": "Settings passed to the plugin unchanged." }
           }
         }
       }

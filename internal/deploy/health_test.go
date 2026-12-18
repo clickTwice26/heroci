@@ -85,3 +85,19 @@ func TestHealthTCPAndCommand(t *testing.T) {
 		t.Error("command exit 3 was healthy")
 	}
 }
+
+func TestSlotHealthCheck(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln.Close() }()
+	h := &config.Health{TCP: config.UpstreamVar, Timeout: config.Duration(time.Second), StableFor: 1, Interval: config.Duration(time.Millisecond)}
+	if err := slotHealthCheck(h, "", nil, ln.Addr().String()).wait(context.Background()); err != nil {
+		t.Errorf("tcp check of the slot: %v", err)
+	}
+	cmd := &config.Health{Command: `test "$HERO_UPSTREAM" = 10.0.0.1:81`, Timeout: config.Duration(time.Second), StableFor: 1, Interval: config.Duration(time.Millisecond)}
+	if err := slotHealthCheck(cmd, t.TempDir(), []string{"PATH=" + os.Getenv("PATH")}, "10.0.0.1:81").wait(context.Background()); err != nil {
+		t.Errorf("command did not get HERO_UPSTREAM: %v", err)
+	}
+}

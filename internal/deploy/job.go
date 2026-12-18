@@ -53,7 +53,11 @@ func (j *job) run(ctx context.Context, req Request) (state, reason string) {
 	}
 	if req.Config.Health != nil {
 		err := j.step(ctx, stepVerify, func() error {
-			return newHealthCheck(req.Config.Health, dir, append(append([]string(nil), j.env...), release...)).wait(ctx)
+			env := append(append([]string(nil), j.env...), release...)
+			if u, ok := j.provider.(upstreamer); ok {
+				return slotHealthCheck(req.Config.Health, dir, env, u.Upstream()).wait(ctx)
+			}
+			return newHealthCheck(req.Config.Health, dir, env).wait(ctx)
 		})
 		if err != nil {
 			return j.rollback(ctx, "health check: "+err.Error())
@@ -63,6 +67,10 @@ func (j *job) run(ctx context.Context, req Request) (state, reason string) {
 	j.cleanup(ctx, r.ID)
 	return store.DeploySuccess, ""
 }
+
+// upstreamer is a provider that knows the address the live release
+// listens on (strategies); health checks aim ${HERO_UPSTREAM} at it.
+type upstreamer interface{ Upstream() string }
 
 // step journals a step, then runs it.
 func (j *job) step(ctx context.Context, name string, fn func() error) error {

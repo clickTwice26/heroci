@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/clickTwice26/heroci/internal/config"
@@ -47,6 +48,15 @@ func newHealthCheck(h *config.Health, dir string, env []string) healthCheck {
 	return c
 }
 
+// slotHealthCheck is the health check aimed at one slot: ${HERO_UPSTREAM}
+// in url and tcp becomes its address, and commands get HERO_UPSTREAM.
+func slotHealthCheck(h *config.Health, dir string, env []string, upstream string) healthCheck {
+	aimed := *h
+	aimed.URL = strings.ReplaceAll(h.URL, config.UpstreamVar, upstream)
+	aimed.TCP = strings.ReplaceAll(h.TCP, config.UpstreamVar, upstream)
+	return newHealthCheck(&aimed, dir, append(append([]string(nil), env...), "HERO_UPSTREAM="+upstream))
+}
+
 func orDefault(d config.Duration, def time.Duration) time.Duration {
 	if d > 0 {
 		return time.Duration(d)
@@ -82,6 +92,23 @@ func (c healthCheck) wait(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// watch probes for d and fails at the first failure: a canary must stay
+// healthy for the whole step, not just become healthy.
+func (c healthCheck) watch(ctx context.Context, d time.Duration) error {
+	until := time.Now().Add(d)
+	for {
+		if err := c.probe(ctx); err != nil {
+			return fmt.Errorf("became unhealthy: %w", err)
+		}
+		if !time.Now().Before(until) {
+			return nil
+		}
+		if err := sleep(ctx, min(c.interval, time.Until(until))); err != nil {
+			return err
+		}
+	}
 }
 
 func httpProbe(url string) probe {

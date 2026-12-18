@@ -149,3 +149,54 @@ func TestKubernetesProviderRules(t *testing.T) {
 		}
 	}
 }
+
+func TestHelmProviderRules(t *testing.T) {
+	base := "version: 1\njobs:\n  a:\n    steps: [{run: x}]\ndeploy:\n  prod:\n    provider: helm\n"
+	if _, err := Parse([]byte(base + "    helm: {chart: charts/web, release: web, values: [deploy/prod.yaml], set: {image.tag: '${HERO_RELEASE}'}}\n")); err != nil {
+		t.Fatalf("valid helm deploy: %v", err)
+	}
+	if _, err := Parse([]byte(base + "    helm: {chart: 'oci://ghcr.io/acme/web', version: 1.2.3, release: web}\n")); err != nil {
+		t.Fatalf("valid oci chart: %v", err)
+	}
+	for _, tt := range []struct{ yaml, want string }{
+		{"", "needs `helm.chart` and `helm.release`"},
+		{"    helm: {chart: c, release: Web}\n", "needs `helm.chart`"},
+		{"    helm: {chart: /etc, release: web}\n", "folder in the repository"},
+		{"    helm: {chart: c, release: web, set: {'a=b': x}}\n", "not a helm value key"},
+		{"    helm: {chart: c, release: web, namespace: --all}\n", "may not start with '-'"},
+	} {
+		_, err := Parse([]byte(base + tt.yaml))
+		if err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%q: error %v, want %q", tt.yaml, err, tt.want)
+		}
+	}
+}
+
+func TestNomadProviderRules(t *testing.T) {
+	base := "version: 1\njobs:\n  a:\n    steps: [{run: x}]\ndeploy:\n  prod:\n    provider: nomad\n"
+	if _, err := Parse([]byte(base + "    nomad: {job: deploy/web.nomad.hcl, namespace: shop}\n")); err != nil {
+		t.Fatalf("valid nomad deploy: %v", err)
+	}
+	for _, tt := range []struct{ yaml, want string }{
+		{"", "needs `nomad.job`"},
+		{"    nomad: {job: ../web.hcl}\n", "inside the repository"},
+		{"    nomad: {job: web.hcl, region: -x}\n", "may not start with '-'"},
+	} {
+		_, err := Parse([]byte(base + tt.yaml))
+		if err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%q: error %v, want %q", tt.yaml, err, tt.want)
+		}
+	}
+}
+
+func TestPluginProviderRules(t *testing.T) {
+	base := "version: 1\njobs:\n  a:\n    steps: [{run: x}]\ndeploy:\n  prod:\n    provider: plugin\n"
+	if _, err := Parse([]byte(base + "    plugin: {name: fly, with: {app: shop, regions: [ams, fra]}}\n")); err != nil {
+		t.Fatalf("valid plugin deploy: %v", err)
+	}
+	for _, yaml := range []string{"", "    plugin: {name: ../evil}\n", "    plugin: {name: Fly}\n"} {
+		if _, err := Parse([]byte(base + yaml)); err == nil || !strings.Contains(err.Error(), "needs `plugin.name`") {
+			t.Errorf("%q: error %v", yaml, err)
+		}
+	}
+}

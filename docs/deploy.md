@@ -109,8 +109,8 @@ deploy:
 - Each release is built as `<image>:<release id>`. Rolling back runs the earlier image,
   so it needs no rebuild.
 - Activate removes the container and starts a new one with the same name. Users see a
-  short gap while it starts. Zero-downtime blue-green deploys come with the proxy
-  adapters.
+  short gap while it starts. For zero downtime, add a `blue_green` or `canary`
+  [strategy](#zero-downtime-blue_green-and-canary).
 - Secret values go to the container through the environment, never on the command line.
 - Images older than `keep` releases are removed; the last good one is always kept.
 - Uses `docker`, or `podman` when that is what is installed (or `HERO_CONTAINER_ENGINE`).
@@ -164,6 +164,93 @@ deploy:
 - kubectl runs as the `hero` user, with its kubeconfig. Give it a service account that can
   change only this app's namespace.
 
+### `helm`: a chart
+
+```yaml
+deploy:
+  production:
+    provider: helm
+    helm:
+      chart: charts/web              # a folder in the repository, repo/name, or oci://...
+      version: 1.4.0                 # for a chart from a repository
+      release: web
+      namespace: shop
+      values: [deploy/production.yaml]
+      set: { image.tag: "${HERO_RELEASE}" }
+      timeout: 5m
+```
+
+- **Prepare:** `helm upgrade --install --dry-run`: helm renders the chart and the cluster
+  checks it. Nothing changes.
+- **Activate:** `helm upgrade --install --wait`. heroci keeps the helm revision this release
+  became.
+- **Rollback:** `helm rollback <revision> --wait`, to the last good release's revision.
+- `hero.release` and `hero.sha` are always set. In `set:` values, `${HERO_RELEASE}` and
+  `${HERO_SHA}` are replaced.
+- Chart dependencies are not fetched: commit `charts/` or run `helm dependency build` in
+  a job first.
+
+### `nomad`: a Nomad job
+
+```yaml
+deploy:
+  production:
+    provider: nomad
+    secrets: [NOMAD_TOKEN]
+    nomad:
+      job: deploy/web.nomad.hcl
+      namespace: shop
+```
+
+- **Prepare:** replaces `${HERO_RELEASE}` and `${HERO_SHA}` in the job file (Nomad's own
+  `${...}` stay), keeps the result, and runs `nomad job validate`.
+- **Activate:** `nomad job run`, which waits for the deployment and fails if it does.
+- **Rollback:** `nomad job run` with the last good release's saved job file.
+- The cluster address comes from `NOMAD_ADDR` in the server's environment; put the token in
+  the deploy's `secrets:`.
+
+### `plugin`: an outside provider
+
+For a platform heroci does not know, install a program called `hero-provider-<name>` on the
+server's `PATH`, in any language:
+
+```yaml
+deploy:
+  production:
+    provider: plugin
+    secrets: [FLY_API_TOKEN]
+    plugin:
+      name: fly                      # runs hero-provider-fly
+      with: { app: shop, regions: [ams, fra] }
+```
+
+For each step heroci runs `hero-provider-<name> <call>`, where `<call>` is `prepare`,
+`activate`, `rollback` or `cleanup`, and writes one JSON request on its stdin:
+
+```json
+{
+  "protocol": 1,
+  "call": "prepare",
+  "release": { "id": "00000042-abc1234", "sha": "abc1234...", "source": "/var/lib/hero/work/..." },
+  "state": "/var/lib/hero/deploys/acme%2Fshop/production",
+  "with": { "app": "shop", "regions": ["ams", "fra"] }
+}
+```
+
+- **Exit status 0** means the call worked; anything else fails the step. A failure after
+  `activate` makes heroci call `rollback`.
+- **stderr** goes to the run's log. **stdout** is empty, or one JSON object. `prepare` may
+  answer `{"dir": "..."}`: where `migrate` and command health checks run (default: the
+  checkout).
+- `rollback` gets the release to return to, without `source`. `cleanup` gets
+  `"keep": [...]`, releases that must stay.
+- `state` is a folder the plugin may keep files in, one per environment.
+- The plugin gets the deploy's secrets and `HERO_RELEASE` / `HERO_SHA` as environment
+  variables.
+- Every call must be safe to run twice: after a crash, heroci may repeat one.
+- Refuse a `protocol` you do not know. heroci raises it only for changes that would break
+  plugins.
+
 ### `script`: your own commands
 
 For anything else, give the commands:
@@ -181,6 +268,73 @@ deploy:
 
 `prepare` and `activate` run in the checkout. `rollback` gets `HERO_RELEASE` and `HERO_SHA`
 of the release to return to. `activate` and `rollback` are required.
+
+## Zero downtime: `blue_green` and `canary`
+
+With the `docker` or `script` provider, a `strategy:` runs the new release **next to** the
+live one and moves the traffic with your reverse proxy:
+
+```yaml
+deploy:
+  production:
+    provider: docker
+    docker: { name: web, port: 8080 }          # the port the app listens on in the container
+    health: { url: "http://${HERO_UPSTREAM}/health" }
+    strategy:
+      type: canary                             # or blue_green
+      blue: 127.0.0.1:8081
+      green: 127.0.0.1:8082
+      steps: [10, 50]                          # canary: percent of traffic, then 100
+      step_time: 2m                            # canary: how long each step is watched
+      proxy: { type: caddy, id: web }
+```
+
+Releases take turns in two **slots**, blue and green:
+
+1. The new release starts in the idle slot (docker: container `<name>-<slot>`, published on
+   the slot's address; script: `activate` runs with `HERO_SLOT` and `HERO_UPSTREAM`).
+2. The health check runs **against that slot**: `${HERO_UPSTREAM}` in `url` or `tcp` is its
+   address, and commands get `$HERO_UPSTREAM`. Until it passes, users see nothing.
+3. **blue_green:** the proxy sends all traffic to the new slot. **canary:** the proxy sends
+   each step's share, and the new slot must stay healthy for `step_time` at every step;
+   then all of it.
+4. The old release keeps running in the other slot. If the new one fails anywhere, including
+   the verify step after the switch, the rollback is a proxy switch back: instant.
+
+The next deploy replaces the release in the idle slot. heroci keeps which release runs where
+in the environment's state folder.
+
+### Proxies
+
+**Caddy** (`type: caddy`): give your `reverse_proxy` handler an `@id` in Caddy's JSON config.
+heroci reads it through the admin API (`admin:`, default `http://127.0.0.1:2019`) and
+replaces its upstreams and load balancing; everything else in the handler stays.
+
+```json
+{ "handler": "reverse_proxy", "@id": "web", "upstreams": [{ "dial": "127.0.0.1:8081" }] }
+```
+
+**nginx** (`type: nginx`): heroci owns one file with an `upstream`; include it and use it.
+
+```yaml
+proxy: { type: nginx, file: /etc/nginx/conf.d/hero-web.conf, name: web,
+         check: sudo nginx -t, reload: sudo systemctl reload nginx }
+```
+
+```nginx
+# your site: proxy_pass http://web;
+```
+
+**HAProxy** (`type: haproxy`): heroci owns a file with `backend <name>`. Load it next to your
+config (`haproxy -f /etc/haproxy/haproxy.cfg -f /etc/haproxy/hero-web.cfg`) and point a
+`use_backend` at it. Set `check` (e.g. `haproxy -c -f ... -f ...`) and `reload`.
+
+**Traefik** (`type: traefik`): heroci owns a dynamic configuration file with a weighted
+service `<name>`; your routers use `service: <name>@file`. Traefik's file provider sees each
+change by itself, so there is no reload.
+
+For nginx and HAProxy, heroci writes the file in one rename, runs `check`, then `reload`. If
+either fails, the old file goes back and the proxy keeps what it had.
 
 ## Health checks
 
