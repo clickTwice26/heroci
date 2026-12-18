@@ -14,6 +14,17 @@
     "max_attempts": { "type": "integer", "minimum": 1, "description": "Tries for a run interrupted by a crash. Default 2." },
     "shutdown_grace": { "$ref": "#/$defs/duration", "description": "Time running runs get to finish on stop. Default 5m." },
     "reconcile_every": { "$ref": "#/$defs/duration", "description": "How often to look for pushes whose webhook never arrived. Default 5m, at least 1m." },
+    "labels": { "type": "array", "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$" }, "description": "This server's labels for runs_on, besides its OS and architecture (always present)." },
+    "agents": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["listen", "hosts"],
+      "description": "Let other machines run jobs (hero agent), over mutual TLS.",
+      "properties": {
+        "listen": { "type": "string", "description": "Address agents connect to, e.g. \":7443\". Open it to the agents' machines only." },
+        "hosts": { "type": "array", "items": { "type": "string" }, "description": "Names or IP addresses agents reach this server by; they go in its certificate." }
+      }
+    },
     "secrets_key_file": { "type": "string", "description": "Key that seals secrets (hero keygen). Default: the systemd credential secrets.key if set, else /etc/hero/secrets.key." },
     "github": {
       "type": "object",

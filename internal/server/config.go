@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -39,6 +40,16 @@ type Config struct {
 	// /etc/hero/secrets.key. Without it, secrets cannot be set or used.
 	SecretsKeyFile string           `yaml:"secrets_key_file"`
 	Repos          map[string]*Repo `yaml:"repos"` // "owner/name" → settings
+	// Labels are this server's labels for runs_on, besides its OS and
+	// architecture, which it always has.
+	Labels []string `yaml:"labels"`
+	Agents *Agents  `yaml:"agents"` // optional: other machines that run jobs
+}
+
+// Agents configures the port hero agents connect to.
+type Agents struct {
+	Listen string   `yaml:"listen"` // e.g. ":7443"; open it to the agents' machines only
+	Hosts  []string `yaml:"hosts"`  // names or IPs agents reach the server by; they go in its certificate
 }
 
 // Repo is one repository heroci builds.
@@ -166,8 +177,18 @@ func (c *Config) validate() []string {
 	if c.GitHub != nil {
 		problems = append(problems, c.GitHub.validate()...)
 	}
+	for _, l := range c.Labels {
+		if !labelPattern.MatchString(l) {
+			problems = append(problems, fmt.Sprintf("labels: %q may only use letters, digits, '-' and '_'", l))
+		}
+	}
+	if c.Agents != nil && (c.Agents.Listen == "" || len(c.Agents.Hosts) == 0) {
+		problems = append(problems, "agents: needs listen (e.g. \":7443\") and hosts (how agents reach this server)")
+	}
 	return problems
 }
+
+var labelPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
 
 func (c *Config) validateRepo(name string) []string {
 	repo := c.Repos[name]
