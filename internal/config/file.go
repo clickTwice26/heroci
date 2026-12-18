@@ -154,7 +154,7 @@ type Step struct {
 type Deploy struct {
 	Needs    []string `yaml:"needs"`    // jobs that must succeed first (default: all)
 	When     string   `yaml:"when"`     // expression; deploy only when true, e.g. "branch == 'main'"
-	Provider string   `yaml:"provider"` // "release" or "script"
+	Provider string   `yaml:"provider"` // release, script, ssh, docker, compose, kubernetes, helm, nomad or plugin
 	Timeout  Duration `yaml:"timeout"`  // whole deploy, health checks included (default 30m)
 	Health   *Health  `yaml:"health"`   // must pass, or the deploy is rolled back
 	Secrets  []string `yaml:"secrets"`  // names given to the deploy commands
@@ -180,6 +180,21 @@ type Deploy struct {
 	Compose *Compose `yaml:"compose"`
 	// kubernetes provider: kubectl apply, then wait for the rollouts.
 	Kubernetes *Kubernetes `yaml:"kubernetes"`
+	// helm provider: helm upgrade --install, rolled back by revision.
+	Helm *Helm `yaml:"helm"`
+}
+
+// Helm holds the helm provider's settings. In set values, ${HERO_RELEASE}
+// and ${HERO_SHA} are replaced; hero.release and hero.sha are always set.
+type Helm struct {
+	Chart     string            `yaml:"chart"`     // folder in the repository, repo/name, or oci://...
+	Version   string            `yaml:"version"`   // chart version, for a chart from a repository
+	Release   string            `yaml:"release"`   // helm release name (required)
+	Namespace string            `yaml:"namespace"` // default: the kubeconfig's
+	Context   string            `yaml:"context"`   // kubeconfig context
+	Values    []string          `yaml:"values"`    // values files in the repository
+	Set       map[string]string `yaml:"set"`       // --set-string key=value
+	Timeout   Duration          `yaml:"timeout"`   // for the rollout; default 5m
 }
 
 // Kubernetes holds the kubernetes provider's settings. ${HERO_RELEASE}
