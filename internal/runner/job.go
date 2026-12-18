@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/clickTwice26/heroci/internal/container"
 	"github.com/clickTwice26/heroci/internal/errcode"
 	"github.com/clickTwice26/heroci/internal/expr"
 	"github.com/clickTwice26/heroci/internal/pipeline"
@@ -43,6 +44,11 @@ type Options struct {
 	// artifacts are not kept, as on your computer, where the files stay
 	// in your checkout anyway.
 	ArtifactDir string
+	// Engine runs `container:` and `services:`. Nil: docker or podman is
+	// found when a job needs one (container.Detect).
+	Engine *container.Engine
+
+	containers *jobContainers // set by runJob for its own steps
 }
 
 // runJob runs the steps of one job in order and returns its status.
@@ -53,6 +59,17 @@ func runJob(ctx context.Context, job *pipeline.Job, opts Options) (Status, error
 		opts.Log.Printf(job.ID, "✗ %v", err)
 		return Failed, err
 	}
+
+	containers, err := startContainers(jobCtx, job, opts)
+	if err != nil {
+		opts.Log.Printf(job.ID, "✗ %v", err)
+		if ctx.Err() != nil {
+			return Cancelled, ctx.Err()
+		}
+		return Failed, err
+	}
+	defer containers.remove(ctx, opts.Log, job.ID)
+	opts.containers = containers
 
 	caches := restoreCaches(job, opts)
 
@@ -126,9 +143,11 @@ func runStep(ctx context.Context, job *pipeline.Job, step *pipeline.Step, opts O
 	start := time.Now()
 
 	out := opts.Log.Writer(job.ID)
+	dir := filepath.Join(opts.Dir, job.WorkingDir, step.WorkingDir)
 	err := Exec(ctx, Command{
 		Script:  step.Run,
-		Dir:     filepath.Join(opts.Dir, job.WorkingDir, step.WorkingDir),
+		Args:    opts.containers.execArgs(job, step, opts, dir),
+		Dir:     dir,
 		Env:     stepEnv(job, step, opts),
 		Timeout: step.Timeout,
 		Grace:   opts.Grace,
@@ -250,6 +269,7 @@ func stepEnv(job *pipeline.Job, step *pipeline.Step, opts Options) []string {
 	for name, value := range opts.Inputs {
 		env[pipeline.InputEnvName(name)] = value
 	}
+	maps.Copy(env, opts.containers.serviceEnv())
 	maps.Copy(env, job.Env)
 	maps.Copy(env, step.Env)
 	for _, name := range job.Secrets { // validation keeps these apart from env
