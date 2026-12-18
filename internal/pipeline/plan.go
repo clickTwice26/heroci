@@ -3,6 +3,7 @@ package pipeline
 import (
 	"cmp"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -38,7 +39,9 @@ type Job struct {
 	Secrets      []string          `json:"secrets,omitempty"` // names; values come from the runner
 	Cache        []Cache           `json:"cache,omitempty"`   // pipeline cache, then the job's
 	Artifacts    *Artifacts        `json:"artifacts,omitempty"`
-	Stage        int               `json:"stage"` // 0 for jobs that need nothing; for display only
+	Container    string            `json:"container,omitempty"` // image the steps run in; "": on the host
+	Services     []Service         `json:"services,omitempty"`  // by name
+	Stage        int               `json:"stage"`               // 0 for jobs that need nothing; for display only
 	Steps        []Step            `json:"steps"`
 }
 
@@ -56,6 +59,15 @@ type Artifacts struct {
 	Paths     []string      `json:"paths"`
 	When      string        `json:"when"` // "success", "failure" or "always"
 	Retention time.Duration `json:"retention"`
+}
+
+// Service is a container started for a job; see config.Service.
+type Service struct {
+	Name   string            `json:"name"`
+	Image  string            `json:"image"`
+	Env    map[string]string `json:"env,omitempty"`
+	Ports  []int             `json:"ports,omitempty"`
+	Health string            `json:"health,omitempty"`
 }
 
 // Step is one shell command of a job.
@@ -178,6 +190,7 @@ func expandJob(f *config.File, name string) []*Job {
 				Retention: orDefault(a.Retention, DefaultArtifactRetention),
 			}
 		}
+		addContainers(job, cj)
 		for _, c := range slices.Concat(f.Cache, cj.Cache) {
 			job.Cache = append(job.Cache, Cache{Key: slices.Clone(c.Key), Paths: slices.Clone(c.Paths)})
 		}
@@ -187,6 +200,23 @@ func expandJob(f *config.File, name string) []*Job {
 		jobs = append(jobs, job)
 	}
 	return jobs
+}
+
+// addContainers copies the job's container and services. Images may use
+// the job's variables, such as golang:${HERO_MATRIX_GO}, so a matrix can
+// pick the image.
+func addContainers(job *Job, cj *config.Job) {
+	expand := func(s string) string { return os.Expand(s, func(k string) string { return job.Env[k] }) }
+	if cj.Container != nil {
+		job.Container = expand(cj.Container.Image)
+	}
+	for _, name := range slices.Sorted(maps.Keys(cj.Services)) {
+		svc := cj.Services[name]
+		job.Services = append(job.Services, Service{
+			Name: name, Image: expand(svc.Image), Env: maps.Clone(svc.Env),
+			Ports: slices.Clone(svc.Ports), Health: svc.Health,
+		})
+	}
 }
 
 func buildStep(cs *config.Step) Step {

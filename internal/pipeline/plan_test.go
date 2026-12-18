@@ -122,3 +122,32 @@ func TestBuildCarriesSecretNames(t *testing.T) {
 		}
 	}
 }
+
+func TestPlanContainers(t *testing.T) {
+	f, err := config.Parse([]byte(`version: 1
+jobs:
+  test:
+    matrix: { go: ["1.26", "1.27"] }
+    container: golang:${HERO_MATRIX_GO}
+    services:
+      db: { image: postgres:17, ports: [5432], health: pg_isready }
+    steps: [{run: go test}]
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := Build(f, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var images []string
+	for _, j := range p.Jobs {
+		images = append(images, j.Container)
+		if len(j.Services) != 1 || j.Services[0].Name != "db" || j.Services[0].Ports[0] != 5432 {
+			t.Errorf("%s services = %+v", j.ID, j.Services)
+		}
+	}
+	if strings.Join(images, ",") != "golang:1.26,golang:1.27" {
+		t.Errorf("images = %v", images)
+	}
+}
