@@ -186,6 +186,34 @@ type Deploy struct {
 	Nomad *Nomad `yaml:"nomad"`
 	// plugin provider: a hero-provider-<name> program on the server.
 	Plugin *Plugin `yaml:"plugin"`
+
+	// Strategy runs the new release next to the live one and moves the
+	// traffic with a reverse proxy (docker and script providers).
+	Strategy *Strategy `yaml:"strategy"`
+}
+
+// Strategy is a zero-downtime rollout. Releases take turns in two slots,
+// blue and green, each listening on its own address; the proxy sends the
+// traffic to the live slot. The other slot keeps the previous release
+// running, so rolling back is a proxy switch.
+type Strategy struct {
+	Type     string   `yaml:"type"`      // blue_green or canary
+	Blue     string   `yaml:"blue"`      // host:port the blue slot listens on
+	Green    string   `yaml:"green"`     // host:port the green slot listens on
+	Steps    []int    `yaml:"steps"`     // canary: percent of traffic to the new release, in order; default [10, 50]
+	StepTime Duration `yaml:"step_time"` // canary: how long each step is watched; default 1m
+	Proxy    *Proxy   `yaml:"proxy"`
+}
+
+// Proxy says how heroci moves the traffic.
+type Proxy struct {
+	Type   string `yaml:"type"`   // caddy, nginx, haproxy or traefik
+	Admin  string `yaml:"admin"`  // caddy: admin API address; default http://127.0.0.1:2019
+	ID     string `yaml:"id"`     // caddy: the @id of your reverse_proxy handler
+	File   string `yaml:"file"`   // nginx, haproxy, traefik: the file heroci owns and rewrites
+	Name   string `yaml:"name"`   // nginx upstream, haproxy backend or traefik service name
+	Check  string `yaml:"check"`  // nginx, haproxy: tests the new file, e.g. "nginx -t"
+	Reload string `yaml:"reload"` // nginx, haproxy: loads it, e.g. "sudo systemctl reload nginx"
 }
 
 // Plugin names an outside provider: heroci runs hero-provider-<name>
@@ -249,6 +277,7 @@ type Docker struct {
 	Env        map[string]string `yaml:"env"`        // container environment (secrets: use the deploy's secrets:)
 	Volumes    []string          `yaml:"volumes"`    // e.g. "/srv/data:/data"
 	Network    string            `yaml:"network"`
+	Port       int               `yaml:"port"` // with a strategy: the port the app listens on in the container
 }
 
 // SSH holds the hosts of the ssh provider. heroci uses the ssh command

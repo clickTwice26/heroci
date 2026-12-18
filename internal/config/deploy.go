@@ -71,6 +71,7 @@ func (c *checker) checkDeploy(f *File, env string) {
 	c.checkHealth(at(p, "health"), d.Health)
 
 	c.checkProviderBlocks(p, d)
+	c.checkStrategy(p, d)
 	switch d.Provider {
 	case ProviderRelease:
 		c.checkRelease(p, d)

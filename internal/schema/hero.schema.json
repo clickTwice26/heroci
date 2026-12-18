@@ -197,6 +197,33 @@
         "provider": { "enum": ["release", "script", "ssh", "docker", "compose", "kubernetes", "helm", "nomad", "plugin"] },
         "timeout": { "$ref": "#/$defs/duration", "description": "The whole deploy. Default 30m." },
         "health": { "$ref": "#/$defs/health" },
+        "strategy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "blue", "green", "proxy"],
+          "description": "Zero-downtime rollout (docker and script providers): the new release starts in the idle slot, passes the health check (aim it at ${HERO_UPSTREAM}), then the proxy moves the traffic. The old slot stays up for instant rollback.",
+          "properties": {
+            "type": { "enum": ["blue_green", "canary"] },
+            "blue": { "type": "string", "description": "host:port the blue slot listens on, e.g. 127.0.0.1:8081." },
+            "green": { "type": "string", "description": "host:port the green slot listens on, e.g. 127.0.0.1:8082." },
+            "steps": { "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 99 }, "description": "canary: percent of traffic to the new release, in order. Default [10, 50]." },
+            "step_time": { "$ref": "#/$defs/duration", "description": "canary: how long each step is watched. Default 1m." },
+            "proxy": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["type"],
+              "properties": {
+                "type": { "enum": ["caddy", "nginx", "haproxy", "traefik"] },
+                "admin": { "type": "string", "description": "caddy: admin API address. Default http://127.0.0.1:2019." },
+                "id": { "type": "string", "description": "caddy: the @id of your reverse_proxy handler." },
+                "file": { "type": "string", "description": "nginx, haproxy, traefik: absolute path of the file heroci owns and rewrites." },
+                "name": { "type": "string", "description": "nginx upstream, haproxy backend or traefik service name." },
+                "check": { "type": "string", "description": "nginx, haproxy: command testing the new file, e.g. nginx -t." },
+                "reload": { "type": "string", "description": "nginx, haproxy: command loading the new file." }
+              }
+            }
+          }
+        },
         "secrets": { "$ref": "#/$defs/secrets", "description": "Secrets the deploy commands get as environment variables." },
         "approval": { "const": "required", "description": "Wait, after the jobs, until a person runs hero approve <run> (or hero reject). AI agents cannot approve." },
         "approval_timeout": { "$ref": "#/$defs/duration", "description": "How long to wait for an approval. Default 24h; then the deploy is not done and the run fails." },
@@ -241,7 +268,8 @@
             "ports": { "type": "array", "items": { "type": "string" }, "description": "Published ports, e.g. 127.0.0.1:8080:8080." },
             "env": { "$ref": "#/$defs/env" },
             "volumes": { "type": "array", "items": { "type": "string" }, "description": "e.g. /srv/data:/data" },
-            "network": { "type": "string" }
+            "network": { "type": "string" },
+            "port": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "With a strategy: the port the app listens on in the container." }
           }
         },
         "compose": {
