@@ -40,7 +40,7 @@ jobs:
 | `needs` | job | Jobs that must succeed first. |
 | `if` | job, step | A condition; see Conditions below. |
 | `env` | file, job, step | Environment variables. Later ones win: file, then job, then step. |
-| `matrix` | job | Runs the job once per combination, e.g. `{ go: ["1.26", "1.27"] }`. Each value is in `$HERO_MATRIX_GO`. |
+| `matrix` | job | Runs the job once per combination, e.g. `{ go: ["1.26", "1.27"] }`. Each value is in `$HERO_MATRIX_GO`. See Matrix below. |
 | `timeout` | job, step | Default 60m for a job, 15m for a step. Nothing runs without a time limit. |
 | `allow_failure` | job, step | A failure is shown, but does not fail the run. |
 | `working_dir` | job, step | Directory to run in, relative to the repository. |
@@ -54,10 +54,39 @@ jobs:
 Every step also gets `CI=true` and `HERO_*` variables:
 - `HERO_EVENT`
 - `HERO_SHA` and `HERO_SHORT_SHA`
-- `HERO_BRANCH`
+- `HERO_BRANCH`, empty in a tag run
+- `HERO_TAG`, in a tag run only
 - `HERO_JOB` and `HERO_JOB_ID`
 - `HERO_WORKSPACE`
 - `HERO_MATRIX_<KEY>` for each matrix value
+- `HERO_OUTPUT` and `HERO_NEEDS_<JOB>_<NAME>`; see Outputs below
+
+## Triggers
+
+```yaml
+on:
+  push: { branches: [main, "release/*"], paths: ["src/**", "go.mod", "!**/*.md"] }
+  pull_request: { branches: [main] }
+  tag: ["v*"]
+  schedule: ["0 3 * * *"]
+  manual: {}
+```
+
+- `push` runs for pushes to the listed branches, or to any branch with no list.
+- `pull_request` runs for pull requests into the listed branches, when they are opened and
+  when they get new commits. Pull requests from forks never run: see the GitHub page.
+- `tag` runs when a tag matching one of the patterns is pushed. The run's event is `tag`,
+  `$HERO_TAG` is the tag's name and `$HERO_BRANCH` is empty.
+- Branch and tag patterns are shell globs: `release/*` matches `release/1.2`, not
+  `release/1/2`.
+- `paths` runs only when a changed file matches. A push compares with the commit before it;
+  a pull request with the branch it merges into, from where they parted.
+  - Patterns are read in order; one starting with `!` leaves files out again. `["**",
+    "!docs/**"]` is everything except docs.
+  - `*` stays within a directory; `**` is any number of them.
+  - When the changes cannot be listed (the first push of a new branch), the run goes ahead,
+    and its log says why.
+- `schedule` and `manual` are below.
 
 ## Inputs for manual runs
 
@@ -112,8 +141,9 @@ on:
 - `'strings'`, `true` and `false`.
 
 The names it knows:
-- `event` (`push`, `pull_request`, `manual` or `schedule`), `branch` and `sha`;
-- in jobs and steps, also `job`, `matrix.<key>` and `inputs.<name>`.
+- `event` (`push`, `pull_request`, `tag`, `manual` or `schedule`), `branch`, `tag` and `sha`;
+- in jobs and steps, also `job`, `matrix.<key>` and `inputs.<name>`;
+- `needs.<job>.outputs.<name>`, for the jobs listed in `needs`; see Outputs below.
 
 The functions:
 - `success()`: everything before succeeded. This is the default.
@@ -124,6 +154,31 @@ The functions:
 - run: ./notify-failure.sh
   if: failure() && branch == 'main'
 ```
+
+## Matrix
+
+```yaml
+jobs:
+  test:
+    matrix:
+      go: ["1.26", "1.27"]
+      os: [linux, mac]
+      exclude: [{ go: "1.26", os: mac }]
+      include:
+        - { go: "1.27", race: "yes" }   # adds race=yes to both go=1.27 jobs
+        - { go: "1.28", os: linux }     # fits none: a job of its own
+```
+
+- The job runs once per combination of the values: here `go=1.26,os=linux`,
+  `go=1.27,os=linux` and `go=1.27,os=mac` (with `race=yes`), and `go=1.28,os=linux`.
+- `exclude` drops every combination that has all of an entry's values. It may only name
+  the matrix's own keys.
+- `include` adds an entry's keys to every combination it does not contradict. It may add
+  keys, and change keys an earlier entry added, but not the matrix's own values. An entry
+  that fits no combination becomes a job of its own.
+- This is how GitHub Actions reads `include` and `exclude`, so a converted workflow runs the
+  same jobs.
+- A matrix that `exclude` empties is an error.
 
 ## Skipping unchanged steps
 
@@ -216,6 +271,32 @@ hero artifacts 42 --job build --tar a.tar.gz
 - Agents can list them with the MCP tool `list_artifacts`.
 - `hero run` on your computer ignores `artifacts:`: the files are already in your checkout.
 
+## Outputs
+
+A job can hand short values, such as a version or an image tag, to the jobs that need it.
+Its steps write `name=value` lines to the file `$HERO_OUTPUT`:
+
+```yaml
+jobs:
+  build:
+    steps:
+      - run: echo "tag=$(git describe --tags)" >> "$HERO_OUTPUT"
+  deploy:
+    needs: [build]
+    if: needs.build.outputs.tag != ''
+    steps:
+      - run: ./deploy.sh "$HERO_NEEDS_BUILD_TAG"
+```
+
+- Jobs that list the job in `needs` get each output as `$HERO_NEEDS_<JOB>_<NAME>` (`-`
+  becomes `_`), and in `if:` as `needs.<job>.outputs.<name>`. Other jobs do not.
+- A value over several lines is written as on GitHub: a line `name<<EOF`, the lines, then
+  a line `EOF`.
+- An output a needed job did not write reads as `''` in `if:`, and is unset in steps.
+- When matrix jobs write the same output, the job later in the plan wins.
+- Outputs are for short values, 1 MiB in all per job. Pass files with artifacts.
+- A line the job cannot read fails the job.
+
 ## Concurrency groups
 
 On the server, `concurrency:` keeps runs from overlapping, for example two deploys of the
@@ -230,7 +311,7 @@ Only one run of a group runs at a time, and its deploys are part of it:
 - When several are waiting, only the **newest** goes ahead. The others are cancelled, so a
   burst of pushes ends with the last commit built, not each one in turn.
 - With `cancel_in_progress: true`, a newer run cancels the running one instead of waiting.
-- The group name can use `${branch}`, `${event}` and `${repo}`. Groups never span
+- The group name can use `${branch}` (a tag run's tag), `${event}` and `${repo}`. Groups never span
   repositories.
 - A run that waits keeps its worker. Give the server enough `workers:` in `server.yml` for
   the groups you expect to wait at the same time.

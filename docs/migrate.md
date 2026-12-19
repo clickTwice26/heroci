@@ -84,14 +84,15 @@ COMMIT   REF   HEROCI       TOOK   GITHUB ACTIONS   TOOK   SAME
 | `pull_request` with `branches` | `on.pull_request.branches` (the branch it merges into) |
 | `schedule` | `on.schedule`; both read the times as UTC |
 | `workflow_dispatch` with `inputs` | `on.manual.inputs`; start with `hero run --remote --input name=value` |
-| `push` with `tags` | `on.tag` |
+| `push` with `tags` | `on.tag`; such runs have the event `tag` |
+| `paths` | `paths`; GitHub's `**.js` is written `**/*.js` |
+| `paths-ignore` | `paths: ["**", "!docs/**"]`: everything, then leave out what was ignored |
 
-- `branches-ignore` and `paths-ignore` have no equivalent: heroci filters only by what to
-  include. List the branches or paths you want instead.
-- `paths` is written to hero.yml, but this version of heroci still runs for every change.
-- `on.tag` is read, but this version does not start runs for tags yet. A workflow that
-  only runs for tags (a release workflow) is converted with its jobs turned off
-  (`if: false`).
+- `branches-ignore` and `tags-ignore` have no equivalent: heroci filters branches and tags
+  only by what to include. List the ones you want instead.
+- When several workflows are merged, jobs of a workflow that only runs for tags get
+  `if: event == 'tag'`. Two workflows with different tag patterns are reported: heroci's
+  conditions cannot match a tag against a pattern.
 - `pull_request` `types` are not kept: heroci runs a pull request when it is opened and
   when it gets new commits.
 - `pull_request_target`, `workflow_run`, `release`, `repository_dispatch` and other events
@@ -109,11 +110,13 @@ COMMIT   REF   HEROCI       TOOK   GITHUB ACTIONS   TOOK   SAME
 | `${{ github.workspace }}` | `${HERO_WORKSPACE}` |
 | `${{ matrix.go-version }}` | `${HERO_MATRIX_GO_VERSION}` |
 | `${{ inputs.level }}` | `${HERO_INPUT_LEVEL}` |
+| `${{ needs.build.outputs.tag }}` | `${HERO_NEEDS_BUILD_TAG}` |
 | `${{ secrets.NAME }}` | `${NAME}`, with `NAME` added to the job's `secrets:` |
 | `${{ env.NAME }}` | `${NAME}` |
 
-`$GITHUB_SHA`, `$GITHUB_REF_NAME`, `$GITHUB_WORKSPACE`, `$GITHUB_EVENT_NAME` and
-`$GITHUB_JOB` in scripts are renamed to their `HERO_` names.
+`$GITHUB_SHA`, `$GITHUB_REF_NAME`, `$GITHUB_WORKSPACE`, `$GITHUB_EVENT_NAME`, `$GITHUB_JOB`
+and `$GITHUB_OUTPUT` in scripts are renamed to their `HERO_` names. In a tag run,
+`$HERO_BRANCH` is empty and the tag's name is in `$HERO_TAG`.
 
 heroci does not expand anything in `env:`. A value with `${{ }}` in it becomes an `export`
 line at the top of each step, where the shell expands it:
@@ -125,10 +128,12 @@ line at the top of each step, where the shell expands it:
 ```
 
 `if:` is translated into heroci's [conditions](pipeline.md#conditions):
-`github.ref == 'refs/heads/main'` becomes `branch == 'main'`, `github.event_name` becomes
-`event` (with `workflow_dispatch` as `manual`), and `success()`, `failure()` and
-`always()` stay. heroci's conditions are deliberately small: they have no `contains()`,
-`startsWith()`, numbers or step results. A condition that cannot be translated turns the
+`github.ref == 'refs/heads/main'` becomes `branch == 'main'` and `'refs/tags/v1'` becomes
+`tag == 'v1'`; `startsWith(github.ref, 'refs/tags/')` becomes `tag != ''`;
+`github.event_name` becomes `event` (with `workflow_dispatch` as `manual`, and `push`
+matching tag runs too, as a tag push is a push on GitHub); `needs.<job>.outputs.<name>`
+and `success()`, `failure()` and `always()` stay. heroci's conditions are deliberately
+small: they have no `contains()`, other `startsWith()`, numbers or step results. A condition that cannot be translated turns the
 job or step off with `if: false`, since running it when GitHub would not (a release on
 every push) is worse than not running it. Rewrite it with the names heroci has, or move the
 check into the script:
@@ -138,7 +143,7 @@ check into the script:
     case "$HERO_BRANCH" in release/*) ./publish.sh ;; esac
 ```
 
-Any other `${{ }}` (such as `vars.*`, `github.token`, `steps.*` or `needs.*`) stays as it
+Any other `${{ }}` (such as `vars.*`, `github.token` or `steps.*`) stays as it
 was. The shell rejects it, so the step fails until you replace it.
 
 ## Actions
@@ -167,9 +172,9 @@ was. The shell rejects it, so the step fails until you replace it.
 
 ## Matrix, containers and services
 
-- `strategy.matrix` with lists of plain values becomes `matrix:`. `include`, `exclude` and
-  computed matrices (`fromJSON(...)`) are not supported yet; write the combinations as
-  separate jobs, or a matrix of the values you need.
+- `strategy.matrix` becomes `matrix:`, with `include` and `exclude`, which heroci reads as
+  GitHub does. Values must be plain text: objects, expressions and computed matrices
+  (`fromJSON(...)`) are not supported; write the combinations you need.
 - `fail-fast` and `max-parallel` are not kept: every combination runs to the end, as many
   at once as the server has workers.
 - `container:` keeps its image (and its `env:`, which goes to the job). Credentials, volumes
@@ -183,9 +188,15 @@ was. The shell rejects it, so the step fails until you replace it.
 
 ## Outputs and files between jobs
 
-heroci jobs have no `outputs:` yet, and steps do not read `$GITHUB_OUTPUT`, `$GITHUB_ENV`,
-`$GITHUB_PATH` or `$GITHUB_STEP_SUMMARY`.
+A heroci job's outputs are what its steps write to `$HERO_OUTPUT` (`$GITHUB_OUTPUT` is
+renamed), in the same format; see [Outputs](pipeline.md#outputs).
 
+- A job output that is a step's output of the same name, `v: ${{ steps.x.outputs.v }}`,
+  needs nothing more. One with another name is reported: write it under that name.
+- Jobs that need the job read it as `$HERO_NEEDS_<JOB>_<NAME>`, or
+  `needs.<job>.outputs.<name>` in `if:`.
+- `steps.<id>.outputs` inside a job has no equivalent; neither do `$GITHUB_ENV`,
+  `$GITHUB_PATH` and `$GITHUB_STEP_SUMMARY`.
 - Inside a job, steps share one checkout: write values to a file and read them in the next
   step.
 - `actions/download-artifact` has no equivalent: a job does not receive another job's
