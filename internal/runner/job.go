@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"maps"
@@ -315,6 +316,7 @@ func stepEnv(job *pipeline.Job, step *pipeline.Step, opts Options) []string {
 		"HERO_SHORT_SHA": opts.Info.ShortSHA,
 		"HERO_BRANCH":    opts.Info.Branch,
 		"HERO_TAG":       opts.Info.Tag,
+		"HERO_REF":       cmp.Or(opts.Info.Tag, opts.Info.Branch),
 		"HERO_JOB":       job.Name,
 		"HERO_JOB_ID":    job.ID,
 		"HERO_WORKSPACE": opts.Dir,

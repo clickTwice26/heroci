@@ -36,7 +36,7 @@ func shellVars(s string) (out string, secrets, unknown []string) {
 func shellVar(ref string) (name string, secret, ok bool) {
 	fixed := map[string]string{
 		"github.sha":        "HERO_SHA",
-		"github.ref_name":   "HERO_BRANCH",
+		"github.ref_name":   "HERO_REF",
 		"github.event_name": "HERO_EVENT",
 		"github.workspace":  "HERO_WORKSPACE",
 		"github.job":        "HERO_JOB",

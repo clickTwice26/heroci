@@ -56,6 +56,7 @@ Every step also gets `CI=true` and `HERO_*` variables:
 - `HERO_SHA` and `HERO_SHORT_SHA`
 - `HERO_BRANCH`, empty in a tag run
 - `HERO_TAG`, in a tag run only
+- `HERO_REF`: the branch, or in a tag run the tag
 - `HERO_JOB` and `HERO_JOB_ID`
 - `HERO_WORKSPACE`
 - `HERO_MATRIX_<KEY>` for each matrix value

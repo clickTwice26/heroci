@@ -105,7 +105,7 @@ COMMIT   REF   HEROCI       TOOK   GITHUB ACTIONS   TOOK   SAME
 | GitHub | heroci |
 |---|---|
 | `${{ github.sha }}` | `${HERO_SHA}` |
-| `${{ github.ref_name }}` | `${HERO_BRANCH}` |
+| `${{ github.ref_name }}` | `${HERO_REF}`: the branch, or the tag in a tag run |
 | `${{ github.event_name }}` | `${HERO_EVENT}` |
 | `${{ github.workspace }}` | `${HERO_WORKSPACE}` |
 | `${{ matrix.go-version }}` | `${HERO_MATRIX_GO_VERSION}` |
@@ -115,8 +115,8 @@ COMMIT   REF   HEROCI       TOOK   GITHUB ACTIONS   TOOK   SAME
 | `${{ env.NAME }}` | `${NAME}` |
 
 `$GITHUB_SHA`, `$GITHUB_REF_NAME`, `$GITHUB_WORKSPACE`, `$GITHUB_EVENT_NAME`, `$GITHUB_JOB`
-and `$GITHUB_OUTPUT` in scripts are renamed to their `HERO_` names. In a tag run,
-`$HERO_BRANCH` is empty and the tag's name is in `$HERO_TAG`.
+and `$GITHUB_OUTPUT` in scripts are renamed to their `HERO_` names (`$GITHUB_REF_NAME` is
+`$HERO_REF`).
 
 heroci does not expand anything in `env:`. A value with `${{ }}` in it becomes an `export`
 line at the top of each step, where the shell expands it:

@@ -71,7 +71,7 @@ on: { tag: ["v*"] }
 jobs:
   release:
     if: tag == 'v1.0' && branch == ''
-    steps: [{run: 'test "$HERO_TAG" = v1.0 && test -z "$HERO_BRANCH"'}]
+    steps: [{run: 'test "$HERO_TAG" = v1.0 && test "$HERO_REF" = v1.0 && test -z "$HERO_BRANCH"'}]
   wrong:
     if: tag != 'v1.0' || branch != ''
     steps: [{run: "false"}]

@@ -48,7 +48,7 @@ func (c *converter) step(where string, job *config.Job, s *Step, outer scope) []
 var githubVars = regexp.MustCompile(`(\$\{?)GITHUB_(SHA|REF_NAME|WORKSPACE|EVENT_NAME|JOB|OUTPUT)\b`)
 
 var heroNames = map[string]string{
-	"SHA": "HERO_SHA", "REF_NAME": "HERO_BRANCH", "WORKSPACE": "HERO_WORKSPACE",
+	"SHA": "HERO_SHA", "REF_NAME": "HERO_REF", "WORKSPACE": "HERO_WORKSPACE",
 	"EVENT_NAME": "HERO_EVENT", "JOB": "HERO_JOB", "OUTPUT": "HERO_OUTPUT",
 }
 

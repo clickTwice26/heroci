@@ -6,8 +6,8 @@ import (
 )
 
 func TestShellVars(t *testing.T) {
-	out, secrets, unknown := shellVars(`echo ${{ github.sha }} ${{matrix.go-version}} ${{ secrets.NPM_TOKEN }} ${{ inputs.level }} ${{ github.event.inputs.dry-run }} ${{ env.HOME }} ${{ steps.v.outputs.x }} ${{ secrets.GITHUB_TOKEN }} ${{ needs.build-image.outputs.tag }}`)
-	want := `echo ${HERO_SHA} ${HERO_MATRIX_GO_VERSION} ${NPM_TOKEN} ${HERO_INPUT_LEVEL} ${HERO_INPUT_DRY_RUN} ${HOME} ${{ steps.v.outputs.x }} ${{ secrets.GITHUB_TOKEN }} ${HERO_NEEDS_BUILD_IMAGE_TAG}`
+	out, secrets, unknown := shellVars(`echo ${{ github.sha }} ${{matrix.go-version}} ${{ secrets.NPM_TOKEN }} ${{ inputs.level }} ${{ github.event.inputs.dry-run }} ${{ env.HOME }} ${{ steps.v.outputs.x }} ${{ secrets.GITHUB_TOKEN }} ${{ needs.build-image.outputs.tag }} ${{ github.ref_name }}`)
+	want := `echo ${HERO_SHA} ${HERO_MATRIX_GO_VERSION} ${NPM_TOKEN} ${HERO_INPUT_LEVEL} ${HERO_INPUT_DRY_RUN} ${HOME} ${{ steps.v.outputs.x }} ${{ secrets.GITHUB_TOKEN }} ${HERO_NEEDS_BUILD_IMAGE_TAG} ${HERO_REF}`
 	if out != want {
 		t.Errorf("got  %s\nwant %s", out, want)
 	}
