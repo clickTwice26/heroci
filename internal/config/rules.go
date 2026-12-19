@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -254,6 +255,29 @@ func (c *checker) checkTriggerPaths(path []string, filter *BranchFilter) {
 			c.add(errcode.ConfigInvalid, at(path, fmt.Sprintf("[%d]", i)), "%v", err)
 		} else if negated && i == 0 {
 			c.add(errcode.ConfigInvalid, at(path, "[0]"), "%q leaves files out, but nothing is selected before it: start with a pattern such as \"**\"", p)
+		}
+	}
+}
+
+// repoPattern is owner/name as GitHub allows it.
+var repoPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
+
+func (c *checker) checkAfter(after []*After) {
+	for i, a := range after {
+		p := []string{"on", "after", fmt.Sprintf("[%d]", i)}
+		if a == nil || !repoPattern.MatchString(a.Repo) {
+			c.add(errcode.ConfigInvalid, at(p, "repo"), "needs `repo: owner/name`, another repository on the same server")
+			continue
+		}
+		for _, s := range a.Status {
+			if !slices.Contains(AfterStatus, s) {
+				c.add(errcode.ConfigInvalid, at(p, "status"), "%q is not one of %v", s, AfterStatus)
+			}
+		}
+		for _, b := range a.Branches {
+			if _, err := path.Match(b, ""); err != nil {
+				c.add(errcode.ConfigInvalid, at(p, "branches"), "%q is not a valid pattern", b)
+			}
 		}
 	}
 }

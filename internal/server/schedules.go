@@ -106,27 +106,9 @@ func (s *scheduler) repo(ctx context.Context, repo string) (bool, error) {
 // fired returns the default branch and a description of the schedule that
 // fired in (after, until], or "" if none did.
 func (s *scheduler) fired(ctx context.Context, repo string, after, until time.Time) (branch, fired string, err error) {
-	if !s.mirrors.Has(repo) {
-		url, _ := s.cfg.CloneURL(repo)
-		if err := s.mirrors.Sync(ctx, repo, url); err != nil {
-			return "", "", err
-		}
-	}
-	branch, err = s.mirrors.DefaultBranch(ctx, repo)
-	if err != nil {
-		return "", "", err
-	}
-	sha, err := s.mirrors.Resolve(ctx, repo, branch)
-	if err != nil {
-		return "", "", err
-	}
-	data, err := s.mirrors.ReadFile(ctx, repo, sha, config.FileName)
-	if err != nil {
-		return branch, "", nil // no hero.yml on the default branch: nothing scheduled
-	}
-	f, err := config.Parse(data)
-	if err != nil {
-		return branch, "", nil // a broken hero.yml shows up in push runs, not here
+	branch, f, err := defaultFile(ctx, s.cfg, s.mirrors, repo)
+	if err != nil || f == nil {
+		return branch, "", err
 	}
 	for _, expr := range f.On.Schedule {
 		sched, err := cron.Parse(expr)
@@ -142,13 +124,48 @@ func (s *scheduler) fired(ctx context.Context, repo string, after, until time.Ti
 
 // newRun fetches the repository, so the run builds the branch as it is now.
 func (s *scheduler) newRun(ctx context.Context, repo, branch, reason string) (store.NewRun, error) {
-	url, _ := s.cfg.CloneURL(repo)
-	if err := s.mirrors.Sync(ctx, repo, url); err != nil {
-		return store.NewRun{}, err
-	}
-	sha, err := s.mirrors.Resolve(ctx, repo, branch)
+	sha, err := freshTip(ctx, s.cfg, s.mirrors, repo, branch)
 	if err != nil {
 		return store.NewRun{}, err
 	}
 	return store.NewRun{Repo: repo, Event: pipeline.EventSchedule, Ref: branch, SHA: sha, Reason: reason}, nil
+}
+
+// defaultFile reads hero.yml on repo's default branch from the mirror,
+// without fetching (the mirror is cloned the first time). f is nil when
+// the branch has no hero.yml, or a broken one: that shows up in push
+// runs, not here.
+func defaultFile(ctx context.Context, cfg *Config, mirrors *workspace.Mirrors, repo string) (branch string, f *config.File, err error) {
+	if !mirrors.Has(repo) {
+		url, _ := cfg.CloneURL(repo)
+		if err := mirrors.Sync(ctx, repo, url); err != nil {
+			return "", nil, err
+		}
+	}
+	branch, err = mirrors.DefaultBranch(ctx, repo)
+	if err != nil {
+		return "", nil, err
+	}
+	sha, err := mirrors.Resolve(ctx, repo, branch)
+	if err != nil {
+		return "", nil, err
+	}
+	data, err := mirrors.ReadFile(ctx, repo, sha, config.FileName)
+	if err != nil {
+		return branch, nil, nil
+	}
+	f, err = config.Parse(data)
+	if err != nil {
+		return branch, nil, nil
+	}
+	return branch, f, nil
+}
+
+// freshTip fetches repo and returns the commit branch points to now.
+func freshTip(ctx context.Context, cfg *Config, mirrors *workspace.Mirrors, repo, branch string) (string, error) {
+	url, _ := cfg.CloneURL(repo)
+	if err := mirrors.Sync(ctx, repo, url); err != nil {
+		return "", err
+	}
+	return mirrors.Resolve(ctx, repo, branch)
 }

@@ -37,8 +37,9 @@ type Event struct {
 	Paths          stringList        `yaml:"paths"`
 	PathsIgnore    stringList        `yaml:"paths-ignore"`
 	Types          stringList        `yaml:"types"`
-	Inputs         map[string]*Input `yaml:"inputs"` // workflow_dispatch
-	Crons          []string          `yaml:"-"`      // schedule
+	Inputs         map[string]*Input `yaml:"inputs"`    // workflow_dispatch
+	Workflows      stringList        `yaml:"workflows"` // workflow_run
+	Crons          []string          `yaml:"-"`         // schedule
 	Keys           []string          `yaml:"-"`
 }
 

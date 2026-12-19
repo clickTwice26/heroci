@@ -14,6 +14,7 @@ const (
 	EventPullRequest = "pull_request"
 	EventSchedule    = "schedule" // queued by the server's scheduler, for on.schedule
 	EventTag         = "tag"      // a tag pushed; the run's ref is the tag's name
+	EventAfter       = "after"    // queued by the server for on.after
 )
 
 // Triggered reports whether f asks to run for event on branch. When it
@@ -33,6 +34,11 @@ func Triggered(f *config.File, event, branch, base string) (ok bool, reason stri
 		return branchMatches(f.On.Push, branch, "on.push")
 	case EventPullRequest:
 		return branchMatches(f.On.PullRequest, base, "on.pull_request")
+	case EventAfter:
+		if len(f.On.After) == 0 {
+			return false, "hero.yml has no `on.after` any more"
+		}
+		return true, ""
 	case EventTag:
 		for _, pattern := range f.On.Tag {
 			if matched, err := path.Match(pattern, branch); err == nil && matched {

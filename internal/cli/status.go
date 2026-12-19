@@ -72,6 +72,9 @@ func showRun(ctx context.Context, app *App, remote *remoteFlags, args []string) 
 	fmt.Fprintf(w, "run %d\t%s\n", r.ID, r.State)
 	fmt.Fprintf(w, "repo\t%s\n", r.Repo)
 	fmt.Fprintf(w, "commit\t%s @ %s (%s)\n", r.Ref, shortSHA(r.SHA), r.Event)
+	if r.Parent != 0 {
+		fmt.Fprintf(w, "after\trun %d (on.after)\n", r.Parent)
+	}
 	fmt.Fprintf(w, "attempt\t%d\n", r.Attempt)
 	if r.StartedAt != 0 {
 		fmt.Fprintf(w, "started\t%s (%s)\n", clock(r.StartedAt), ago(r.StartedAt, now))

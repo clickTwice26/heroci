@@ -29,6 +29,7 @@ type Run struct {
 	PR         int       `json:"pr,omitempty"`   // pull requests: the number
 	SHA        string    `json:"sha"`
 	Before     string    `json:"before,omitempty"` // pushes: the commit the branch was at before
+	Parent     int64     `json:"parent,omitempty"` // on.after: the run whose end started this one
 	Inputs     Inputs    `json:"inputs,omitempty"` // manual runs: --input values
 	State      state.Run `json:"state"`
 	Attempt    int       `json:"attempt"`
@@ -78,6 +79,7 @@ func (in *Inputs) Scan(src any) error {
 type NewRun struct {
 	Repo, Event, Ref, SHA string
 	Before                string // pushes only: the commit the branch was at before
+	Parent                int64  // on.after only: the run whose end started this one
 	Base                  string // pull requests only
 	PR                    int    // pull requests only
 	Inputs                Inputs // manual runs only
@@ -100,12 +102,12 @@ type Transition struct {
 	At     int64     `json:"at"`
 }
 
-const runColumns = `id, repo, event, ref, base, pr, sha, before_sha, inputs, state, attempt, error,
+const runColumns = `id, repo, event, ref, base, pr, sha, before_sha, parent_run, inputs, state, attempt, error,
 	created_at, updated_at, started_at, finished_at`
 
 func scanRun(row interface{ Scan(...any) error }) (Run, error) {
 	var r Run
-	err := row.Scan(&r.ID, &r.Repo, &r.Event, &r.Ref, &r.Base, &r.PR, &r.SHA, &r.Before, &r.Inputs, &r.State, &r.Attempt, &r.Error,
+	err := row.Scan(&r.ID, &r.Repo, &r.Event, &r.Ref, &r.Base, &r.PR, &r.SHA, &r.Before, &r.Parent, &r.Inputs, &r.State, &r.Attempt, &r.Error,
 		&r.CreatedAt, &r.UpdatedAt, &r.StartedAt, &r.FinishedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
@@ -127,8 +129,8 @@ func (db *DB) CreateRun(ctx context.Context, n NewRun, actor string) (int64, err
 func insertRun(ctx context.Context, tx *sql.Tx, n NewRun, actor string) (int64, error) {
 	t := now()
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO runs (repo, event, ref, base, pr, sha, before_sha, inputs, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		n.Repo, n.Event, n.Ref, n.Base, n.PR, n.SHA, n.Before, n.Inputs, state.Queued, t, t)
+		`INSERT INTO runs (repo, event, ref, base, pr, sha, before_sha, parent_run, inputs, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		n.Repo, n.Event, n.Ref, n.Base, n.PR, n.SHA, n.Before, n.Parent, n.Inputs, state.Queued, t, t)
 	if err != nil {
 		return 0, fmt.Errorf("insert run: %w", err)
 	}

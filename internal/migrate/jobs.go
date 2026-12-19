@@ -29,6 +29,9 @@ func (c *converter) job(w *Workflow, id string, outer scope, guard string) {
 		"outputs", "environment", "concurrency", "uses", "with", "secrets")
 	out.Needs = c.needs(where+" needs", w, id, j.Needs)
 	out.If = c.condition(where+" if", j.If, guard)
+	if target := c.after[w]; target != nil {
+		c.followNeeds(target, j, out)
+	}
 	out.RunsOn = c.runsOn(where+" runs-on", j.RunsOn)
 	out.Timeout = c.minutes(where+" timeout-minutes", j.TimeoutMinutes)
 	out.AllowFailure = c.flag(where+" continue-on-error", j.ContinueOnErr)

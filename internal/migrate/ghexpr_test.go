@@ -35,6 +35,9 @@ func TestCondition(t *testing.T) {
 		{"github.event.inputs.level == 'full'", "inputs.level == 'full'"},
 		{"inputs.dry-run == 'true'", "inputs.dry_run == 'true'"},
 		{"'main' == github.ref_name", "'main' == branch"},
+		{"github.event.workflow_run.conclusion == 'success'", "success()"},
+		{"github.event.workflow_run.conclusion != 'success'", "failure()"},
+		{"github.event.workflow_run.conclusion == 'failure'", "failure()"},
 	}
 	for _, tt := range tests {
 		got, err := condition(tt.gh)
@@ -56,6 +59,7 @@ func TestConditionRefusesWhatHeroCannotSay(t *testing.T) {
 		"steps.test.outcome == 'success'",
 		"github.ref_name == 'it''s'",
 		"matrix.os == 'linux' &&",
+		"github.event.workflow_run.conclusion == 'skipped'",
 	} {
 		if got, err := condition(gh); err == nil {
 			t.Errorf("%s: translated to %q, want an error", gh, got)

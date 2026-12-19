@@ -130,3 +130,36 @@ jobs:
 		t.Errorf("merged paths = %q", r.File.On.Push.Paths)
 	}
 }
+
+func TestConvertWorkflowRun(t *testing.T) {
+	r := convert(t,
+		"ci.yml", "name: CI\non:\n  push: { branches: [main, dev] }\njobs:\n  test:\n    steps: [{run: make test}]\n  lint:\n    steps: [{run: make lint}]\n",
+		"deploy.yml", `on:
+  workflow_run: { workflows: [CI], types: [completed], branches: [main] }
+jobs:
+  deploy:
+    if: github.event.workflow_run.conclusion == 'success'
+    steps: [{run: ./deploy.sh}]
+  notify:
+    steps: [{run: ./notify.sh}]
+  after-deploy:
+    needs: deploy
+    steps: [{run: ./smoke.sh}]
+`)
+	jobs := r.File.Jobs
+	if d := jobs["deploy"]; !slices.Equal(d.Needs, []string{"test", "lint"}) || !strings.Contains(d.If, "branch == 'main'") || !strings.HasSuffix(d.If, "(success())") {
+		t.Errorf("deploy = needs %v, if %q", d.Needs, d.If)
+	}
+	if n := jobs["notify"]; !slices.Equal(n.Needs, []string{"test", "lint"}) || !strings.HasSuffix(n.If, "&& always()") || strings.Contains(n.If, "'dev'") {
+		t.Errorf("notify = needs %v, if %q", n.Needs, n.If)
+	}
+	if a := jobs["after-deploy"]; !slices.Equal(a.Needs, []string{"deploy"}) {
+		t.Errorf("after-deploy needs %v", a.Needs)
+	}
+	item(t, r, Converted, "deploy.yml on.workflow_run")
+
+	r = convert(t, "deploy.yml", "on:\n  workflow_run: { workflows: [Elsewhere] }\njobs:\n  a:\n    steps: [{run: x}]\n")
+	if it := item(t, r, Manual, "deploy.yml on.workflow_run"); !strings.Contains(it.Why, "on.after") {
+		t.Errorf("item = %+v", it)
+	}
+}

@@ -171,3 +171,24 @@ func TestRunsOnRule(t *testing.T) {
 		t.Errorf("error = %v", err)
 	}
 }
+
+func TestAfterRules(t *testing.T) {
+	const jobs = "jobs:\n  a:\n    steps: [{run: x}]\n"
+	for after, want := range map[string]string{
+		"[{repo: acme/lib, branches: [main], status: [success, failed]}]": "",
+		"[{branches: [main]}]":                 "needs `repo: owner/name`",
+		"[{repo: lib}]":                        "needs `repo: owner/name`",
+		"[{repo: acme/lib, status: [done]}]":   `"done" is not one of`,
+		"[{repo: acme/lib, branches: ['[a']}]": "not a valid pattern",
+		"[{repo: acme/lib, unknown: x}]":       "unknown",
+	} {
+		_, err := Parse([]byte("version: 1\non:\n  after: " + after + "\n" + jobs))
+		if (want == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), want)) {
+			t.Errorf("after %s: error = %v, want %q", after, err, want)
+		}
+	}
+	f, _ := Parse([]byte("version: 1\non:\n  after: [{repo: acme/lib}]\n" + jobs))
+	if got := f.On.After[0].Statuses(); len(got) != 1 || got[0] != "success" {
+		t.Errorf("default status = %v", got)
+	}
+}
