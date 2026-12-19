@@ -1,19 +1,19 @@
 package runner
 
 import (
-	"bufio"
-	"bytes"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/clickTwice26/heroci/internal/actions"
 )
 
 // maxOutputs bounds what a job may hand on to later jobs. Outputs are for
 // versions, names and flags, not files: those are artifacts.
-const maxOutputs = 1 << 20
+const maxOutputs = actions.MaxFileCommand
 
 // outputName is what a job output may be called: it becomes part of an
 // environment variable name.
@@ -63,45 +63,12 @@ func (o *outputFile) read() (map[string]string, error) {
 	return parseOutputs(data)
 }
 
-// parseOutputs reads lines of "name=value", or a value over several lines
-// between "name<<DELIMITER" and a line "DELIMITER", the format of GitHub
-// Actions' $GITHUB_OUTPUT. A name written twice keeps its last value.
+// parseOutputs reads $HERO_OUTPUT, which has the format of GitHub
+// Actions' $GITHUB_OUTPUT (actions.ParseFile).
 func parseOutputs(data []byte) (map[string]string, error) {
-	out := map[string]string{}
-	lines := bufio.NewScanner(bytes.NewReader(data))
-	lines.Buffer(make([]byte, 0, 64*1024), maxOutputs+1)
-	n := 0
-	for lines.Scan() {
-		n++
-		line := strings.TrimSuffix(lines.Text(), "\r")
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
-		name, value, single := strings.Cut(line, "=")
-		heredocName, delimiter, multi := strings.Cut(line, "<<")
-		if multi && (!single || len(heredocName) < len(name)) {
-			var body []string
-			closed := false
-			for lines.Scan() {
-				n++
-				l := strings.TrimSuffix(lines.Text(), "\r")
-				if l == delimiter {
-					closed = true
-					break
-				}
-				body = append(body, l)
-			}
-			if !closed || delimiter == "" {
-				return nil, fmt.Errorf("$HERO_OUTPUT line %d: %q has no closing line %q", n, heredocName, delimiter)
-			}
-			name, value = heredocName, strings.Join(body, "\n")
-		} else if !single {
-			return nil, fmt.Errorf("$HERO_OUTPUT line %d: write name=value", n)
-		}
-		if !outputName.MatchString(name) {
-			return nil, fmt.Errorf("$HERO_OUTPUT line %d: %q is not a valid output name (letters, digits, '_' and '-')", n, name)
-		}
-		out[name] = value
+	out, err := actions.ParseFile("$HERO_OUTPUT", data, outputName.MatchString)
+	if err != nil && strings.Contains(err.Error(), "is not a valid name") {
+		err = fmt.Errorf("%w (letters, digits, '_' and '-')", err)
 	}
-	return out, lines.Err()
+	return out, err
 }
