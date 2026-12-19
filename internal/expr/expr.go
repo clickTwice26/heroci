@@ -3,6 +3,7 @@ package expr
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/clickTwice26/heroci/internal/errcode"
 )
@@ -11,6 +12,10 @@ import (
 type Env struct {
 	Vars  map[string]string
 	Funcs map[string]func() bool
+	// Optional are prefixes of names that may be missing from Vars: such
+	// a name reads as the empty string instead of being an error. Used for
+	// outputs, which a job may or may not write.
+	Optional []string
 }
 
 // Expr is a compiled expression, ready to evaluate many times.
@@ -88,10 +93,15 @@ func (n literal) eval(Env) (value, error) { return n.v, nil }
 
 func (n variable) eval(env Env) (value, error) {
 	v, ok := env.Vars[n.name]
-	if !ok {
-		return nil, fmt.Errorf("unknown name %q", n.name)
+	if ok {
+		return v, nil
 	}
-	return v, nil
+	for _, prefix := range env.Optional {
+		if strings.HasPrefix(n.name, prefix) && len(n.name) > len(prefix) {
+			return "", nil
+		}
+	}
+	return nil, fmt.Errorf("unknown name %q", n.name)
 }
 
 func (n call) eval(env Env) (value, error) {
