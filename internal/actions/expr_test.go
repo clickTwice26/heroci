@@ -106,3 +106,13 @@ func TestCondition(t *testing.T) {
 		}
 	}
 }
+
+func FuzzEval(f *testing.F) {
+	for _, seed := range []string{"inputs.name || github.token", "format('{0}', fromJSON('[1]')[0])", "!(a == 'b') && contains(list, 2)", "x['y'].z[0]", "'it''s'"} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, src string) {
+		_, _ = Eval(src, testContexts(), nil)
+		_, _ = Interpolate("a ${{ "+src+" }} b", testContexts(), nil)
+	})
+}
