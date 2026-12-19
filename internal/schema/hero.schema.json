@@ -90,6 +90,11 @@
         }
       }
     },
+    "matrixEntry": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": { "type": "string" }
+    },
     "input": {
       "type": ["object", "null"],
       "additionalProperties": false,
@@ -120,6 +125,10 @@
         "matrix": {
           "type": "object",
           "description": "Run the job once per combination of values; each key is also an environment variable.",
+          "properties": {
+            "include": { "type": "array", "items": { "$ref": "#/$defs/matrixEntry" }, "description": "Add keys to the combinations an entry fits, or add the entry as a combination of its own." },
+            "exclude": { "type": "array", "items": { "$ref": "#/$defs/matrixEntry" }, "description": "Drop every combination that has all of an entry's values." }
+          },
           "additionalProperties": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
         },
         "timeout": { "$ref": "#/$defs/duration", "description": "Default 60m." },

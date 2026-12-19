@@ -94,6 +94,9 @@ func Build(f *config.File, only []string) (*Plan, error) {
 	expanded := map[string][]*Job{} // job name → its matrix variants
 	for _, name := range names {
 		expanded[name] = expandJob(f, name)
+		if len(expanded[name]) == 0 {
+			return nil, errcode.New(errcode.ConfigInvalid, "jobs.%s.matrix: exclude leaves no combination to run", name)
+		}
 	}
 
 	plan := &Plan{}

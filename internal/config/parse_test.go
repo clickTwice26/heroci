@@ -37,7 +37,7 @@ func TestParseValidFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
-	if got := f.Jobs["test"].Matrix["go"]; len(got) != 2 || got[1] != "1.27" {
+	if got := f.Jobs["test"].Matrix.Values["go"]; len(got) != 2 || got[1] != "1.27" {
 		t.Errorf("matrix values = %v, want [1.26 1.27] as strings", got)
 	}
 	if got := time.Duration(f.Jobs["test"].Timeout); got != 10*time.Minute {

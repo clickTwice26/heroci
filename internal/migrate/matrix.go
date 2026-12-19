@@ -34,10 +34,10 @@ func (c *converter) strategy(where string, s *Strategy, job *config.Job) {
 	for i := 0; i+1 < len(m.Content); i += 2 {
 		key, values := m.Content[i].Value, m.Content[i+1]
 		if list, ok := c.matrixValues(where+".matrix."+key, key, values); ok {
-			if job.Matrix == nil {
-				job.Matrix = map[string][]string{}
+			if job.Matrix.Values == nil {
+				job.Matrix.Values = map[string][]string{}
 			}
-			job.Matrix[key] = list
+			job.Matrix.Values[key] = list
 			c.add(Converted, where+".matrix."+key, key+": "+strings.Join(list, ", "), "", "")
 		}
 	}

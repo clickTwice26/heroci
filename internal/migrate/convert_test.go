@@ -206,7 +206,7 @@ jobs:
       - run: go test ./...
 `)
 	job := r.File.Jobs["test"]
-	if !slices.Equal(job.Matrix["go"], []string{"1.26", "1.27"}) || len(job.Matrix) != 2 {
+	if !slices.Equal(job.Matrix.Values["go"], []string{"1.26", "1.27"}) || len(job.Matrix.Values) != 2 {
 		t.Errorf("matrix = %v", job.Matrix)
 	}
 	if job.Container == nil || job.Container.Image != "golang:${HERO_MATRIX_GO}" || job.Env["CGO_ENABLED"] != "0" {
