@@ -6,6 +6,8 @@ import (
 	"io"
 	"strings"
 	"sync"
+
+	"github.com/clickTwice26/heroci/internal/secrets"
 )
 
 // Log writes output from many jobs to one destination. Each line is
@@ -15,6 +17,9 @@ type Log struct {
 	mu   sync.Mutex
 	out  io.Writer
 	mask func(string) string // hides secrets; nil hides nothing
+	// added are values an action asked to hide (::add-mask::).
+	added     []string
+	addedMask func(string) string
 }
 
 // NewLog returns a Log writing to out.
@@ -30,6 +35,25 @@ func (l *Log) Mask(mask func(string) string) {
 	l.mask = mask
 }
 
+// AddMask hides value in every line written from now on.
+func (l *Log) AddMask(value string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.added = append(l.added, value)
+	l.addedMask = secrets.NewMasker(l.added).Mask
+}
+
+// hide passes line through the masks.
+func (l *Log) hide(line string) string {
+	if l.mask != nil {
+		line = l.mask(line)
+	}
+	if l.addedMask != nil {
+		line = l.addedMask(line)
+	}
+	return line
+}
+
 // Printf writes one status line with a prefix.
 func (l *Log) Printf(prefix, format string, args ...any) {
 	l.writeLine(prefix, fmt.Sprintf(format, args...))
@@ -38,10 +62,7 @@ func (l *Log) Printf(prefix, format string, args ...any) {
 func (l *Log) writeLine(prefix, line string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.mask != nil {
-		line = l.mask(line)
-	}
-	fmt.Fprintf(l.out, "%s | %s\n", prefix, line)
+	fmt.Fprintf(l.out, "%s | %s\n", prefix, l.hide(line))
 }
 
 // Relay writes lines another Log already formatted, such as a hero
@@ -50,11 +71,7 @@ func (l *Log) Relay(text string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for line := range strings.Lines(text) {
-		line = strings.TrimSuffix(line, "\n")
-		if l.mask != nil {
-			line = l.mask(line)
-		}
-		fmt.Fprintln(l.out, line)
+		fmt.Fprintln(l.out, l.hide(strings.TrimSuffix(line, "\n")))
 	}
 }
 
