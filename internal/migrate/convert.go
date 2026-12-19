@@ -39,8 +39,11 @@ func Convert(workflows []*Workflow) (*Result, error) {
 	return &Result{File: c.file, YAML: out, Report: c.report}, nil
 }
 
-// envName is a variable name hero.yml accepts, as in package config.
-var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+// Names hero.yml accepts, as in package config.
+var (
+	envName   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	labelName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
+)
 
 type converter struct {
 	file   *config.File

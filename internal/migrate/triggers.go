@@ -93,3 +93,12 @@ func (c *converter) manual(where string, ev *Event) *config.Manual {
 	c.add(Converted, where, "on.manual, for `hero run --remote`", "", "")
 	return m
 }
+
+func appendNew(list []string, more ...string) []string {
+	for _, s := range more {
+		if !slices.Contains(list, s) {
+			list = append(list, s)
+		}
+	}
+	return list
+}

@@ -13,7 +13,8 @@ func (c *converter) step(where string, job *config.Job, s *Step, outer scope) []
 	if s == nil {
 		return nil
 	}
-	c.unknownKeys(where, s.Keys, "id", "name", "if", "uses", "with", "run", "shell", "env")
+	c.unknownKeys(where, s.Keys, "id", "name", "if", "uses", "with", "run", "shell",
+		"working-directory", "env", "timeout-minutes", "continue-on-error")
 	if s.Uses != "" {
 		return c.action(where, job, s)
 	}
@@ -27,10 +28,13 @@ func (c *converter) step(where string, job *config.Job, s *Step, outer scope) []
 	}
 	name, _, _ := shellVars(s.Name)
 	job.Steps = append(job.Steps, &config.Step{
-		Name: name,
-		Run:  script,
-		If:   c.condition(where+" if", s.If),
-		Env:  own.vars,
+		Name:         name,
+		Run:          script,
+		If:           c.condition(where+" if", s.If),
+		Env:          own.vars,
+		Timeout:      c.minutes(where+" timeout-minutes", s.TimeoutMinutes),
+		AllowFailure: c.flag(where+" continue-on-error", s.ContinueOnErr),
+		WorkingDir:   s.WorkingDir,
 	})
 	return slices.Concat(own.secrets, secrets)
 }

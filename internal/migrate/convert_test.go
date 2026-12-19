@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/clickTwice26/heroci/internal/config"
 )
@@ -84,10 +85,10 @@ jobs:
 		t.Errorf("env %v, concurrency %+v", f.Env, f.Concurrency)
 	}
 	test := f.Jobs["test"]
-	if !slices.Equal(test.Secrets, []string{"NPM_TOKEN"}) {
+	if !slices.Equal(test.RunsOn, []string{"linux"}) || time.Duration(test.Timeout) != 20*time.Minute || !slices.Equal(test.Secrets, []string{"NPM_TOKEN"}) {
 		t.Errorf("test = %+v", test)
 	}
-	if s := test.Steps[0]; s.Name != "Test" || s.Run != "export VERSION=\"v-${HERO_SHA}\"\ngo test ./..." {
+	if s := test.Steps[0]; s.Name != "Test" || !s.AllowFailure || s.Run != "export VERSION=\"v-${HERO_SHA}\"\ngo test ./..." {
 		t.Errorf("step 0 = %+v", s)
 	}
 	if s := test.Steps[1]; s.If != "branch == 'main'" {
@@ -100,6 +101,7 @@ jobs:
 	if it := item(t, r, Manual, "ci.yml jobs.release if"); !strings.Contains(it.Why, "startsWith") || it.Doc != docExpressions {
 		t.Errorf("release item = %+v", it)
 	}
+	item(t, r, Mapped, "ci.yml jobs.test runs-on")
 	item(t, r, Mapped, "ci.yml jobs.test env.NPM_TOKEN")
 	item(t, r, Converted, "ci.yml on.push")
 	if !strings.Contains(string(r.YAML), "on:\n") {
@@ -125,6 +127,9 @@ jobs:
     uses: org/repo/.github/workflows/x.yml@main
 `)
 	build := r.File.Jobs["build"]
+	if !slices.Equal(build.RunsOn, []string{"gpu"}) {
+		t.Errorf("runs_on = %v", build.RunsOn)
+	}
 	if s := build.Steps[0]; !strings.HasPrefix(s.Name, "TODO") || !strings.Contains(s.Run, "exit 1") {
 		t.Errorf("action placeholder = %+v", s)
 	}
@@ -132,7 +137,7 @@ jobs:
 		t.Errorf("reusable placeholder = %+v", s)
 	}
 	for _, where := range []string{
-		"ci.yml jobs.build steps[0]",
+		"ci.yml jobs.build outputs", "ci.yml jobs.build environment", "ci.yml jobs.build steps[0]",
 		"ci.yml jobs.build steps[2] run", "ci.yml jobs.build steps[3] shell", "ci.yml jobs.reuse uses",
 	} {
 		item(t, r, Manual, where)

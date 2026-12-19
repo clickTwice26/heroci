@@ -3,7 +3,9 @@ package migrate
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/clickTwice26/heroci/internal/config"
 )
@@ -20,11 +22,18 @@ func (c *converter) job(w *Workflow, id string, outer scope) {
 		c.add(Manual, where, "empty job", "it fails until you give it steps", docOther)
 		return
 	}
-	c.unknownKeys(where, j.Keys, "name", "needs", "if", "env", "steps", "uses", "with", "secrets")
+	c.unknownKeys(where, j.Keys, "name", "needs", "if", "runs-on", "env", "defaults", "timeout-minutes",
+		"continue-on-error", "strategy", "container", "services", "steps", "permissions",
+		"outputs", "environment", "concurrency", "uses", "with", "secrets")
 	for _, need := range j.Needs {
 		out.Needs = append(out.Needs, c.names[jobKey{w.File, need}])
 	}
 	out.If = c.condition(where+" if", j.If)
+	out.RunsOn = c.runsOn(where+" runs-on", j.RunsOn)
+	out.Timeout = c.minutes(where+" timeout-minutes", j.TimeoutMinutes)
+	out.AllowFailure = c.flag(where+" continue-on-error", j.ContinueOnErr)
+	out.WorkingDir = c.workingDir(where, w.Defaults, j.Defaults)
+	c.jobExtras(where, j)
 
 	s := outer.inner(c.env(where+" env", j.Env))
 	out.Env = s.vars
@@ -43,6 +52,27 @@ func (c *converter) job(w *Workflow, id string, outer scope) {
 		out.Steps = []*config.Step{placeholder("no step of this job could be converted")}
 	}
 	c.addSecrets(where, out, s.secrets)
+}
+
+// jobExtras reports job settings heroci handles another way.
+func (c *converter) jobExtras(where string, j *Job) {
+	if slices.Contains(j.Keys, "outputs") {
+		c.add(Manual, where+" outputs", "not converted", "heroci jobs have no outputs yet; pass values in files with artifacts", docOutputs)
+	}
+	if slices.Contains(j.Keys, "environment") {
+		c.add(Manual, where+" environment", "not converted", "deploys in heroci are deploy: entries, with approvals and rollback", docDeploys)
+	}
+	if slices.Contains(j.Keys, "concurrency") {
+		c.add(Manual, where+" concurrency", "not converted", "heroci has concurrency groups for whole runs only", docOther)
+	}
+	if slices.Contains(j.Keys, "permissions") {
+		c.add(Mapped, where+" permissions", "not needed", "heroci talks to GitHub with its GitHub App's permissions", "")
+	}
+	for _, key := range []string{"strategy", "container", "services"} {
+		if slices.Contains(j.Keys, key) {
+			c.add(Manual, where+" "+key, "not converted yet", "", docMatrix)
+		}
+	}
 }
 
 // addSecrets gives the job the secrets its steps use. A secret whose
@@ -79,6 +109,98 @@ func (c *converter) condition(where, gh string) string {
 	}
 	c.add(Converted, where, cond, "", "")
 	return cond
+}
+
+// runsOn turns runner names into heroci labels: the server has its OS and
+// architecture as labels, so ubuntu-latest becomes linux.
+func (c *converter) runsOn(where string, r RunsOn) []string {
+	if len(r.Labels) == 0 && r.Group == "" {
+		return nil
+	}
+	if r.Group != "" {
+		c.add(Manual, where+".group", "not converted", "heroci picks machines by labels only", docRunners)
+	}
+	var labels []string
+	for _, l := range r.Labels {
+		label, ok := runnerLabel(l)
+		switch {
+		case !ok:
+			c.add(Manual, where, "label "+l+" not converted", "heroci labels may only use letters, digits, '-' and '_'", docRunners)
+		case label != "":
+			labels = appendNew(labels, label)
+		}
+	}
+	c.add(Mapped, where, "runs_on: ["+strings.Join(labels, ", ")+"]",
+		"the job runs on the server or an agent with these labels, with the tools installed there, not on a GitHub image", docRunners)
+	return labels
+}
+
+// runnerLabel maps one runs-on value; "" means the label is dropped.
+func runnerLabel(l string) (string, bool) {
+	lower := strings.ToLower(l)
+	switch {
+	case strings.HasPrefix(lower, "ubuntu-") || lower == "linux":
+		return "linux", true
+	case strings.HasPrefix(lower, "macos-") || lower == "macos":
+		return "darwin", true
+	case strings.HasPrefix(lower, "windows-") || lower == "windows":
+		return "windows", true
+	case lower == "x64":
+		return "amd64", true
+	case lower == "arm64":
+		return "arm64", true
+	case lower == "self-hosted":
+		return "", true
+	case strings.Contains(l, "${{"):
+		return "", false
+	}
+	return l, labelName.MatchString(l)
+}
+
+// minutes converts timeout-minutes.
+func (c *converter) minutes(where, value string) config.Duration {
+	if value == "" {
+		return 0
+	}
+	n, err := strconv.ParseFloat(value, 64)
+	if err != nil || n <= 0 {
+		c.add(Manual, where, "not converted", "heroci timeouts are fixed durations; the default is used", docExpressions)
+		return 0
+	}
+	d := config.Duration(time.Duration(n * float64(time.Minute)))
+	text, _ := d.MarshalYAML()
+	c.add(Converted, where, fmt.Sprintf("timeout: %s", text), "", "")
+	return d
+}
+
+// flag converts continue-on-error.
+func (c *converter) flag(where, value string) bool {
+	switch value {
+	case "", "false":
+		return false
+	case "true":
+		c.add(Converted, where, "allow_failure: true", "", "")
+		return true
+	}
+	c.add(Manual, where, "not converted", "heroci's allow_failure is true or false, not an expression", docExpressions)
+	return false
+}
+
+// workingDir converts defaults.run.working-directory; the job's wins.
+func (c *converter) workingDir(where string, defaults ...*Defaults) string {
+	dir := ""
+	for _, d := range defaults {
+		if d == nil {
+			continue
+		}
+		if d.Run.WorkingDir != "" {
+			dir = d.Run.WorkingDir
+		}
+		if d.Run.Shell != "" {
+			c.add(Mapped, where+" defaults.run.shell", "not kept", "steps run with sh -e; bash-only scripts were wrapped in bash -c", docShell)
+		}
+	}
+	return dir
 }
 
 // placeholder is a step that fails with a message, standing in for one
