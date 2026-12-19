@@ -19,8 +19,26 @@ import (
 // keeps them to the events of their own workflow.
 func (c *converter) triggers(workflows []*Workflow) map[*Workflow]string {
 	each := make([]config.Triggers, len(workflows))
+	index := map[*Workflow]int{}
 	for i, w := range workflows {
 		each[i] = c.workflowTriggers(w)
+		index[w] = i
+	}
+	// A follower runs on the events of the workflow it follows; a chain
+	// (a → b → c) takes as many passes as it is long.
+	own := slices.Clone(each)
+	quiet := &converter{} // the passes before the last report nothing
+	for pass := range workflows {
+		reporter := quiet
+		if pass == len(workflows)-1 {
+			reporter = c
+		}
+		for _, w := range workflows {
+			if target := c.after[w]; target != nil {
+				ev := w.On.ByName["workflow_run"]
+				each[index[w]] = reporter.followTriggers(w.File+" on.workflow_run", own[index[w]], each[index[target]], ev.Branches)
+			}
+		}
 	}
 	same := true
 	for _, t := range each[1:] {
@@ -62,12 +80,14 @@ func (c *converter) workflowTriggers(w *Workflow) config.Triggers {
 			t.Schedule = append(t.Schedule, c.crons(where, ev.Crons)...)
 		case "workflow_dispatch":
 			t.Manual = c.manual(where, ev)
+		case "workflow_run":
+			// See follows: the converter gives the workflow the other's triggers.
 		case "pull_request_target":
 			c.add(Manual, where, "not converted", "heroci runs pull requests in their own checkout and refuses forks; use pull_request", docTriggers)
 		default:
 			c.add(Manual, where, "not converted", "heroci has no "+name+" trigger; `hero run --remote` starts a run by hand", docTriggers)
 		}
-		c.unknownKeys(where, ev.Keys, "branches", "branches-ignore", "tags", "tags-ignore", "paths", "paths-ignore", "types", "inputs")
+		c.unknownKeys(where, ev.Keys, "branches", "branches-ignore", "tags", "tags-ignore", "paths", "paths-ignore", "types", "inputs", "workflows")
 	}
 	return t
 }

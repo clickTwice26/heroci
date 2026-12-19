@@ -28,6 +28,7 @@ func Convert(workflows []*Workflow) (*Result, error) {
 	c := &converter{file: &config.File{Version: config.SupportedVersion, Jobs: map[string]*config.Job{}}}
 	c.names = c.jobNames(workflows)
 	c.single = len(workflows) == 1
+	c.after = c.follows(workflows)
 	guards := c.triggers(workflows)
 	for _, w := range workflows {
 		c.workflow(w, guards[w])
@@ -52,8 +53,9 @@ var (
 type converter struct {
 	file   *config.File
 	report Report
-	names  map[jobKey]string // heroci job name of each workflow job
-	single bool              // one workflow: its env and settings are the file's
+	names  map[jobKey]string       // heroci job name of each workflow job
+	single bool                    // one workflow: its env and settings are the file's
+	after  map[*Workflow]*Workflow // a workflow_run follower → the workflow it waits for
 }
 
 func (c *converter) add(kind Kind, where, what, why, doc string) {

@@ -197,6 +197,9 @@ func isFunctionCall(tokens []ghToken, i int) bool {
 // a string: `name == 'value'`. skip is how many more tokens were used.
 func comparison(tokens []ghToken, i int) (text string, skip int, err error) {
 	name := tokens[i].text
+	if name == "github.event.workflow_run.conclusion" {
+		return conclusion(tokens, i)
+	}
 	if name == "github.ref" || name == "github.event_name" {
 		if i+2 >= len(tokens) || (tokens[i+1].text != "==" && tokens[i+1].text != "!=") || !tokens[i+2].isString {
 			return "", 0, fmt.Errorf("%s must be compared with a string", name)
@@ -227,6 +230,23 @@ func comparison(tokens []ghToken, i int) (text string, skip int, err error) {
 		return renamed, 0, nil
 	}
 	return "", 0, fmt.Errorf("heroci's conditions cannot use %q", name)
+}
+
+// conclusion translates a test of the workflow a workflow_run waits for.
+// Its jobs are needed jobs in heroci, so success means success() and
+// failure means failure().
+func conclusion(tokens []ghToken, i int) (string, int, error) {
+	if i+2 >= len(tokens) || (tokens[i+1].text != "==" && tokens[i+1].text != "!=") || !tokens[i+2].isString {
+		return "", 0, fmt.Errorf("github.event.workflow_run.conclusion must be compared with a string")
+	}
+	success := tokens[i+2].text == "success"
+	if !success && tokens[i+2].text != "failure" {
+		return "", 0, fmt.Errorf("heroci tells only success from failure, not %q", tokens[i+2].text)
+	}
+	if success == (tokens[i+1].text == "==") {
+		return "success()", 2, nil
+	}
+	return "failure()", 2, nil
 }
 
 // contextName is the heroci name of a GitHub context, or "".
