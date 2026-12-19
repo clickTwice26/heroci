@@ -1,6 +1,6 @@
 # HANDOFF.md: where heroci stands, for the next session
 
-Updated 2026-12-19, after M11 part 1 (`on.after`, the heroci form of `workflow_run`). Written so that a session with **no memory of
+Updated 2026-12-19, after M11 part 2 (marketplace actions: `uses:` steps). Written so that a session with **no memory of
 earlier work** (a new Claude account, a new machine) can continue exactly from here.
 
 Read in this order: this file → `CLAUDE.md` (rules, short) → `PLAN.md` (design and roadmap;
@@ -20,9 +20,9 @@ Repo: https://github.com/clickTwice26/heroci, owner's checkout `/home/dark/Deskt
 
 ## Exact state right now
 
-- `main` holds the merge of M11 part 1 (`on.after`) and this handoff. The working tree is
+- `main` holds the merge of M11 part 2 (marketplace actions) and this handoff. The working tree is
   clean. There are no open PRs, no tags and no releases.
-- **M0–M10 and M11 part 1 are merged.** M10: part 1 is PR #16 (`hero migrate github-actions`), part 2 the
+- **M0–M10 and M11 parts 1–2 are merged.** M10: part 1 is PR #16 (`hero migrate github-actions`), part 2 the
   PR after this file's last change (shadow mode, `hero compare`).
 - **M10 ends with v1.0.0, which cannot be tagged yet**: releases wait for the signing key
   (below). Everything else for v1.0.0 is in place.
@@ -126,7 +126,25 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
   - `unused` and `unparam` fire on code no caller uses yet, so land helpers together with
     their first user.
 
-## on.after (M11 part 1), the part most recently built
+## Marketplace actions (M11 part 2), the part most recently built
+
+- `internal/actions`: `ParseRef`, `Cache.Fetch` (git into `<dir>/<owner>/<repo>/<sha>`),
+  `Load` (action.yml), `Eval`/`Interpolate`/`Condition` (GitHub expressions),
+  `commandWriter` (workflow commands), `ParseFile` (shared with `$HERO_OUTPUT`), and a
+  per-job `Runner` with `composite.go`, `node.go`, `docker.go`. It runs processes only
+  through the `Host` interface.
+- `internal/runner/actions.go`: `jobState` (`$GITHUB_ENV`/`PATH` additions, step outputs,
+  post steps), `actionHost` (runs in the job container unless `OnHost`; strips the job's
+  secrets), `runPosts`. `Options.ActionsDir`, `Repo`, `RunID`; the server's
+  `<data_dir>/actions`, the agent's `<dir>/actions`, `hero run`'s user cache.
+- Converter: `internal/migrate/uses.go`; job outputs in `jobs.go` (`outputs` returns the
+  last step's script).
+- Real-engine test: `HERO_TEST_CONTAINERS=1 go test ./internal/actions/ -run Docker`
+  (passes; here it needed `DOCKER_CONTEXT=default`, as Docker Desktop was not running).
+- Not tried against real marketplace actions from github.com in a session: tests use local
+  actions and a fake `file://` GitHub.
+
+## on.after (M11 part 1)
 
 - `config.After` (`on.after`), `pipeline.EventAfter`. `server/after.go`: the `follower`
   loop (every 10 s) reads hero.yml on each repository's default branch
@@ -217,14 +235,12 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
 1. **v1.0.0**, once the owner has set the release key (see "Waiting on the owner"): tag
    `v1.0.0` (after or instead of `v0.1.0`; ask the owner). PLAN §14 has the support promises
    that start then.
-2. **M11 part 2: marketplace actions** (PLAN §7: composite, Docker and Node actions, pinned
-   by SHA, sandboxed). Composite actions first: they are run steps and other actions, so
-   they fit heroci's steps; then Docker actions (the container code exists); Node last
-   (needs node in the job's image or on the machine). `hero migrate` keeps reporting
-   `uses:` until then (`internal/migrate/actions.go`).
-3. M11 part 3: OIDC issuer (heroci signs short-lived JWTs for AWS/GCP/Azure keyless login;
+2. M11 part 3: OIDC issuer (heroci signs short-lived JWTs for AWS/GCP/Azure keyless login;
    needs a public HTTPS issuer URL and a JWKS endpoint). Part 4: Windows agents.
-4. M12 cloud providers, M13 visibility.
+3. M12 cloud providers, M13 visibility.
+4. Actions follow-ups, if wanted: `$GITHUB_ENV`/`$GITHUB_PATH` for `run:` steps too (the
+   converter still reports them), a per-run GitHub token from the GitHub App installation
+   (would make `github.token` work), `hashFiles()` in actions' expressions.
 
 ## Known gaps carried forward (also in PLAN §17 *As built* rows)
 
@@ -247,6 +263,6 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
 
 ## Starting prompt for a new session
 
-> Read HANDOFF.md, CLAUDE.md and PLAN.md in /home/dark/Desktop/heroci. M11 part 1
-> (`on.after`) is done. Start M11 part 2 (marketplace actions) on a new branch. Commit small, run `make check` before each push, merge each PR into main right
+> Read HANDOFF.md, CLAUDE.md and PLAN.md in /home/dark/Desktop/heroci. M11 parts 1–2
+> (`on.after`, marketplace actions) are done. Start M11 part 3 (OIDC issuer) on a new branch. Commit small, run `make check` before each push, merge each PR into main right
 > away without waiting for CI, and update HANDOFF.md when you finish.
