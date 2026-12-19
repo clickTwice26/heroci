@@ -160,7 +160,10 @@ type Job struct {
 	Artifacts    *Artifacts          `yaml:"artifacts,omitempty"` // files kept after the job, to download
 	Container    *Container          `yaml:"container,omitempty"` // run the steps in this image
 	Services     map[string]*Service `yaml:"services,omitempty"`  // containers started for the job, by name
-	Steps        []*Step             `yaml:"steps,omitempty"`
+	// IDToken lets the job ask the server for OIDC ID tokens, to log in
+	// to a cloud without a stored key.
+	IDToken bool    `yaml:"id_token,omitempty"`
+	Steps   []*Step `yaml:"steps,omitempty"`
 }
 
 // Step is one shell command.

@@ -116,6 +116,7 @@ func cmpErr(a, b error) error {
 // job's earlier steps set, not the machine's environment.
 func actionEnv(job *pipeline.Job, step *pipeline.Step, opts Options) map[string]string {
 	env := heroEnv(job, opts)
+	maps.Copy(env, opts.JobEnv)
 	maps.Copy(env, job.Env)
 	opts.state.apply(env, opts.containers.inContainer())
 	delete(env, "PATH")
@@ -134,12 +135,7 @@ func jobSecrets(job *pipeline.Job, opts Options) map[string]string {
 // githubContext is the github context of the job's actions. heroci's
 // events are named as GitHub names them.
 func githubContext(job *pipeline.Job, opts Options) map[string]any {
-	event := map[string]string{
-		pipeline.EventTag: "push", pipeline.EventManual: "workflow_dispatch", pipeline.EventAfter: "workflow_run",
-	}[opts.Event]
-	if event == "" {
-		event = opts.Event
-	}
+	event := pipeline.GitHubEvent(opts.Event)
 	ref, tag := opts.Info.Branch, opts.Info.Tag != ""
 	if tag {
 		ref = opts.Info.Tag

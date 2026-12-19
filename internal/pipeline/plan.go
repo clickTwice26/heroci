@@ -43,6 +43,7 @@ type Job struct {
 	Container    string            `json:"container,omitempty"` // image the steps run in; "": on the host
 	Services     []Service         `json:"services,omitempty"`  // by name
 	Stage        int               `json:"stage"`               // 0 for jobs that need nothing; for display only
+	IDToken      bool              `json:"id_token,omitempty"`  // may ask for OIDC ID tokens
 	// NeedOutputs are the outputs of the jobs this one needs, by job
 	// name, filled in by the runner when the job starts.
 	NeedOutputs map[string]map[string]string `json:"need_outputs,omitempty"`
@@ -184,6 +185,7 @@ func expandJob(f *config.File, name string) []*Job {
 			Env:          mergeEnv(f.Env, cj.Env),
 			Timeout:      orDefault(cj.Timeout, DefaultJobTimeout),
 			AllowFailure: cj.AllowFailure,
+			IDToken:      cj.IDToken,
 			WorkingDir:   cj.WorkingDir,
 			Secrets:      slices.Clone(cj.Secrets),
 			RunsOn:       slices.Clone(cj.RunsOn),
