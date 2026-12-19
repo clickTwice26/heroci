@@ -40,6 +40,7 @@ type Deps struct {
 	ApprovalPoll time.Duration                           // how often a run waiting for approval looks; 0: once a second
 	Grace        time.Duration                           // see runner.Command.Grace; 0 = default
 	Deployer     *deploy.Engine                          // runs hero.yml's deploys; nil: none
+	Shadow       func(repo string) bool                  // shadow mode: never deploy; nil: never in shadow mode
 	// Secrets opens the named secrets of a repository; names not set are
 	// left out. Nil: no secrets.
 	Secrets func(ctx context.Context, repo string, names []string) (map[string]string, error)

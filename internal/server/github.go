@@ -61,10 +61,18 @@ func (c *Config) API() *github.API {
 	return &github.API{BaseURL: c.GitHub.APIURL, Tokens: c.GitHub.tokens}
 }
 
-// Reports tells whether a repository's runs are shown on GitHub.
+// Reports tells whether a repository's runs are shown on GitHub. Shadow
+// repositories never are: their checks would sit next to the real ones.
 func (c *Config) Reports(repo string) bool {
 	r := c.Repos[repo]
-	return c.GitHub != nil && r != nil && (r.Report == nil || *r.Report)
+	return c.GitHub != nil && r != nil && !r.Shadow && (r.Report == nil || *r.Report)
+}
+
+// Shadow tells whether a repository runs in shadow mode: no deploys, no
+// reports to GitHub.
+func (c *Config) Shadow(repo string) bool {
+	r := c.Repos[repo]
+	return r != nil && r.Shadow
 }
 
 // secureURL accepts https, and plain http only to this machine: tokens

@@ -50,7 +50,8 @@
           "clone_url": { "type": "string" },
           "webhook_secret_file": { "type": "string", "description": "The GitHub webhook secret, at least 16 characters; must be chmod 600." },
           "report": { "type": "boolean", "description": "Show runs on GitHub. Default true when github is set." },
-          "badge": { "type": "boolean", "description": "Serve a public status badge at /badge/<owner>/<name>.svg." }
+          "badge": { "type": "boolean", "description": "Serve a public status badge at /badge/<owner>/<name>.svg." },
+          "shadow": { "type": "boolean", "description": "Run pipelines but never deploy or report to GitHub, to try heroci next to GitHub Actions. See hero compare." }
         }
       }
     }

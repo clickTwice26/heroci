@@ -80,6 +80,7 @@ func (s *Server) prepare(ctx context.Context, dirs map[string]string) error {
 		DB:          s.db,
 		Mirrors:     workspace.NewMirrors(dirs["repos"]),
 		CloneURL:    s.cfg.CloneURL,
+		Shadow:      s.cfg.Shadow,
 		WorkDir:     dirs["work"],
 		LogDir:      dirs["logs"],
 		SkipDir:     dirs["skip"],

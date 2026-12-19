@@ -117,3 +117,16 @@ func TestPullRequestsNeverDeploy(t *testing.T) {
 		t.Errorf("log: %q", buf.String())
 	}
 }
+
+func TestShadowRepositoriesNeverDeploy(t *testing.T) {
+	var buf strings.Builder
+	d := Deps{Deployer: &deploy.Engine{}, Shadow: func(repo string) bool { return repo == "acme/app" }} // no database: touching it would panic
+	f := &config.File{Deploy: map[string]*config.Deploy{"production": {}}}
+	run := store.Run{Repo: "acme/app", Event: "push", Ref: "main"}
+	if _, ok := d.deployAll(context.Background(), f, run, "", runner.Result{}, runner.NewLog(&buf), nil); !ok {
+		t.Error("a shadow run failed because of its deploy section")
+	}
+	if !strings.Contains(buf.String(), "shadow mode") {
+		t.Errorf("log: %q", buf.String())
+	}
+}

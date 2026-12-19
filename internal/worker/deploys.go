@@ -23,6 +23,10 @@ func (d Deps) deployAll(ctx context.Context, f *config.File, run store.Run, work
 	if d.Deployer == nil || len(f.Deploy) == 0 {
 		return outcome{}, true
 	}
+	if d.Shadow != nil && d.Shadow(run.Repo) {
+		log.Printf("hero", "not deploying: the repository is in shadow mode (shadow: true in server.yml)")
+		return outcome{}, true
+	}
 	if run.Event == pipeline.EventPullRequest {
 		// Security: a pull request is code nobody has merged yet.
 		log.Printf("hero", "not deploying: pull request runs never deploy")
