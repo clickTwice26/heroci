@@ -182,11 +182,18 @@ func (e *Engine) StartJob(ctx context.Context, j Job) (string, error) {
 // ExecArgs is the command line that runs script in container id, in dir,
 // with the variables named by envKeys taken from the caller's environment.
 func (e *Engine) ExecArgs(id, dir string, envKeys []string, script string) []string {
+	return e.ExecCommand(id, dir, envKeys, "sh", "-e", "-c", script)
+}
+
+// ExecCommand is the command line that runs argv in container id, as
+// ExecArgs does a script.
+func (e *Engine) ExecCommand(id, dir string, envKeys []string, argv ...string) []string {
 	args := []string{e.Bin, "exec", "--interactive=false", "--workdir", dir}
 	for _, k := range envKeys {
 		args = append(args, "--env", k)
 	}
-	return append(args, id, "sh", "-e", "-c", script)
+	args = append(args, id)
+	return append(args, argv...)
 }
 
 // ClientEnv returns the variables of heroci's own environment that tell

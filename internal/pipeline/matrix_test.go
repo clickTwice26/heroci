@@ -69,3 +69,9 @@ func TestEnvName(t *testing.T) {
 		t.Errorf("EnvName = %s", got)
 	}
 }
+
+func TestStepOutputEnv(t *testing.T) {
+	if got := StepOutputEnv("set-up", "cache-hit.x"); got != "HERO_STEPS_SET_UP_CACHE_HIT_X" {
+		t.Errorf("StepOutputEnv = %s", got)
+	}
+}

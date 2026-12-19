@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -80,7 +81,7 @@ func (c *jobContainers) start(ctx context.Context, job *pipeline.Job, opts Optio
 	opts.Log.Printf(job.ID, "▶ container %s", job.Container)
 	c.job, err = c.engine.StartJob(ctx, container.Job{
 		Name: safeName(job.Name), Image: job.Container, Network: c.network,
-		Workspace: opts.Dir, User: currentUser(), Mounts: outputMount(opts),
+		Workspace: opts.Dir, User: currentUser(), Mounts: jobMounts(job, opts),
 	})
 	if err == nil {
 		c.ids = append(c.ids, c.job)
@@ -197,10 +198,40 @@ func (c *jobContainers) serviceEnv() map[string]string {
 	return maps.Clone(c.env)
 }
 
-// outputMount lets steps in the container write $HERO_OUTPUT.
-func outputMount(opts Options) []string {
-	if opts.outputs == nil {
-		return nil
+// jobMounts lets steps in the container write $HERO_OUTPUT, and run the
+// actions the job uses.
+func jobMounts(job *pipeline.Job, opts Options) []string {
+	var dirs []string
+	if opts.outputs != nil {
+		dirs = append(dirs, opts.outputs.dir)
 	}
-	return []string{opts.outputs.dir}
+	usesActions := slices.ContainsFunc(job.Steps, func(s pipeline.Step) bool { return s.Uses != "" })
+	if usesActions && opts.ActionsDir != "" {
+		// MkdirAll: the engine would create a missing folder as root.
+		if err := os.MkdirAll(opts.ActionsDir, 0o750); err == nil {
+			dirs = append(dirs, opts.ActionsDir)
+		}
+	}
+	return dirs
+}
+
+// inContainer reports whether the job's steps run in a container.
+func (c *jobContainers) inContainer() bool { return c != nil && c.job != "" }
+
+// execCommand is execArgs and execEnv for an action's process: argv in
+// the job's container, with env (KEY=VALUE). Nil without a container.
+func (c *jobContainers) execCommand(opts Options, dir string, env, argv []string) ([]string, []string) {
+	if !c.inContainer() {
+		return nil, env
+	}
+	base := lookup(opts.Env)
+	var keys []string
+	for _, kv := range env {
+		key, value, _ := strings.Cut(kv, "=")
+		if base(key) != value || key == "CI" || strings.HasPrefix(key, "HERO") || strings.HasPrefix(key, "GITHUB_") ||
+			strings.HasPrefix(key, "RUNNER_") || strings.HasPrefix(key, "INPUT_") || strings.HasPrefix(key, "STATE_") {
+			keys = append(keys, key)
+		}
+	}
+	return c.engine.ExecCommand(c.job, dir, keys, argv...), c.execEnv(env)
 }

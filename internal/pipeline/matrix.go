@@ -98,6 +98,24 @@ func NeedOutputEnv(job, name string) string {
 	return "HERO_NEEDS_" + up(job) + "_" + up(name)
 }
 
+// StepOutputEnv is the environment variable later steps of a job read
+// an action step's output from: step "node" and output "cache-hit" give
+// HERO_STEPS_NODE_CACHE_HIT.
+func StepOutputEnv(step, name string) string {
+	up := func(s string) string {
+		return strings.Map(func(r rune) rune {
+			switch {
+			case r >= 'a' && r <= 'z':
+				return r - 'a' + 'A'
+			case r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+				return r
+			}
+			return '_'
+		}, s)
+	}
+	return "HERO_STEPS_" + up(step) + "_" + up(name)
+}
+
 // EnvName is the environment variable a matrix key is exposed as:
 // "go-version" becomes "HERO_MATRIX_GO_VERSION".
 func EnvName(key string) string {
