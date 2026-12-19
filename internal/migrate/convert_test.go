@@ -191,6 +191,7 @@ jobs:
         go: ["1.26", "1.27"]
         os: [linux]
         include: [{go: "1.25", os: linux}]
+        exclude: [{go: "1.26"}, {arch: arm64}]
     container:
       image: golang:${{ matrix.go }}
       env: { CGO_ENABLED: "0" }
@@ -217,7 +218,11 @@ jobs:
 	if db == nil || !slices.Equal(db.Ports, []int{5432}) || db.Health != "pg_isready -U postgres" || db.Env["POSTGRES_PASSWORD"] != "test" {
 		t.Errorf("db = %+v", db)
 	}
-	item(t, r, Manual, "ci.yml jobs.test strategy.matrix.include")
+	if len(job.Matrix.Include) != 1 || job.Matrix.Include[0]["go"] != "1.25" || len(job.Matrix.Exclude) != 1 {
+		t.Errorf("include %v, exclude %v", job.Matrix.Include, job.Matrix.Exclude)
+	}
+	item(t, r, Converted, "ci.yml jobs.test strategy.matrix.include")
+	item(t, r, Manual, "ci.yml jobs.test strategy.matrix.exclude")
 	item(t, r, Manual, "ci.yml jobs.test container.options")
 	item(t, r, Mapped, "ci.yml jobs.test strategy.fail-fast")
 	if it := item(t, r, Mapped, "ci.yml jobs.test services.db"); !strings.Contains(it.Why, "$HERO_SERVICE_DB_HOST") {
@@ -240,4 +245,20 @@ jobs:
 		t.Errorf("needs: a %v, b %v, c %v", jobs["a"].Needs, jobs["b"].Needs, jobs["c"].Needs)
 	}
 	item(t, r, Manual, "ci.yml jobs.a needs")
+}
+
+func TestConvertMatrixEntriesWithExpressions(t *testing.T) {
+	r := convert(t, "ci.yml", `on: push
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [linux]
+        include: [{os: "${{ inputs.os }}"}]
+    steps: [{run: make}]
+`)
+	if job := r.File.Jobs["test"]; job.Matrix.Include != nil {
+		t.Errorf("include = %v", job.Matrix.Include)
+	}
+	item(t, r, Manual, "ci.yml jobs.test strategy.matrix.include")
 }
