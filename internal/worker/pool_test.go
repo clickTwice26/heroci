@@ -192,16 +192,22 @@ jobs:
 	pool.Wake()
 
 	runs := waitFor(t, e.deps.DB, ids, 30*time.Second)
-	// Which of the first two is superseded depends on which worker enters
-	// the group first; either way one of them is, and the newest is built.
+	// Which of the first two is superseded depends on timing: if one enters
+	// the group first, it is built and the other waits and is superseded;
+	// if all three wait together (a slow machine), both are. Either way at
+	// least one is, and the newest is built.
 	cancelled := 0
 	for _, id := range ids[:2] {
-		if runs[id].State == state.Cancelled {
+		switch runs[id].State {
+		case state.Cancelled:
 			cancelled++
+		case state.Success:
+		default:
+			t.Errorf("run %d: %s, want cancelled or success", id, runs[id].State)
 		}
 	}
-	if cancelled != 1 || runs[ids[2]].State != state.Success {
-		t.Errorf("states = %s, %s, %s; want one of the first two cancelled and the last a success",
+	if cancelled == 0 || runs[ids[2]].State != state.Success {
+		t.Errorf("states = %s, %s, %s; want at least one of the first two cancelled and the last a success",
 			runs[ids[0]].State, runs[ids[1]].State, runs[ids[2]].State)
 	}
 }
