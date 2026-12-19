@@ -81,7 +81,3 @@ func inputEnv(inputs map[string]string) map[string]string {
 	}
 	return env
 }
-
-func (inv *invocation) docker(context.Context) (Result, error) {
-	return Result{}, fmt.Errorf("%s: docker actions are not supported yet", inv.ref)
-}

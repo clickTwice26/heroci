@@ -29,7 +29,7 @@ type testHost struct {
 func (h *testHost) Run(ctx context.Context, p Process) error {
 	cmd := exec.CommandContext(ctx, p.Argv[0], p.Argv[1:]...)
 	cmd.Dir = p.Dir
-	env := map[string]string{"PATH": os.Getenv("PATH"), "HOME": os.Getenv("HOME")}
+	env := map[string]string{"PATH": os.Getenv("PATH"), "HOME": os.Getenv("HOME"), "DOCKER_CONTEXT": os.Getenv("DOCKER_CONTEXT"), "DOCKER_HOST": os.Getenv("DOCKER_HOST")}
 	h.mu.Lock()
 	maps.Copy(env, h.env)
 	if len(h.path) > 0 {

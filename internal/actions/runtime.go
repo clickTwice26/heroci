@@ -177,7 +177,7 @@ func (r *Runner) invoke(ctx context.Context, depth int, step Step, ctxs Contexts
 	if err != nil {
 		return Result{}, err
 	}
-	inv := &invocation{r: r, ref: ref, action: a, depth: depth, stepID: cmp.Or(step.ID, step.Name), env: env}
+	inv := &invocation{r: r, ref: ref, action: a, depth: depth, stepID: cmp.Or(step.ID, step.Name), env: env, ctxs: ctxs}
 	if inv.inputs, err = r.inputs(a, with, ctxs); err != nil {
 		return Result{}, err
 	}
@@ -245,6 +245,7 @@ type invocation struct {
 	stepID string
 	inputs map[string]string
 	env    map[string]string // the step's env:
+	ctxs   Contexts          // the contexts of the step that uses the action
 }
 
 // files are the file commands of one step: $GITHUB_OUTPUT and the rest.
