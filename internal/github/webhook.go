@@ -46,6 +46,7 @@ func Sign(secret, body []byte) string {
 // Push is the part of a push event heroci needs.
 type Push struct {
 	Ref     string `json:"ref"`     // "refs/heads/main" or "refs/tags/v1.0"
+	Before  string `json:"before"`  // commit SHA before the push; all zeros for a new branch
 	After   string `json:"after"`   // commit SHA after the push
 	Deleted bool   `json:"deleted"` // the branch or tag was deleted
 	Repo    struct {

@@ -187,7 +187,7 @@ func (in *intake) runsFor(d inbox.Delivery) ([]store.NewRun, string) {
 		return nil, "ignored: branch deletion or tag push"
 	}
 	return []store.NewRun{{
-		Repo: push.Repo.FullName, Event: pipeline.EventPush, Ref: push.Branch(), SHA: push.After,
+		Repo: push.Repo.FullName, Event: pipeline.EventPush, Ref: push.Branch(), SHA: push.After, Before: push.Before,
 	}}, "queued"
 }
 

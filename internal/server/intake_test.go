@@ -50,7 +50,7 @@ func newIntakeEnv(t *testing.T) *intakeEnv {
 }
 
 func pushBody(repo, ref, sha string) string {
-	return fmt.Sprintf(`{"ref":%q,"after":%q,"repository":{"full_name":%q,"clone_url":"x"}}`, ref, sha, repo)
+	return fmt.Sprintf(`{"ref":%q,"before":"b4","after":%q,"repository":{"full_name":%q,"clone_url":"x"}}`, ref, sha, repo)
 }
 
 // post sends a webhook signed with secret and returns the status code.
@@ -123,7 +123,7 @@ func TestProcessingQueuesRunsOnce(t *testing.T) {
 	if err != nil || len(queued) != 1 {
 		t.Fatalf("queued runs = %+v, %v; want exactly 1", queued, err)
 	}
-	if r := queued[0]; r.Repo != "acme/app" || r.Ref != "main" || r.SHA != "abc123" || r.Event != "push" {
+	if r := queued[0]; r.Repo != "acme/app" || r.Ref != "main" || r.SHA != "abc123" || r.Before != "b4" || r.Event != "push" {
 		t.Errorf("run = %+v", r)
 	}
 	if pending, _ := e.inbox.Pending(); len(pending) != 0 {
