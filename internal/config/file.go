@@ -35,6 +35,29 @@ type Triggers struct {
 	Tag         []string      `yaml:"tag,omitempty"`      // tag name patterns, e.g. "v*"
 	Schedule    []string      `yaml:"schedule,omitempty"` // cron expressions in UTC; runs the default branch
 	Manual      *Manual       `yaml:"manual,omitempty"`   // runs asked for by a person
+	After       []*After      `yaml:"after,omitempty"`    // runs after another repository's runs
+}
+
+// After starts a run of the default branch when a run of another
+// repository on the same server finishes, as GitHub's workflow_run does
+// for workflows. For example, rebuild an app when its library passes:
+//
+//	after: [{repo: acme/lib, branches: [main]}]
+type After struct {
+	Repo     string   `yaml:"repo"`               // owner/name, in the server's server.yml
+	Branches []string `yaml:"branches,omitempty"` // its runs on these branches; none: any
+	Status   []string `yaml:"status,omitempty"`   // success and/or failed; default success
+}
+
+// AfterStatus are the values of after.status.
+var AfterStatus = []string{"success", "failed"}
+
+// Statuses returns a.Status, or its default.
+func (a *After) Statuses() []string {
+	if len(a.Status) == 0 {
+		return []string{"success"}
+	}
+	return a.Status
 }
 
 // Manual describes runs started by hand (`hero run`, `hero run --remote`).

@@ -35,6 +35,8 @@ func TestTriggered(t *testing.T) {
 		{"tag matches", &config.File{On: config.Triggers{Tag: []string{"v*"}}}, EventTag, "v1.2.0", "", true},
 		{"tag does not match", &config.File{On: config.Triggers{Tag: []string{"v*"}}}, EventTag, "nightly", "", false},
 		{"no on.tag", anyBranch, EventTag, "v1", "", false},
+		{"after", &config.File{On: config.Triggers{After: []*config.After{{Repo: "acme/lib"}}}}, EventAfter, "main", "", true},
+		{"after removed since", anyBranch, EventAfter, "main", "", false},
 		{"schedule removed since", anyBranch, EventSchedule, "main", "", false},
 	}
 	for _, tt := range tests {
