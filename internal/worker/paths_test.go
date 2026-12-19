@@ -64,3 +64,32 @@ jobs:
 		})
 	}
 }
+
+func TestTagRun(t *testing.T) {
+	const heroYML = `version: 1
+on: { tag: ["v*"] }
+jobs:
+  release:
+    if: tag == 'v1.0' && branch == ''
+    steps: [{run: 'test "$HERO_TAG" = v1.0 && test -z "$HERO_BRANCH"'}]
+  wrong:
+    if: tag != 'v1.0' || branch != ''
+    steps: [{run: "false"}]
+`
+	e := newEnv(t)
+	sha := e.commit(heroYML)
+	e.git("tag", "-a", "v1.0", "-m", "first")
+	ctx := context.Background()
+	for tag, want := range map[string]state.Run{"v1.0": state.Success, "nightly": state.Skipped} {
+		if _, err := e.deps.DB.CreateRun(ctx, store.NewRun{Repo: "acme/app", Event: "tag", Ref: tag, SHA: sha}, "test"); err != nil {
+			t.Fatal(err)
+		}
+		run, _, err := e.deps.DB.ClaimNextRun(ctx, "test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := e.deps.execute(ctx, run); got.state != want {
+			t.Errorf("tag %s: outcome = %+v, want %s", tag, got, want)
+		}
+	}
+}

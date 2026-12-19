@@ -225,6 +225,7 @@ func exprVars(job *pipeline.Job, opts Options) map[string]string {
 	vars := map[string]string{
 		"event":  opts.Event,
 		"branch": opts.Info.Branch,
+		"tag":    opts.Info.Tag,
 		"sha":    opts.Info.SHA,
 		"job":    job.Name,
 	}
@@ -287,6 +288,7 @@ func stepEnv(job *pipeline.Job, step *pipeline.Step, opts Options) []string {
 		"HERO_SHA":       opts.Info.SHA,
 		"HERO_SHORT_SHA": opts.Info.ShortSHA,
 		"HERO_BRANCH":    opts.Info.Branch,
+		"HERO_TAG":       opts.Info.Tag,
 		"HERO_JOB":       job.Name,
 		"HERO_JOB_ID":    job.ID,
 		"HERO_WORKSPACE": opts.Dir,

@@ -131,7 +131,7 @@ func (d Deps) prepareAndRun(ctx context.Context, run store.Run, work string, log
 		Secrets:  values,
 		Dir:      work,
 		Env:      SafeEnv(),
-		Info:     workspace.Info{SHA: run.SHA, ShortSHA: run.SHA[:min(7, len(run.SHA))], Branch: run.Ref},
+		Info:     runInfo(run),
 		Event:    run.Event,
 		Log:      log,
 		Grace:    d.Grace,
@@ -284,4 +284,13 @@ func (d Deps) artifactDir(runID int64) string {
 		return ""
 	}
 	return artifacts.RunDir(d.ArtifactDir, runID)
+}
+
+// runInfo describes the commit a run builds. A tag run's ref is the tag.
+func runInfo(run store.Run) workspace.Info {
+	info := workspace.Info{SHA: run.SHA, ShortSHA: run.SHA[:min(7, len(run.SHA))], Branch: run.Ref}
+	if run.Event == pipeline.EventTag {
+		info.Branch, info.Tag = "", run.Ref
+	}
+	return info
 }
