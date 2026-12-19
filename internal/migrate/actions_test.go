@@ -43,14 +43,14 @@ jobs:
 	if a := job.Artifacts; a == nil || !slices.Equal(a.Paths, []string{"report.xml"}) || a.When != "always" || time.Duration(a.Retention) != 5*24*time.Hour {
 		t.Errorf("artifacts = %+v", a)
 	}
-	if len(job.Steps) != 2 || job.Steps[0].Run != "go test ./..." || !strings.HasPrefix(job.Steps[1].Name, "TODO") {
+	if len(job.Steps) != 2 || job.Steps[0].Run != "go test ./..." || job.Steps[1].Uses != "./.github/actions/notify" {
 		t.Errorf("steps = %+v", job.Steps)
 	}
 	item(t, r, Mapped, "ci.yml jobs.test steps[0]")
 	item(t, r, Manual, "ci.yml jobs.test steps[0] with.fetch-depth")
 	item(t, r, Mapped, "ci.yml jobs.test steps[1] with.cache")
 	item(t, r, Mapped, "ci.yml jobs.test steps[2] with.path")
-	item(t, r, Manual, "ci.yml jobs.test steps[5]")
+	item(t, r, Converted, "ci.yml jobs.test steps[5]")
 }
 
 func TestConvertSetupActions(t *testing.T) {

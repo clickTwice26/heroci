@@ -7,14 +7,14 @@ import (
 
 func TestShellVars(t *testing.T) {
 	out, secrets, unknown := shellVars(`echo ${{ github.sha }} ${{matrix.go-version}} ${{ secrets.NPM_TOKEN }} ${{ inputs.level }} ${{ github.event.inputs.dry-run }} ${{ env.HOME }} ${{ steps.v.outputs.x }} ${{ secrets.GITHUB_TOKEN }} ${{ needs.build-image.outputs.tag }} ${{ github.ref_name }}`)
-	want := `echo ${HERO_SHA} ${HERO_MATRIX_GO_VERSION} ${NPM_TOKEN} ${HERO_INPUT_LEVEL} ${HERO_INPUT_DRY_RUN} ${HOME} ${{ steps.v.outputs.x }} ${{ secrets.GITHUB_TOKEN }} ${HERO_NEEDS_BUILD_IMAGE_TAG} ${HERO_REF}`
+	want := `echo ${HERO_SHA} ${HERO_MATRIX_GO_VERSION} ${NPM_TOKEN} ${HERO_INPUT_LEVEL} ${HERO_INPUT_DRY_RUN} ${HOME} ${HERO_STEPS_V_X} ${{ secrets.GITHUB_TOKEN }} ${HERO_NEEDS_BUILD_IMAGE_TAG} ${HERO_REF}`
 	if out != want {
 		t.Errorf("got  %s\nwant %s", out, want)
 	}
 	if !slices.Equal(secrets, []string{"NPM_TOKEN"}) {
 		t.Errorf("secrets = %v", secrets)
 	}
-	if !slices.Equal(unknown, []string{"${{ steps.v.outputs.x }}", "${{ secrets.GITHUB_TOKEN }}"}) {
+	if !slices.Equal(unknown, []string{"${{ secrets.GITHUB_TOKEN }}"}) {
 		t.Errorf("unknown = %v", unknown)
 	}
 }
