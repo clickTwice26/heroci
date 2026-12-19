@@ -1,6 +1,6 @@
 # HANDOFF.md: where heroci stands, for the next session
 
-Updated 2026-12-19, after M10 and the parity gaps it found (`paths:`, tag runs, matrix include/exclude, job outputs). Written so that a session with **no memory of
+Updated 2026-12-19, after M11 part 1 (`on.after`, the heroci form of `workflow_run`). Written so that a session with **no memory of
 earlier work** (a new Claude account, a new machine) can continue exactly from here.
 
 Read in this order: this file → `CLAUDE.md` (rules, short) → `PLAN.md` (design and roadmap;
@@ -20,8 +20,8 @@ Repo: https://github.com/clickTwice26/heroci, owner's checkout `/home/dark/Deskt
 
 ## Exact state right now
 
-- `main` holds the merge of the parity-gaps PR (after M10 part 2, PR #18) and this
-  handoff. The working tree is clean. There are no open PRs, no tags and no releases.
+- `main` holds the merge of M11 part 1 (`on.after`) and this handoff. The working tree is
+  clean. There are no open PRs, no tags and no releases.
 - **M0–M10 are merged.** M10: part 1 is PR #16 (`hero migrate github-actions`), part 2 the
   PR after this file's last change (shadow mode, `hero compare`).
 - **M10 ends with v1.0.0, which cannot be tagged yet**: releases wait for the signing key
@@ -126,7 +126,17 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
   - `unused` and `unparam` fire on code no caller uses yet, so land helpers together with
     their first user.
 
-## Parity gaps (after M10), the part most recently built
+## on.after (M11 part 1), the part most recently built
+
+- `config.After` (`on.after`), `pipeline.EventAfter`. `server/after.go`: the `follower`
+  loop (every 10 s) reads hero.yml on each repository's default branch
+  (`defaultFile`, shared with the scheduler), lists runs ended since its cursor
+  (`store.RunsFinished`, `after_checks`, migration 0012) and queues one run per check with
+  `Parent` set (`store.RecordAfterCheck`, optimistic like schedules). `maxAfterLevels` = 3.
+- Converter: `internal/migrate/after.go` (`follows`, `followTriggers`, `followNeeds`);
+  `conclusion()` in `ghexpr.go`.
+
+## Parity gaps (after M10)
 
 - `paths:`: `pipeline.PathsMatch` (ordered patterns, `!` excludes), `workspace.Mirrors.ChangedFiles`
   (merge base, `git diff --name-only -z`), applied in `worker/paths.go`. Push runs keep the
@@ -207,8 +217,14 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
 1. **v1.0.0**, once the owner has set the release key (see "Waiting on the owner"): tag
    `v1.0.0` (after or instead of `v0.1.0`; ask the owner). PLAN §14 has the support promises
    that start then.
-2. M11 Parity II (marketplace actions, OIDC, `workflow_run`, Windows agents), M12 cloud
-   providers, M13 visibility.
+2. **M11 part 2: marketplace actions** (PLAN §7: composite, Docker and Node actions, pinned
+   by SHA, sandboxed). Composite actions first: they are run steps and other actions, so
+   they fit heroci's steps; then Docker actions (the container code exists); Node last
+   (needs node in the job's image or on the machine). `hero migrate` keeps reporting
+   `uses:` until then (`internal/migrate/actions.go`).
+3. M11 part 3: OIDC issuer (heroci signs short-lived JWTs for AWS/GCP/Azure keyless login;
+   needs a public HTTPS issuer URL and a JWKS endpoint). Part 4: Windows agents.
+4. M12 cloud providers, M13 visibility.
 
 ## Known gaps carried forward (also in PLAN §17 *As built* rows)
 
@@ -231,6 +247,6 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
 
 ## Starting prompt for a new session
 
-> Read HANDOFF.md, CLAUDE.md and PLAN.md in /home/dark/Desktop/heroci. M10 and its parity
-> gaps are done. Start M11 (Parity II) on a new branch. Commit small, run `make check` before each push, merge each PR into main right
+> Read HANDOFF.md, CLAUDE.md and PLAN.md in /home/dark/Desktop/heroci. M11 part 1
+> (`on.after`) is done. Start M11 part 2 (marketplace actions) on a new branch. Commit small, run `make check` before each push, merge each PR into main right
 > away without waiting for CI, and update HANDOFF.md when you finish.
