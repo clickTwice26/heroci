@@ -16,9 +16,33 @@ type Workflow struct {
 	Env         map[string]string `yaml:"env"`
 	Defaults    *Defaults         `yaml:"defaults"`
 	Concurrency *Concurrency      `yaml:"concurrency"`
+	Permissions Permissions       `yaml:"permissions"`
 	Jobs        map[string]*Job   `yaml:"jobs"`
 	JobOrder    []string          `yaml:"-"` // job IDs in file order
 	Keys        []string          `yaml:"-"`
+}
+
+// Permissions is the part of permissions: heroci reads: whether the
+// GitHub token may ask for OIDC ID tokens.
+type Permissions struct {
+	Set     bool // permissions: was written
+	IDToken bool // id-token: write, or write-all
+}
+
+// UnmarshalYAML reads "write-all", "read-all" or a map of scopes.
+func (p *Permissions) UnmarshalYAML(n *yaml.Node) error {
+	p.Set = true
+	switch n.Kind {
+	case yaml.ScalarNode:
+		p.IDToken = n.Value == "write-all"
+	case yaml.MappingNode:
+		var scopes map[string]string
+		if err := n.Decode(&scopes); err != nil {
+			return err
+		}
+		p.IDToken = scopes["id-token"] == "write"
+	}
+	return nil
 }
 
 // Events are the triggers of a workflow, in file order.
@@ -69,6 +93,7 @@ type Concurrency struct {
 // Job is one job of a workflow.
 type Job struct {
 	Name           string                `yaml:"name"`
+	Permissions    Permissions           `yaml:"permissions"`
 	Needs          stringList            `yaml:"needs"`
 	If             string                `yaml:"if"`
 	RunsOn         RunsOn                `yaml:"runs-on"`

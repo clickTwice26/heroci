@@ -169,6 +169,19 @@ func runAndTime(ctx context.Context, job *pipeline.Job, opts Options) JobResult 
 // runHereOrThere runs a job on this machine, or through opts.Remote when
 // this machine lacks a label of its runs_on.
 func runHereOrThere(ctx context.Context, job *pipeline.Job, opts Options) (Status, map[string]string, error) {
+	if job.IDToken {
+		if opts.IDToken == nil {
+			opts.Log.Printf(job.ID, "! id_token: no OIDC issuer here, so the job cannot ask for ID tokens")
+		} else {
+			env, release := opts.IDToken(job)
+			defer release()
+			opts.JobEnv = maps.Clone(opts.JobEnv)
+			if opts.JobEnv == nil {
+				opts.JobEnv = map[string]string{}
+			}
+			maps.Copy(opts.JobEnv, env)
+		}
+	}
 	if len(job.RunsOn) == 0 || opts.Labels == nil || HasLabels(opts.Labels, job.RunsOn) {
 		return RunJob(ctx, job, opts)
 	}

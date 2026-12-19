@@ -184,6 +184,18 @@ check into the script:
     action needs `node` there.
 - `actions/download-artifact` and reusable workflows are replaced by a step that fails.
 
+## Cloud logins (OIDC)
+
+`permissions: id-token: write` (or `write-all`), on the workflow or the job, becomes
+`id_token: true` on the job. heroci signs the tokens itself, with GitHub's claim names and
+subjects (`repo:acme/app:ref:refs/heads/main`), and gives jobs GitHub's
+`ACTIONS_ID_TOKEN_REQUEST_*` variables, so `aws-actions/configure-aws-credentials` and the
+like work unchanged. Two changes outside hero.yml:
+- set `oidc: { issuer: https://... }` in server.yml;
+- in the cloud, trust your server's issuer in place of `token.actions.githubusercontent.com`.
+
+See [Cloud logins without keys](oidc.md).
+
 ## Matrix, containers and services
 
 - `strategy.matrix` becomes `matrix:`, with `include` and `exclude`, which heroci reads as

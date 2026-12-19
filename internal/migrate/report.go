@@ -86,6 +86,7 @@ const (
 	docTriggers    = docsPage + "#triggers"
 	docExpressions = docsPage + "#expressions"
 	docActions     = docsPage + "#actions"
+	docOIDC        = docsPage + "#cloud-logins-oidc"
 	docMatrix      = docsPage + "#matrix-containers-and-services"
 	docOutputs     = docsPage + "#outputs-and-files-between-jobs"
 	docDeploys     = docsPage + "#environments-and-deploys"

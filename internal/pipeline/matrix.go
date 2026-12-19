@@ -98,6 +98,20 @@ func NeedOutputEnv(job, name string) string {
 	return "HERO_NEEDS_" + up(job) + "_" + up(name)
 }
 
+// GitHubEvent is GitHub's name for a heroci event, as actions and ID
+// tokens use it.
+func GitHubEvent(event string) string {
+	switch event {
+	case EventTag:
+		return "push"
+	case EventManual:
+		return "workflow_dispatch"
+	case EventAfter:
+		return "workflow_run"
+	}
+	return event
+}
+
 // StepOutputEnv is the environment variable later steps of a job read
 // an action step's output from: step "node" and output "cache-hit" give
 // HERO_STEPS_NODE_CACHE_HIT.

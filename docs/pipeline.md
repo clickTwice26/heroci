@@ -51,6 +51,7 @@ jobs:
 | `inputs` | step | Files the step depends on; see Skipping unchanged steps below. |
 | `id` | step | Names the step, so later steps can read its outputs; see Outputs below. |
 | `uses`, `with` | step | An action to run instead of a command, and its inputs; see Actions below. |
+| `id_token` | job | The job may ask the server for OIDC ID tokens, to log in to a cloud without a stored key; see the cloud logins page. |
 | `runs_on` | job | Labels the machine must have, e.g. `[linux, gpu]`; see the build agents page. |
 | `container`, `services` | job | Run in an image, with containers beside it; see Containers and services below. |
 
@@ -64,6 +65,7 @@ Every step also gets `CI=true` and `HERO_*` variables:
 - `HERO_WORKSPACE`
 - `HERO_MATRIX_<KEY>` for each matrix value
 - `HERO_OUTPUT`, `HERO_NEEDS_<JOB>_<NAME>` and `HERO_STEPS_<ID>_<NAME>`; see Outputs below
+- `HERO_OIDC_REQUEST_URL` and `HERO_OIDC_REQUEST_TOKEN`, in jobs with `id_token: true`
 
 ## Triggers
 

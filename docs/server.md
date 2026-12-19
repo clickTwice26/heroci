@@ -62,6 +62,9 @@ repos:
     webhook_secret_file: /etc/hero/acme-app.secret
 ```
 
+To let jobs log in to clouds without stored keys, add `oidc: { issuer: https://ci.example.com }`;
+see [oidc.md](oidc.md).
+
 Unknown keys are errors. Check the file without starting anything:
 
 ```bash
@@ -146,6 +149,7 @@ never the daemon's own.
 | `POST /webhook/github` | GitHub webhooks |
 | `GET /healthz` | `200 ok` when the database answers |
 | `GET /badge/<owner>/<name>.svg` | status badge, for repositories with `badge: true` |
+| `GET /.well-known/openid-configuration`, `GET /.well-known/jwks`, `GET /oidc/token` | with `oidc:` only: ID tokens for jobs; see [oidc.md](oidc.md) |
 
 The CLI does not use HTTP: it reaches the daemon over SSH through the unix socket
 `data_dir/hero.sock` (owner and `hero` group only). See [cli.md](cli.md).
@@ -161,4 +165,6 @@ The CLI does not use HTTP: it reaches the daemon over SSH through the unix socke
   work/<run>/        worktree of a running run
   logs/<run>/attempt-<n>.log
   backups/           daily snapshots (last 7) and hero backup archives
+  actions/           GitHub Actions actions steps use, one folder per commit
+  oidc/signing-key.pem   with oidc: only, the key ID tokens are signed with
 ```

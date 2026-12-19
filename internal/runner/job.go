@@ -61,6 +61,13 @@ type Options struct {
 	// ActionsDir keeps the actions steps use (uses:), fetched once per
 	// commit and shared by the machine's jobs. Empty: such steps fail.
 	ActionsDir string
+	// IDToken gives a job with id_token: true what its steps need to ask
+	// for OIDC ID tokens, and a release to call when the job ends. Nil:
+	// this machine is not an issuer, and such jobs get nothing.
+	IDToken func(job *pipeline.Job) (env map[string]string, release func())
+	// JobEnv is added to the environment of every step of the job: what
+	// IDToken gave it, on an agent too.
+	JobEnv map[string]string
 	// Repo ("owner/name") and RunID tell actions which run they are in
 	// (GITHUB_REPOSITORY, GITHUB_RUN_ID). Empty on your computer.
 	Repo  string
@@ -368,6 +375,7 @@ func stepEnv(job *pipeline.Job, step *pipeline.Step, opts Options) []string {
 		}
 	}
 	maps.Copy(env, heroEnv(job, opts))
+	maps.Copy(env, opts.JobEnv)
 	maps.Copy(env, opts.containers.serviceEnv())
 	maps.Copy(env, job.Env)
 	opts.state.apply(env, opts.containers.inContainer())

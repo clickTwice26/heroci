@@ -37,6 +37,7 @@ func (c *converter) job(w *Workflow, id string, outer scope, guard string) {
 	out.Timeout = c.minutes(where+" timeout-minutes", j.TimeoutMinutes)
 	out.AllowFailure = c.flag(where+" continue-on-error", j.ContinueOnErr)
 	out.WorkingDir = c.workingDir(where, w.Defaults, j.Defaults)
+	out.IDToken = c.idToken(where, w, j)
 	c.jobExtras(where, j)
 
 	s := outer.inner(c.env(where+" env", j.Env))

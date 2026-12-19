@@ -52,6 +52,7 @@ internal/support    support bundles, every secret value masked
 internal/upgrade    signed-release checks, atomic binary swap, rollback of binary and database
 internal/migrate    GitHub Actions workflows → hero.yml, with a report of what needs a person
 internal/actions    marketplace actions in steps: fetch by commit, composite/Node/Docker, GitHub's runtime
+internal/oidc       OIDC issuer: signing key, discovery and JWKS, ID tokens for jobs with id_token: true
                     (shadow mode and `hero compare` live in server and cli)
 contrib             files installed on servers (the systemd unit), embedded for hero connect
 test/chaos          kills a real hero serve with SIGKILL and checks recovery

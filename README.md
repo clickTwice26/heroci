@@ -17,7 +17,8 @@ and deploys it safely with automatic rollback. You control it from your laptop w
 > converts workflows into hero.yml with a report of what needs a person, shadow mode runs
 > heroci next to GitHub Actions without deploying, and `hero compare` shows both side by side.
 > M11 (parity II) has started: `on.after` runs a pipeline after another repository's runs,
-> and steps can `uses:` GitHub Actions' composite, Node and Docker actions.
+> steps can `uses:` GitHub Actions' composite, Node and Docker actions, and jobs can log in
+> to AWS, Google Cloud or Azure without stored keys (heroci is an OIDC issuer).
 > Nothing here is ready for production yet. See [PLAN.md](PLAN.md) for the full design and roadmap.
 
 ## Why

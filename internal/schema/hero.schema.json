@@ -147,6 +147,7 @@
         },
         "timeout": { "$ref": "#/$defs/duration", "description": "Default 60m." },
         "allow_failure": { "type": "boolean", "description": "A failure does not fail the run." },
+        "id_token": { "type": "boolean", "description": "The job may ask the server for OIDC ID tokens, to log in to a cloud without a stored key (server.yml oidc:)." },
         "working_dir": { "type": "string", "description": "Directory for every step, relative to the repository." },
         "secrets": { "$ref": "#/$defs/secrets", "description": "Secrets every step of the job gets as environment variables, from the server (hero secrets set). Locally, from your environment." },
         "cache": { "$ref": "#/$defs/caches" },
