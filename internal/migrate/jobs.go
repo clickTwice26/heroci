@@ -11,7 +11,7 @@ import (
 )
 
 // job converts one job of w. outer is the workflow's env.
-func (c *converter) job(w *Workflow, id string, outer scope) {
+func (c *converter) job(w *Workflow, id string, outer scope, guard string) {
 	j := w.Jobs[id]
 	where := w.File + " jobs." + id
 	name := c.names[jobKey{w.File, id}]
@@ -28,7 +28,7 @@ func (c *converter) job(w *Workflow, id string, outer scope) {
 	for _, need := range j.Needs {
 		out.Needs = append(out.Needs, c.names[jobKey{w.File, need}])
 	}
-	out.If = c.condition(where+" if", j.If)
+	out.If = c.condition(where+" if", j.If, guard)
 	out.RunsOn = c.runsOn(where+" runs-on", j.RunsOn)
 	out.Timeout = c.minutes(where+" timeout-minutes", j.TimeoutMinutes)
 	out.AllowFailure = c.flag(where+" continue-on-error", j.ContinueOnErr)
@@ -95,20 +95,26 @@ func (c *converter) addSecrets(where string, job *config.Job, secrets []string) 
 	}
 }
 
-// condition translates an if:. A condition heroci cannot say disables
-// the job or step: running it when GitHub would not (a release on every
-// push) is worse than not running.
-func (c *converter) condition(where, gh string) string {
-	if gh == "" {
-		return ""
+// condition translates an if:, joined with the workflow's guard. A
+// condition heroci cannot say disables the job or step: running it when
+// GitHub would not (a release on every push) is worse than not running.
+func (c *converter) condition(where, gh, guard string) string {
+	cond := ""
+	if gh != "" {
+		var err error
+		if cond, err = condition(gh); err != nil {
+			c.add(Manual, where, "disabled with if: false", fmt.Sprintf("the condition %q cannot be converted: %v", gh, err), docExpressions)
+			return "false"
+		}
+		c.add(Converted, where, cond, "", "")
 	}
-	cond, err := condition(gh)
-	if err != nil {
-		c.add(Manual, where, "disabled with if: false", fmt.Sprintf("the condition %q cannot be converted: %v", gh, err), docExpressions)
-		return "false"
+	switch {
+	case guard == "":
+		return cond
+	case cond == "":
+		return guard
 	}
-	c.add(Converted, where, cond, "", "")
-	return cond
+	return "(" + guard + ") && (" + cond + ")"
 }
 
 // runsOn turns runner names into heroci labels: the server has its OS and

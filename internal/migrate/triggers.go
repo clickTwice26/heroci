@@ -2,11 +2,39 @@ package migrate
 
 import (
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 
 	"github.com/clickTwice26/heroci/internal/config"
 )
+
+// triggers sets the file's on: from every workflow. With one workflow, or
+// several with the same triggers, that is all. Otherwise on: is the union
+// of them, and each workflow gets a guard: an `if:` for its jobs that
+// keeps them to the events of their own workflow.
+func (c *converter) triggers(workflows []*Workflow) map[*Workflow]string {
+	each := make([]config.Triggers, len(workflows))
+	for i, w := range workflows {
+		each[i] = c.workflowTriggers(w)
+	}
+	same := true
+	for _, t := range each[1:] {
+		same = same && reflect.DeepEqual(t, each[0])
+	}
+	c.file.On = each[0]
+	if same {
+		return nil
+	}
+	guards := map[*Workflow]string{}
+	for i, w := range workflows[1:] {
+		c.file.On = c.union(w.File, c.file.On, each[i+1])
+	}
+	for i, w := range workflows {
+		guards[w] = c.guard(w.File, each[i], c.file.On)
+	}
+	return guards
+}
 
 // workflowTriggers converts one workflow's on:.
 func (c *converter) workflowTriggers(w *Workflow) config.Triggers {
@@ -94,6 +122,49 @@ func (c *converter) manual(where string, ev *Event) *config.Manual {
 	return m
 }
 
+// union merges the triggers of another workflow into t.
+func (c *converter) union(file string, t, o config.Triggers) config.Triggers {
+	t.Push = unionFilter(t.Push, o.Push)
+	t.PullRequest = unionFilter(t.PullRequest, o.PullRequest)
+	t.Tag = appendNew(t.Tag, o.Tag...)
+	t.Schedule = appendNew(t.Schedule, o.Schedule...)
+	switch {
+	case t.Manual == nil:
+		t.Manual = o.Manual
+	case o.Manual != nil:
+		for name, in := range o.Manual.Inputs {
+			if _, taken := t.Manual.Inputs[name]; taken {
+				c.add(Manual, file+" on.workflow_dispatch.inputs."+name, "not converted", "another workflow has an input of this name", docTriggers)
+				continue
+			}
+			if t.Manual.Inputs == nil {
+				t.Manual.Inputs = map[string]*config.Input{}
+			}
+			t.Manual.Inputs[name] = in
+		}
+	}
+	return t
+}
+
+// unionFilter widens a filter to cover o too. No list means "any", so it
+// wins over every list.
+func unionFilter(a, b *config.BranchFilter) *config.BranchFilter {
+	if a == nil || b == nil {
+		if a == nil {
+			return b
+		}
+		return a
+	}
+	out := &config.BranchFilter{}
+	if len(a.Branches) > 0 && len(b.Branches) > 0 {
+		out.Branches = appendNew(slices.Clone(a.Branches), b.Branches...)
+	}
+	if len(a.Paths) > 0 && len(b.Paths) > 0 {
+		out.Paths = appendNew(slices.Clone(a.Paths), b.Paths...)
+	}
+	return out
+}
+
 func appendNew(list []string, more ...string) []string {
 	for _, s := range more {
 		if !slices.Contains(list, s) {
@@ -101,4 +172,52 @@ func appendNew(list []string, more ...string) []string {
 		}
 	}
 	return list
+}
+
+// guard is an `if:` true only for the events of one workflow, t, within
+// the merged triggers all. Branch lists narrower than the merged ones
+// are checked by name; patterns and paths cannot be, and are reported.
+func (c *converter) guard(file string, t, all config.Triggers) string {
+	var parts []string
+	if t.Push != nil {
+		parts = append(parts, c.eventGuard(file, "push", t.Push, all.Push))
+	}
+	if t.PullRequest != nil {
+		part := "event == 'pull_request'"
+		if !reflect.DeepEqual(t.PullRequest, all.PullRequest) {
+			c.add(Manual, file+" on.pull_request", "jobs also run for pull requests of the other workflows",
+				"heroci's conditions see the pull request's branch, not the branch it merges into", docTriggers)
+		}
+		parts = append(parts, part)
+	}
+	if len(t.Schedule) > 0 {
+		parts = append(parts, "event == 'schedule'")
+		if len(t.Schedule) != len(all.Schedule) {
+			c.add(Manual, file+" on.schedule", "jobs run at the times of the other workflows too", "heroci's conditions cannot tell schedules apart", docTriggers)
+		}
+	}
+	if t.Manual != nil {
+		parts = append(parts, "event == 'manual'")
+	}
+	if len(parts) == 0 {
+		return "false"
+	}
+	return strings.Join(parts, " || ")
+}
+
+func (c *converter) eventGuard(file, event string, mine, all *config.BranchFilter) string {
+	part := "event == '" + event + "'"
+	if len(mine.Branches) == 0 || reflect.DeepEqual(mine.Branches, all.Branches) {
+		return part
+	}
+	var names []string
+	for _, b := range mine.Branches {
+		if strings.ContainsAny(b, "*?[!") {
+			c.add(Manual, file+" on."+event, "jobs also run for the branches of the other workflows",
+				"the branch pattern "+b+" cannot be checked in a condition", docTriggers)
+			return part
+		}
+		names = append(names, "branch == '"+b+"'")
+	}
+	return "(" + part + " && (" + strings.Join(names, " || ") + "))"
 }

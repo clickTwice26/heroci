@@ -22,13 +22,16 @@ type Result struct {
 // hero.yml: what cannot be converted is left out, disabled or replaced by
 // a step that fails, and listed in the report.
 func Convert(workflows []*Workflow) (*Result, error) {
-	if len(workflows) != 1 {
-		return nil, errors.New("convert one workflow at a time")
+	if len(workflows) == 0 {
+		return nil, errors.New("no workflows to convert")
 	}
 	c := &converter{file: &config.File{Version: config.SupportedVersion, Jobs: map[string]*config.Job{}}}
 	c.names = jobNames(workflows)
-	c.file.On = c.workflowTriggers(workflows[0])
-	c.workflow(workflows[0])
+	c.single = len(workflows) == 1
+	guards := c.triggers(workflows)
+	for _, w := range workflows {
+		c.workflow(w, guards[w])
+	}
 	out, err := config.Marshal(c.file)
 	if err != nil {
 		return nil, err
@@ -49,6 +52,7 @@ type converter struct {
 	file   *config.File
 	report Report
 	names  map[jobKey]string // heroci job name of each workflow job
+	single bool              // one workflow: its env and settings are the file's
 }
 
 func (c *converter) add(kind Kind, where, what, why, doc string) {
@@ -58,20 +62,42 @@ func (c *converter) add(kind Kind, where, what, why, doc string) {
 // jobKey names a job across workflows: job IDs are only unique in one file.
 type jobKey struct{ file, id string }
 
-// jobNames gives each job its heroci name: its ID, without the leading
-// underscores heroci does not allow.
+// jobNames gives each job its heroci name: its ID, or, when two
+// workflows use the same ID, the workflow file's name, a dash and the ID.
 func jobNames(workflows []*Workflow) map[jobKey]string {
+	count := map[string]int{}
+	for _, w := range workflows {
+		for _, id := range w.JobOrder {
+			count[id]++
+		}
+	}
 	names := map[jobKey]string{}
 	for _, w := range workflows {
 		for _, id := range w.JobOrder {
-			names[jobKey{w.File, id}] = strings.TrimLeft(id, "_-")
+			name := id
+			if count[id] > 1 {
+				name = fileStem(w.File) + "-" + id
+			}
+			names[jobKey{w.File, id}] = strings.TrimLeft(name, "_-")
 		}
 	}
 	return names
 }
 
-// workflow converts the settings of one workflow and its jobs.
-func (c *converter) workflow(w *Workflow) {
+func fileStem(file string) string {
+	file = strings.TrimSuffix(strings.TrimSuffix(file, ".yml"), ".yaml")
+	return strings.Map(func(r rune) rune {
+		if r == '-' || r == '_' || ('a' <= r && r <= 'z') || ('A' <= r && r <= 'Z') || ('0' <= r && r <= '9') {
+			return r
+		}
+		return '-'
+	}, file)
+}
+
+// workflow converts the settings of one workflow and its jobs. guard is
+// an `if:` that keeps its jobs to its own events, when it was merged with
+// other workflows.
+func (c *converter) workflow(w *Workflow, guard string) {
 	c.unknownKeys(w.File, w.Keys, "name", "on", "env", "defaults", "concurrency", "jobs", "permissions", "run-name")
 	if slices.Contains(w.Keys, "permissions") {
 		c.add(Mapped, w.File+" permissions", "not needed", "heroci talks to GitHub with its GitHub App's permissions", "")
@@ -80,12 +106,16 @@ func (c *converter) workflow(w *Workflow) {
 		c.add(Mapped, w.File+" run-name", "not kept", "heroci names runs by their number, event and commit", "")
 	}
 	scope := c.env(w.File+" env", w.Env)
-	c.file.Env, scope.vars = scope.vars, nil
+	if c.single {
+		c.file.Env, scope.vars = scope.vars, nil
+	} else if len(scope.vars) > 0 {
+		c.add(Mapped, w.File+" env", "set on each of its jobs", "hero.yml's own env: is shared by the jobs of every workflow", "")
+	}
 	c.concurrency(w)
 	c.add(Mapped, w.File, "run: steps use sh -e",
 		"GitHub runs them with bash; scripts that use bash-only syntax were wrapped in bash -c (bash must be installed)", docShell)
 	for _, id := range w.JobOrder {
-		c.job(w, id, scope)
+		c.job(w, id, scope, guard)
 	}
 }
 
@@ -105,6 +135,10 @@ func (c *converter) concurrency(w *Workflow) {
 		return
 	}
 	where := w.File + " concurrency"
+	if c.file.Concurrency != nil {
+		c.add(Manual, where, "not converted", "hero.yml has one concurrency group, taken from another workflow", docOther)
+		return
+	}
 	group, ok := concurrencyGroup(w.Concurrency.Group, w)
 	cancel := w.Concurrency.CancelInProgress
 	if !ok || (cancel != "" && cancel != "true" && cancel != "false") {

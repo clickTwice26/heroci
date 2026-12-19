@@ -29,7 +29,7 @@ func (c *converter) step(where string, job *config.Job, s *Step, outer scope) []
 	job.Steps = append(job.Steps, &config.Step{
 		Name:         name,
 		Run:          script,
-		If:           c.condition(where+" if", s.If),
+		If:           c.condition(where+" if", s.If, ""),
 		Env:          own.vars,
 		Timeout:      c.minutes(where+" timeout-minutes", s.TimeoutMinutes),
 		AllowFailure: c.flag(where+" continue-on-error", s.ContinueOnErr),
