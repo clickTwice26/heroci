@@ -49,6 +49,11 @@ jobs:
         uses: ./.github/actions/version
         with: { base: "2.${{ env.MINOR }}" }
         env: { GIVEN: "${{ secrets.TOKEN }}" }
+      - id: check
+        run: |
+          echo "changed=yes" >> "$HERO_OUTPUT"
+      - if: steps.check.outputs.changed == 'yes'
+        run: test "$HERO_STEPS_CHECK_CHANGED" = yes && echo run-step-output-seen
       - run: |
           test "$HERO_STEPS_VER_VERSION" = 2.5.7
           test "$FROM_ACTION" = yes
@@ -84,7 +89,7 @@ jobs:
 	write(".github/actions/post/main.js", "")
 	write(".github/actions/post/post.js", `console.log("post-ran")`)
 	if _, err := exec.LookPath("node"); err != nil {
-		f.Jobs["build"].Steps = f.Jobs["build"].Steps[:3]
+		f.Jobs["build"].Steps = f.Jobs["build"].Steps[:5]
 		plan, _ = pipeline.Build(f, nil)
 	}
 
@@ -93,7 +98,7 @@ jobs:
 	if got := statuses(result); got["build"] != Success {
 		t.Fatalf("statuses = %v\n%s", got, log)
 	}
-	for _, want := range []string{"tool-ran", "conditional-ran", "given=***", "masked=***"} {
+	for _, want := range []string{"tool-ran", "conditional-ran", "given=***", "masked=***", "run-step-output-seen"} {
 		if !strings.Contains(log, want) {
 			t.Errorf("log lacks %q:\n%s", want, log)
 		}

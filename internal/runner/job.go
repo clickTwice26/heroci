@@ -211,6 +211,11 @@ func runStep(ctx context.Context, job *pipeline.Job, step *pipeline.Step, opts O
 	if step.Uses != "" {
 		err = runAction(ctx, job, step, opts)
 	} else {
+		offset := int64(-1)
+		if step.ID != "" {
+			offset = opts.outputs.size()
+		}
+		defer func() { recordStepOutputs(step, opts, offset) }()
 		out := opts.Log.Writer(job.ID)
 		dir := filepath.Join(opts.Dir, job.WorkingDir, step.WorkingDir)
 		err = Exec(ctx, Command{
@@ -235,6 +240,22 @@ func runStep(ctx context.Context, job *pipeline.Job, step *pipeline.Step, opts O
 		opts.Log.Printf(job.ID, "✗ %s: %v (%s)", step.Name, err, took)
 	}
 	return err
+}
+
+// recordStepOutputs makes what a run: step with an id wrote to
+// $HERO_OUTPUT its steps.<id>.outputs too, as $GITHUB_OUTPUT is a step's
+// own on GitHub. A bad line is reported when the job ends.
+func recordStepOutputs(step *pipeline.Step, opts Options, offset int64) {
+	if offset < 0 || opts.state == nil {
+		return
+	}
+	outputs, err := opts.outputs.since(offset)
+	if err != nil {
+		return
+	}
+	opts.state.mu.Lock()
+	defer opts.state.mu.Unlock()
+	opts.state.steps[step.ID] = outputs
 }
 
 // outcome is what happened before a job or step: the answers to the

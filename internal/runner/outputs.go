@@ -63,6 +63,34 @@ func (o *outputFile) read() (map[string]string, error) {
 	return parseOutputs(data)
 }
 
+// size is how much has been written so far, or -1 if unknown.
+func (o *outputFile) size() int64 {
+	if o == nil {
+		return -1
+	}
+	fi, err := os.Stat(o.path)
+	if err != nil {
+		return -1
+	}
+	return fi.Size()
+}
+
+// since reads the outputs written after offset: a step's own. A step
+// that rewrote the file (> rather than >>) wrote all of it.
+func (o *outputFile) since(offset int64) (map[string]string, error) {
+	data, err := os.ReadFile(o.path)
+	if err != nil {
+		return nil, err
+	}
+	if offset <= int64(len(data)) {
+		data = data[offset:]
+	}
+	if len(data) > maxOutputs {
+		return nil, fmt.Errorf("$HERO_OUTPUT is larger than %d bytes", maxOutputs)
+	}
+	return parseOutputs(data)
+}
+
 // parseOutputs reads $HERO_OUTPUT, which has the format of GitHub
 // Actions' $GITHUB_OUTPUT (actions.ParseFile).
 func parseOutputs(data []byte) (map[string]string, error) {

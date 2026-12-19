@@ -167,7 +167,8 @@ type Job struct {
 type Step struct {
 	Name string `yaml:"name,omitempty"`
 	// ID names the step, for its outputs: later steps of the job get an
-	// action's outputs as HERO_STEPS_<ID>_<NAME>.
+	// action's outputs, or what a run: step wrote to $HERO_OUTPUT, as
+	// HERO_STEPS_<ID>_<NAME> and steps.<id>.outputs.<name> in if:.
 	ID  string `yaml:"id,omitempty"`
 	Run string `yaml:"run,omitempty"`
 	// Uses runs a GitHub Actions action instead of Run: owner/repo@version,

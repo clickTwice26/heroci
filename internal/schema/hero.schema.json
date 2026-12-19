@@ -199,7 +199,7 @@
       "oneOf": [{ "required": ["run"] }, { "required": ["uses"] }],
       "properties": {
         "name": { "type": "string" },
-        "id": { "type": "string", "description": "Names the step: later steps get an action's outputs as HERO_STEPS_<ID>_<NAME>." },
+        "id": { "type": "string", "description": "Names the step: later steps get its outputs (an action's, or what a run: step wrote to $HERO_OUTPUT) as HERO_STEPS_<ID>_<NAME> and steps.<id>.outputs.<name> in if:." },
         "run": { "type": "string", "description": "Shell command (sh -e)." },
         "uses": { "type": "string", "description": "A GitHub Actions action: owner/repo@version, ./path in the repository, or docker://image." },
         "with": { "type": "object", "additionalProperties": { "type": "string" }, "description": "The action's inputs." },
