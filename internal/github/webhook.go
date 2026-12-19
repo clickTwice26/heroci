@@ -49,7 +49,12 @@ type Push struct {
 	Before  string `json:"before"`  // commit SHA before the push; all zeros for a new branch
 	After   string `json:"after"`   // commit SHA after the push
 	Deleted bool   `json:"deleted"` // the branch or tag was deleted
-	Repo    struct {
+	// HeadCommit is the commit pushed. For an annotated tag, After is the
+	// tag object and HeadCommit.ID the commit it points to.
+	HeadCommit *struct {
+		ID string `json:"id"`
+	} `json:"head_commit"`
+	Repo struct {
 		FullName string `json:"full_name"` // "owner/name"
 		CloneURL string `json:"clone_url"`
 	} `json:"repository"`
@@ -76,8 +81,25 @@ func (p Push) Branch() string {
 	return branch
 }
 
-// Buildable reports whether the push left a commit to build: not a
-// deletion and not to a tag (tags are handled in a later milestone).
+// Tag returns the tag name, or "" if the push was not of a tag.
+func (p Push) Tag() string {
+	tag, _ := strings.CutPrefix(p.Ref, "refs/tags/")
+	if tag == p.Ref {
+		return ""
+	}
+	return tag
+}
+
+// Commit returns the commit to build: the one a tag points to for tags.
+func (p Push) Commit() string {
+	if p.HeadCommit != nil && p.HeadCommit.ID != "" {
+		return p.HeadCommit.ID
+	}
+	return p.After
+}
+
+// Buildable reports whether the push left a commit to build: a branch or
+// a tag pushed, not deleted.
 func (p Push) Buildable() bool {
-	return !p.Deleted && p.Branch() != "" && strings.Trim(p.After, "0") != ""
+	return !p.Deleted && (p.Branch() != "" || p.Tag() != "") && strings.Trim(p.Commit(), "0") != ""
 }

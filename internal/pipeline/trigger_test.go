@@ -32,6 +32,9 @@ func TestTriggered(t *testing.T) {
 		{"pull request into another base", prToMain, EventPullRequest, "feature", "dev", false},
 		{"no on.pull_request", anyBranch, EventPullRequest, "main", "main", false},
 		{"schedule", &config.File{On: config.Triggers{Schedule: []string{"@daily"}}}, EventSchedule, "main", "", true},
+		{"tag matches", &config.File{On: config.Triggers{Tag: []string{"v*"}}}, EventTag, "v1.2.0", "", true},
+		{"tag does not match", &config.File{On: config.Triggers{Tag: []string{"v*"}}}, EventTag, "nightly", "", false},
+		{"no on.tag", anyBranch, EventTag, "v1", "", false},
 		{"schedule removed since", anyBranch, EventSchedule, "main", "", false},
 	}
 	for _, tt := range tests {

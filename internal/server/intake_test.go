@@ -120,8 +120,11 @@ func TestProcessingQueuesRunsOnce(t *testing.T) {
 	e.intake.processPending(ctx)
 
 	queued, err := e.db.RunsInState(ctx, state.Queued)
-	if err != nil || len(queued) != 1 {
-		t.Fatalf("queued runs = %+v, %v; want exactly 1", queued, err)
+	if err != nil || len(queued) != 2 {
+		t.Fatalf("queued runs = %+v, %v; want the push and the tag", queued, err)
+	}
+	if r := queued[1]; r.Event != "tag" || r.Ref != "v1" || r.SHA != "abc123" {
+		t.Errorf("tag run = %+v", r)
 	}
 	if r := queued[0]; r.Repo != "acme/app" || r.Ref != "main" || r.SHA != "abc123" || r.Before != "b4" || r.Event != "push" {
 		t.Errorf("run = %+v", r)
@@ -129,7 +132,7 @@ func TestProcessingQueuesRunsOnce(t *testing.T) {
 	if pending, _ := e.inbox.Pending(); len(pending) != 0 {
 		t.Errorf("inbox not emptied: %+v", pending)
 	}
-	if e.wakes != 1 {
+	if e.wakes != 2 {
 		t.Errorf("workers woken %d times, want 1", e.wakes)
 	}
 }

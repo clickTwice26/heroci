@@ -184,7 +184,9 @@ func (in *intake) runsFor(d inbox.Delivery) ([]store.NewRun, string) {
 	case in.cfg.Repos[push.Repo.FullName] == nil:
 		return nil, "ignored: repository no longer configured"
 	case !push.Buildable():
-		return nil, "ignored: branch deletion or tag push"
+		return nil, "ignored: deletion"
+	case push.Tag() != "":
+		return []store.NewRun{{Repo: push.Repo.FullName, Event: pipeline.EventTag, Ref: push.Tag(), SHA: push.Commit()}}, "queued"
 	}
 	return []store.NewRun{{
 		Repo: push.Repo.FullName, Event: pipeline.EventPush, Ref: push.Branch(), SHA: push.After, Before: push.Before,
