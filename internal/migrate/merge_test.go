@@ -83,20 +83,50 @@ func TestConvertReportsBranchPatternsItCannotGuard(t *testing.T) {
 	item(t, r, Manual, "a.yml on.push")
 }
 
-func TestConvertDisablesTagOnlyWorkflows(t *testing.T) {
+func TestConvertTagWorkflows(t *testing.T) {
 	r := convert(t,
 		"ci.yml", "on: [push]\njobs:\n  test:\n    steps: [{run: make}]\n",
 		"release.yml", "on:\n  push: { tags: ['v*'] }\njobs:\n  release:\n    runs-on: ${{ matrix.os }}\n    steps: [{run: make release}]\n")
-	if got := r.File.Jobs["release"].If; got != "false" {
+	if got := r.File.Jobs["release"].If; got != "event == 'tag'" {
 		t.Errorf("release: if = %q", got)
+	}
+	if got := r.File.Jobs["test"].If; got != "event == 'push'" {
+		t.Errorf("test: if = %q", got)
+	}
+	if !slices.Equal(r.File.On.Tag, []string{"v*"}) {
+		t.Errorf("on.tag = %v", r.File.On.Tag)
 	}
 	if r.File.Jobs["release"].RunsOn != nil {
 		t.Errorf("runs_on = %v", r.File.Jobs["release"].RunsOn)
 	}
-	if it := item(t, r, Manual, "release.yml"); !strings.Contains(it.Why, "tags") {
-		t.Errorf("item = %+v", it)
-	}
 	if it := item(t, r, Manual, "release.yml jobs.release runs-on"); !strings.Contains(it.Why, "matrix") {
 		t.Errorf("runs-on item = %+v", it)
+	}
+}
+
+func TestConvertPaths(t *testing.T) {
+	r := convert(t, "ci.yml", `on:
+  push: { paths: ["src/**", "**.go", "!**_test.go"] }
+  pull_request: { paths-ignore: ["docs/**", "**.md"] }
+jobs:
+  a:
+    steps: [{run: make}]
+`)
+	if got := r.File.On.Push.Paths; !slices.Equal(got, []string{"src/**", "**/*.go", "!**/*_test.go"}) {
+		t.Errorf("push paths = %q", got)
+	}
+	if got := r.File.On.PullRequest.Paths; !slices.Equal(got, []string{"**", "!docs/**", "!**/*.md"}) {
+		t.Errorf("pull_request paths = %q", got)
+	}
+	if r.Report.Count(Manual) != 0 {
+		t.Errorf("manual items:\n%s", reportText(r))
+	}
+
+	// Lists with exclusions do not add up: the merged filter runs for every change.
+	r = convert(t,
+		"a.yml", "on:\n  push: { paths: [src/**] }\njobs:\n  a:\n    steps: [{run: a}]\n",
+		"b.yml", "on:\n  push: { paths-ignore: [src/**] }\njobs:\n  b:\n    steps: [{run: b}]\n")
+	if r.File.On.Push.Paths != nil {
+		t.Errorf("merged paths = %q", r.File.On.Push.Paths)
 	}
 }

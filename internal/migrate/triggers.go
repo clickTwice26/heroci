@@ -4,11 +4,13 @@ import (
 	"fmt"
 	"maps"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/clickTwice26/heroci/internal/config"
 	"github.com/clickTwice26/heroci/internal/cron"
+	"github.com/clickTwice26/heroci/internal/glob"
 )
 
 // triggers sets the file's on: from every workflow. With one workflow, or
@@ -49,7 +51,7 @@ func (c *converter) workflowTriggers(w *Workflow) config.Triggers {
 			t.Push = c.pushFilter(where, ev)
 			if len(ev.Tags) > 0 {
 				t.Tag = ev.Tags
-				c.add(Manual, where+".tags", "written to on.tag", "this heroci version reads on.tag but does not start runs for tags yet", docTriggers)
+				c.add(Converted, where+".tags", "on.tag: "+strings.Join(ev.Tags, ", "), "", "")
 			}
 		case "pull_request":
 			t.PullRequest = c.branchFilter(where, ev)
@@ -97,17 +99,50 @@ func (c *converter) pushFilter(where string, ev *Event) *config.BranchFilter {
 }
 
 func (c *converter) branchFilter(where string, ev *Event) *config.BranchFilter {
-	f := &config.BranchFilter{Branches: ev.Branches, Paths: ev.Paths}
+	f := &config.BranchFilter{Branches: ev.Branches, Paths: c.pathPatterns(where, ev)}
 	c.add(Converted, where, describeFilter(f), "", "")
-	if len(ev.Paths) > 0 {
-		c.add(Manual, where+".paths", "written to paths", "this heroci version reads paths but still runs for every change", docTriggers)
-	}
-	if len(ev.BranchesIgnore) > 0 || len(ev.PathsIgnore) > 0 {
-		c.add(Manual, where, "branches-ignore and paths-ignore not converted",
-			"heroci filters only by what to include, so this now runs for the ignored branches or paths too", docTriggers)
+	if len(ev.BranchesIgnore) > 0 {
+		c.add(Manual, where, "branches-ignore not converted",
+			"heroci filters branches only by what to include, so this now runs for the ignored branches too", docTriggers)
 	}
 	return f
 }
+
+// pathPatterns converts paths, or paths-ignore as "everything but":
+// [**, !docs/**]. GitHub's "**.js" (any .js file) is "**/*.js" in heroci.
+func (c *converter) pathPatterns(where string, ev *Event) []string {
+	patterns := []string(ev.Paths)
+	if len(ev.PathsIgnore) > 0 {
+		if len(ev.Paths) > 0 {
+			c.add(Manual, where+".paths-ignore", "not converted", "GitHub does not allow paths and paths-ignore together", docTriggers)
+		} else {
+			patterns = []string{"**"}
+			for _, p := range ev.PathsIgnore {
+				patterns = append(patterns, "!"+strings.TrimPrefix(p, "!"))
+			}
+		}
+	}
+	var out []string
+	for _, p := range patterns {
+		pattern, negated := strings.CutPrefix(p, "!")
+		pattern = anyDepth.ReplaceAllString(pattern, "**/*$1")
+		if err := glob.Valid(pattern); err != nil {
+			c.add(Manual, where+".paths", fmt.Sprintf("%q not converted", p), err.Error(), docTriggers)
+			continue
+		}
+		if negated {
+			pattern = "!" + pattern
+		}
+		out = append(out, pattern)
+	}
+	if len(out) > 0 {
+		c.add(Converted, where+".paths", strings.Join(out, ", "), "heroci runs only when a changed file matches", "")
+	}
+	return out
+}
+
+// anyDepth matches a pattern segment such as "**.js".
+var anyDepth = regexp.MustCompile(`\*\*([^/*][^/]*)`)
 
 func describeFilter(f *config.BranchFilter) string {
 	if len(f.Branches) == 0 {
@@ -201,10 +236,16 @@ func unionFilter(a, b *config.BranchFilter) *config.BranchFilter {
 	if len(a.Branches) > 0 && len(b.Branches) > 0 {
 		out.Branches = appendNew(slices.Clone(a.Branches), b.Branches...)
 	}
-	if len(a.Paths) > 0 && len(b.Paths) > 0 {
+	// Paths with "!" do not add up: one list's exclusion would drop files
+	// the other selects. Then every change runs, which is never too few.
+	if len(a.Paths) > 0 && len(b.Paths) > 0 && !excludes(a.Paths) && !excludes(b.Paths) {
 		out.Paths = appendNew(slices.Clone(a.Paths), b.Paths...)
 	}
 	return out
+}
+
+func excludes(patterns []string) bool {
+	return slices.ContainsFunc(patterns, func(p string) bool { return strings.HasPrefix(p, "!") })
 }
 
 func appendNew(list []string, more ...string) []string {
@@ -241,12 +282,15 @@ func (c *converter) guard(file string, t, all config.Triggers) string {
 	if t.Manual != nil {
 		parts = append(parts, "event == 'manual'")
 	}
-	if len(parts) == 0 {
-		why := "it has no trigger heroci runs"
-		if len(t.Tag) > 0 {
-			why = "it only runs for tags, and this heroci version does not start runs for tags yet"
+	if len(t.Tag) > 0 {
+		parts = append(parts, "event == 'tag'")
+		if !slices.Equal(t.Tag, all.Tag) {
+			c.add(Manual, file+" on.push.tags", "jobs also run for the tags of the other workflows",
+				"heroci's conditions can compare a tag's name, but not match it with a pattern", docTriggers)
 		}
-		c.add(Manual, file, "jobs disabled with if: false", why, docTriggers)
+	}
+	if len(parts) == 0 {
+		c.add(Manual, file, "jobs disabled with if: false", "it has no trigger heroci runs", docTriggers)
 		return "false"
 	}
 	return strings.Join(parts, " || ")
