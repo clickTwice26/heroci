@@ -110,3 +110,27 @@ func FuzzCompile(f *testing.F) {
 		_, _ = e.Eval(testEnv) // must never panic
 	})
 }
+
+func TestOptionalNames(t *testing.T) {
+	env := Env{Vars: map[string]string{"needs.a.outputs.x": "1"}, Optional: []string{"needs.a.outputs."}}
+	for src, want := range map[string]bool{
+		"needs.a.outputs.x == '1'":      true,
+		"needs.a.outputs.missing == ''": true,
+	} {
+		e, err := Compile(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := e.Eval(env); err != nil || got != want {
+			t.Errorf("%s = %v, %v", src, got, err)
+		}
+	}
+	// Other names, and the prefix alone, are still checked.
+	for _, src := range []string{"needs.b.outputs.x == ''", "needs.a.outputs. == ''"} {
+		if e, err := Compile(src); err == nil {
+			if _, err := e.Eval(env); err == nil {
+				t.Errorf("%s: no error", src)
+			}
+		}
+	}
+}

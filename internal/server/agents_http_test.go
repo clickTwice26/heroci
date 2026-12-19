@@ -126,7 +126,7 @@ func TestAgentRunsATask(t *testing.T) {
 	opts.Dir = workspace
 	done := make(chan runner.Status, 1)
 	go func() {
-		status, _ := e.srv.dispatch.Run(context.Background(), store.Run{ID: 7, Repo: "acme/app"}, gpuJob(), opts)
+		status, _, _ := e.srv.dispatch.Run(context.Background(), store.Run{ID: 7, Repo: "acme/app"}, gpuJob(), opts)
 		done <- status
 	}()
 

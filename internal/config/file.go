@@ -128,7 +128,7 @@ type Job struct {
 	If           string              `yaml:"if,omitempty"`
 	RunsOn       []string            `yaml:"runs_on,omitempty"` // labels the machine must have, e.g. [linux, arm64]
 	Env          map[string]string   `yaml:"env,omitempty"`
-	Matrix       map[string][]string `yaml:"matrix,omitempty"`
+	Matrix       Matrix              `yaml:"matrix,omitempty"`
 	Timeout      Duration            `yaml:"timeout,omitempty"`
 	AllowFailure bool                `yaml:"allow_failure,omitempty"`
 	WorkingDir   string              `yaml:"working_dir,omitempty"`

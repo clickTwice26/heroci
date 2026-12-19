@@ -151,3 +151,13 @@ jobs:
 		t.Errorf("images = %v", images)
 	}
 }
+
+func TestBuildRefusesAnEmptyMatrix(t *testing.T) {
+	f, err := config.Parse([]byte("version: 1\njobs:\n  a:\n    matrix: {os: [linux], exclude: [{os: linux}]}\n    steps: [{run: x}]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Build(f, nil); err == nil || !strings.Contains(err.Error(), "no combination") {
+		t.Errorf("err = %v", err)
+	}
+}

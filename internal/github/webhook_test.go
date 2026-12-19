@@ -62,6 +62,17 @@ func TestParsePush(t *testing.T) {
 	}
 }
 
+func TestTagPush(t *testing.T) {
+	p, err := ParsePush([]byte(`{"ref": "refs/tags/v1.0", "after": "tagobject", "head_commit": {"id": "commit"},
+		"repository": {"full_name": "acme/app"}}`))
+	if err != nil || p.Tag() != "v1.0" || p.Branch() != "" || p.Commit() != "commit" {
+		t.Errorf("tag push = %+v, %v", p, err)
+	}
+	if p := (Push{Ref: "refs/heads/main", After: "abc"}); p.Tag() != "" || p.Commit() != "abc" {
+		t.Errorf("branch push: tag %q, commit %q", p.Tag(), p.Commit())
+	}
+}
+
 func TestBuildable(t *testing.T) {
 	tests := []struct {
 		name string
@@ -71,7 +82,9 @@ func TestBuildable(t *testing.T) {
 		{"branch", Push{Ref: "refs/heads/dev", After: "abc"}, true},
 		{"deleted", Push{Ref: "refs/heads/dev", After: "000", Deleted: true}, false},
 		{"zero sha", Push{Ref: "refs/heads/dev", After: "0000000000"}, false},
-		{"tag", Push{Ref: "refs/tags/v1", After: "abc"}, false},
+		{"tag", Push{Ref: "refs/tags/v1", After: "abc"}, true},
+		{"deleted tag", Push{Ref: "refs/tags/v1", After: "0000", Deleted: true}, false},
+		{"other ref", Push{Ref: "refs/notes/x", After: "abc"}, false},
 	}
 	for _, tt := range tests {
 		if got := tt.push.Buildable(); got != tt.want {

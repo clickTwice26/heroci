@@ -80,7 +80,7 @@ func (c *jobContainers) start(ctx context.Context, job *pipeline.Job, opts Optio
 	opts.Log.Printf(job.ID, "▶ container %s", job.Container)
 	c.job, err = c.engine.StartJob(ctx, container.Job{
 		Name: safeName(job.Name), Image: job.Container, Network: c.network,
-		Workspace: opts.Dir, User: currentUser(),
+		Workspace: opts.Dir, User: currentUser(), Mounts: outputMount(opts),
 	})
 	if err == nil {
 		c.ids = append(c.ids, c.job)
@@ -195,4 +195,12 @@ func (c *jobContainers) serviceEnv() map[string]string {
 		return nil
 	}
 	return maps.Clone(c.env)
+}
+
+// outputMount lets steps in the container write $HERO_OUTPUT.
+func outputMount(opts Options) []string {
+	if opts.outputs == nil {
+		return nil
+	}
+	return []string{opts.outputs.dir}
 }

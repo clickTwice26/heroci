@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/clickTwice26/heroci/internal/config"
 	"github.com/clickTwice26/heroci/internal/server"
 )
@@ -55,6 +57,9 @@ func compare(t *testing.T, root, n node, typ reflect.Type, path string) {
 			}
 		}
 		fields := yamlFields(typ)
+		if len(fields) == 0 && reflect.PointerTo(typ).Implements(reflect.TypeFor[yaml.Unmarshaler]()) {
+			return // read by hand, such as config.Matrix: its own tests check it
+		}
 		if got, want := slices.Sorted(maps.Keys(props)), slices.Sorted(maps.Keys(fields)); !slices.Equal(got, want) {
 			t.Errorf("%s: schema has %v, Go has %v", path, got, want)
 		}

@@ -43,15 +43,15 @@ func TestRealAgent(t *testing.T) {
 		ID: "train", Name: "train", RunsOn: []string{"gpu"}, Timeout: time.Minute, Secrets: []string{"TOKEN"},
 		Artifacts: &pipeline.Artifacts{Paths: []string{"model.bin"}, When: "success"},
 		Steps: []pipeline.Step{{Name: "train", Timeout: 30 * time.Second,
-			Run: `echo "token is $TOKEN"; cat input.txt > model.bin`}},
+			Run: `echo "token is $TOKEN"; cat input.txt > model.bin; echo "size=4" >> "$HERO_OUTPUT"`}},
 	}
 	var log bytes.Buffer
 	opts := remoteOpts(&log)
 	opts.Dir = workspace
 	opts.Secrets = map[string]string{"TOKEN": "hunter2"}
-	status, err := e.srv.dispatch.Run(ctx, store.Run{ID: 1, Repo: "acme/app"}, job, opts)
-	if status != runner.Success {
-		t.Fatalf("status %v, %v\n%s", status, err, log.String())
+	status, outputs, err := e.srv.dispatch.Run(ctx, store.Run{ID: 1, Repo: "acme/app"}, job, opts)
+	if status != runner.Success || outputs["size"] != "4" {
+		t.Fatalf("status %v, outputs %v, %v\n%s", status, outputs, err, log.String())
 	}
 	if got, _ := os.ReadFile(filepath.Join(workspace, "model.bin")); string(got) != "data" {
 		t.Errorf("artifact = %q", got)

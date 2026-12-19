@@ -5,6 +5,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/clickTwice26/heroci/internal/errcode"
@@ -189,5 +191,32 @@ func TestMirrorDefaultBranchAndReadFile(t *testing.T) {
 	}
 	if _, err := m.ReadFile(ctx, "acme/app", sha, "missing.yml"); err == nil {
 		t.Error("ReadFile of a missing file worked")
+	}
+}
+
+func TestMirrorChangedFiles(t *testing.T) {
+	ctx := context.Background()
+	src := newSourceRepo(t)
+	first := src.commit("a.txt", "1")
+	src.git("checkout", "-q", "-b", "feature")
+	src.commit("b.txt", "1")
+	head := src.commit("c.txt", "1")
+	src.git("checkout", "-q", "main")
+	src.commit("a.txt", "2") // merged into the base meanwhile: not the pull request's change
+
+	m := NewMirrors(t.TempDir())
+	if err := m.Sync(ctx, "acme/app", src.dir); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := m.ChangedFiles(ctx, "acme/app", first, head); err != nil || !slices.Equal(got, []string{"b.txt", "c.txt"}) {
+		t.Errorf("since a commit = %v, %v", got, err)
+	}
+	if got, err := m.ChangedFiles(ctx, "acme/app", "main", head); err != nil || !slices.Equal(got, []string{"b.txt", "c.txt"}) {
+		t.Errorf("since a branch = %v, %v", got, err)
+	}
+	for _, bad := range [][2]string{{"--output=x", head}, {"main", "main"}, {strings.Repeat("0", 40), head}} {
+		if _, err := m.ChangedFiles(ctx, "acme/app", bad[0], bad[1]); err == nil {
+			t.Errorf("ChangedFiles(%q, %q) worked", bad[0], bad[1])
+		}
 	}
 }

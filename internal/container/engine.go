@@ -155,8 +155,9 @@ type Job struct {
 	Name      string
 	Image     string
 	Network   string
-	Workspace string // mounted at the same path, and the working directory
-	User      string // "uid:gid", so files in the workspace stay heroci's
+	Workspace string   // mounted at the same path, and the working directory
+	User      string   // "uid:gid", so files in the workspace stay heroci's
+	Mounts    []string // more directories mounted at the same path
 }
 
 // StartJob starts the job container, idle until steps are run in it with
@@ -165,6 +166,9 @@ func (e *Engine) StartJob(ctx context.Context, j Job) (string, error) {
 	args := []string{"run", "--detach", "--label", e.label(), "--name", newName(j.Name),
 		"--volume", j.Workspace + ":" + j.Workspace, "--workdir", j.Workspace,
 		"--env", "HOME=/tmp", "--entrypoint", "sleep"}
+	for _, dir := range j.Mounts {
+		args = append(args, "--volume", dir+":"+dir)
+	}
 	if j.Network != "" {
 		args = append(args, "--network", j.Network)
 	}

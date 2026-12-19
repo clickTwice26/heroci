@@ -107,6 +107,20 @@ func TestScheduleRules(t *testing.T) {
 	}
 }
 
+func TestTriggerPathRules(t *testing.T) {
+	const jobs = "jobs:\n  a:\n    steps: [{run: x}]\n"
+	for paths, want := range map[string]string{
+		"['src/**', '!src/*.md']": "",
+		"['**', '']":              "on.push.paths.[1]",
+		"['!docs/**']":            "nothing is selected before it",
+	} {
+		_, err := Parse([]byte("version: 1\non:\n  push: {paths: " + paths + "}\n" + jobs))
+		if (want == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), want)) {
+			t.Errorf("paths %s: error = %v, want %q", paths, err, want)
+		}
+	}
+}
+
 func TestCacheRules(t *testing.T) {
 	for _, tt := range []struct{ yaml, wantMsg string }{
 		{"cache: [{paths: [node_modules]}]\njobs:\n  a:\n    steps: [{run: x}]\n", "needs `key:`"},

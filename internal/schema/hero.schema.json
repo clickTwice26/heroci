@@ -15,7 +15,7 @@
       "properties": {
         "push": { "$ref": "#/$defs/branchFilter", "description": "Pushes to matching branches." },
         "pull_request": { "$ref": "#/$defs/branchFilter", "description": "Pull requests that merge into matching branches. Pull requests from forks are not built." },
-        "tag": { "type": "array", "items": { "type": "string" }, "description": "Reserved: tag patterns, not used yet." },
+        "tag": { "type": "array", "items": { "type": "string" }, "description": "Run when a tag matching one of these patterns is pushed, e.g. v*. The run's event is tag, and HERO_TAG its name." },
         "schedule": { "type": "array", "items": { "type": "string" }, "description": "Cron expressions in UTC (minute hour day month weekday), e.g. \"0 3 * * *\". Scheduled runs build the default branch." },
         "manual": {
           "type": ["object", "null"],
@@ -75,7 +75,7 @@
     },
         "expression": {
       "type": "string",
-      "description": "A condition: ==, !=, &&, ||, !, parentheses, 'strings', true/false; names event, branch, sha (and job, matrix.<key> in `if`); functions success(), failure(), always()."
+      "description": "A condition: ==, !=, &&, ||, !, parentheses, 'strings', true/false; names event, branch, tag, sha (and job, matrix.<key>, inputs.<name>, needs.<job>.outputs.<name> in `if`); functions success(), failure(), always()."
     },
     "caches": {
       "type": "array",
@@ -89,6 +89,11 @@
           "paths": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "Directories or files to keep, relative to the repository." }
         }
       }
+    },
+    "matrixEntry": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": { "type": "string" }
     },
     "input": {
       "type": ["object", "null"],
@@ -106,7 +111,7 @@
       "additionalProperties": false,
       "properties": {
         "branches": { "type": "array", "items": { "type": "string" }, "description": "Branch name globs, such as main or release/*. Empty: any branch." },
-        "paths": { "type": "array", "items": { "type": "string" }, "description": "Reserved: changed-path filters, not used yet." }
+        "paths": { "type": "array", "items": { "type": "string" }, "description": "Run only when a changed file matches: patterns such as src/**, read in order; a pattern starting with ! leaves files out again." }
       }
     },
     "job": {
@@ -120,6 +125,10 @@
         "matrix": {
           "type": "object",
           "description": "Run the job once per combination of values; each key is also an environment variable.",
+          "properties": {
+            "include": { "type": "array", "items": { "$ref": "#/$defs/matrixEntry" }, "description": "Add keys to the combinations an entry fits, or add the entry as a combination of its own." },
+            "exclude": { "type": "array", "items": { "$ref": "#/$defs/matrixEntry" }, "description": "Drop every combination that has all of an entry's values." }
+          },
           "additionalProperties": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
         },
         "timeout": { "$ref": "#/$defs/duration", "description": "Default 60m." },

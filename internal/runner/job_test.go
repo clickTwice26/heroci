@@ -190,18 +190,21 @@ func TestRunsOnPicksTheMachine(t *testing.T) {
 	job := &pipeline.Job{ID: "gpu", Name: "gpu", Timeout: time.Minute, RunsOn: []string{"gpu"},
 		Steps: []pipeline.Step{step("touch", "touch here")}}
 
-	status, err := runHereOrThere(context.Background(), job, opts)
+	status, _, err := runHereOrThere(context.Background(), job, opts)
 	if code, _ := errcode.Of(err); status != Failed || code != errcode.NoRunner {
 		t.Errorf("no remote: %v, %v", status, err)
 	}
 	var sent string
-	opts.Remote = func(_ context.Context, j *pipeline.Job, _ Options) (Status, error) { sent = j.ID; return Success, nil }
-	if status, _ := runHereOrThere(context.Background(), job, opts); status != Success || sent != "gpu" {
+	opts.Remote = func(_ context.Context, j *pipeline.Job, _ Options) (Status, map[string]string, error) {
+		sent = j.ID
+		return Success, nil, nil
+	}
+	if status, _, _ := runHereOrThere(context.Background(), job, opts); status != Success || sent != "gpu" {
 		t.Errorf("remote: %v, sent %q", status, sent)
 	}
 	job.RunsOn = []string{"linux"}
 	sent = ""
-	if status, _ := runHereOrThere(context.Background(), job, opts); status != Success || sent != "" {
+	if status, _, _ := runHereOrThere(context.Background(), job, opts); status != Success || sent != "" {
 		t.Errorf("local labels match: status %v, sent %q", status, sent)
 	}
 }

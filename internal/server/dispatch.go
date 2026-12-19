@@ -45,10 +45,10 @@ func newDispatcher(db *store.DB) *dispatcher {
 
 // Run runs job on an agent whose labels match, and waits for it. It is
 // runner.Options.Remote for the jobs of run.
-func (d *dispatcher) Run(ctx context.Context, run store.Run, job *pipeline.Job, opts runner.Options) (runner.Status, error) {
+func (d *dispatcher) Run(ctx context.Context, run store.Run, job *pipeline.Job, opts runner.Options) (runner.Status, map[string]string, error) {
 	if err := d.someAgentCan(ctx, job.RunsOn); err != nil {
 		opts.Log.Printf(job.ID, "✗ %v", err)
-		return runner.Failed, err
+		return runner.Failed, nil, err
 	}
 	t := &task{opts: opts, done: make(chan agentapi.Result, 1), wire: agentapi.Task{
 		ID: newTaskID(), RunID: run.ID, Repo: run.Repo, Job: *job, Event: opts.Event,
@@ -64,18 +64,18 @@ func (d *dispatcher) Run(ctx context.Context, run store.Run, job *pipeline.Job, 
 		select {
 		case <-ctx.Done():
 			// The agent's next log post gets 410 and stops the job.
-			return runner.Cancelled, ctx.Err()
+			return runner.Cancelled, nil, ctx.Err()
 		case r := <-t.done:
 			var err error
 			if r.Error != "" {
 				err = fmt.Errorf("on agent %s: %s", d.agentOf(t), r.Error)
 			}
-			return r.Status, err
+			return r.Status, r.Outputs, err
 		case <-check.C:
 			if agent, lost := d.lost(t); lost {
 				err := errcode.New(errcode.NoRunner, "agent %s stopped answering", agent)
 				opts.Log.Printf(job.ID, "✗ %v", err)
-				return runner.Failed, err
+				return runner.Failed, nil, err
 			}
 		}
 	}

@@ -64,8 +64,9 @@ type Task struct {
 
 // Result is how a job ended on the agent.
 type Result struct {
-	Status runner.Status `json:"status"`
-	Error  string        `json:"error,omitempty"`
+	Status  runner.Status     `json:"status"`
+	Error   string            `json:"error,omitempty"`
+	Outputs map[string]string `json:"outputs,omitempty"` // what the job wrote to $HERO_OUTPUT
 }
 
 // SplitToken returns the agent name and secret of a join token.

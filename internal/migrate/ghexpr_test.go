@@ -6,8 +6,8 @@ import (
 )
 
 func TestShellVars(t *testing.T) {
-	out, secrets, unknown := shellVars(`echo ${{ github.sha }} ${{matrix.go-version}} ${{ secrets.NPM_TOKEN }} ${{ inputs.level }} ${{ github.event.inputs.dry-run }} ${{ env.HOME }} ${{ steps.v.outputs.x }} ${{ secrets.GITHUB_TOKEN }}`)
-	want := `echo ${HERO_SHA} ${HERO_MATRIX_GO_VERSION} ${NPM_TOKEN} ${HERO_INPUT_LEVEL} ${HERO_INPUT_DRY_RUN} ${HOME} ${{ steps.v.outputs.x }} ${{ secrets.GITHUB_TOKEN }}`
+	out, secrets, unknown := shellVars(`echo ${{ github.sha }} ${{matrix.go-version}} ${{ secrets.NPM_TOKEN }} ${{ inputs.level }} ${{ github.event.inputs.dry-run }} ${{ env.HOME }} ${{ steps.v.outputs.x }} ${{ secrets.GITHUB_TOKEN }} ${{ needs.build-image.outputs.tag }} ${{ github.ref_name }}`)
+	want := `echo ${HERO_SHA} ${HERO_MATRIX_GO_VERSION} ${NPM_TOKEN} ${HERO_INPUT_LEVEL} ${HERO_INPUT_DRY_RUN} ${HOME} ${{ steps.v.outputs.x }} ${{ secrets.GITHUB_TOKEN }} ${HERO_NEEDS_BUILD_IMAGE_TAG} ${HERO_REF}`
 	if out != want {
 		t.Errorf("got  %s\nwant %s", out, want)
 	}
@@ -22,7 +22,12 @@ func TestShellVars(t *testing.T) {
 func TestCondition(t *testing.T) {
 	tests := []struct{ gh, want string }{
 		{"github.ref == 'refs/heads/main'", "branch == 'main'"},
-		{"${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}", "event == 'push' && branch == 'main'"},
+		{"${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}", "(event == 'push' || event == 'tag') && branch == 'main'"},
+		{"github.event_name != 'push'", "(event != 'push' && event != 'tag')"},
+		{"github.event_name == 'pull_request'", "event == 'pull_request'"},
+		{"github.ref == 'refs/tags/v1'", "tag == 'v1'"},
+		{"startsWith(github.ref, 'refs/tags/') && !startsWith(github.ref, 'refs/heads/')", "tag != '' && !branch != ''"},
+		{"needs.build.outputs.ok == 'true'", "needs.build.outputs.ok == 'true'"},
 		{"github.event_name != 'workflow_dispatch'", "event != 'manual'"},
 		{"failure()", "failure()"},
 		{"always() && matrix.os == 'linux'", "always() && matrix.os == 'linux'"},
@@ -42,8 +47,8 @@ func TestCondition(t *testing.T) {
 func TestConditionRefusesWhatHeroCannotSay(t *testing.T) {
 	for _, gh := range []string{
 		"cancelled()",
-		"startsWith(github.ref, 'refs/tags/')",
-		"github.ref == 'refs/tags/v1'",
+		"startsWith(github.ref, 'refs/tags/v')",
+		"startsWith(github.head_ref, 'refs/tags/')",
 		"github.event_name == 'release'",
 		"github.ref",
 		"github.run_attempt > 1",

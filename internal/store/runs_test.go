@@ -153,8 +153,8 @@ func TestRunInputsRoundTrip(t *testing.T) {
 	if err != nil || r.Inputs["level"] != "full" {
 		t.Fatalf("inputs = %v, %v", r.Inputs, err)
 	}
-	id, _ = db.CreateRun(ctx, NewRun{Repo: "o/r", Event: "push", Ref: "main", SHA: "abc"}, "test")
-	if r, _ := db.Run(ctx, id); r.Inputs != nil {
-		t.Errorf("a run without inputs has %v", r.Inputs)
+	id, _ = db.CreateRun(ctx, NewRun{Repo: "o/r", Event: "push", Ref: "main", SHA: "abc", Before: "aaa"}, "test")
+	if r, _ := db.Run(ctx, id); r.Inputs != nil || r.Before != "aaa" {
+		t.Errorf("push run = %+v", r)
 	}
 }

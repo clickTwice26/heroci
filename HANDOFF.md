@@ -1,6 +1,6 @@
 # HANDOFF.md: where heroci stands, for the next session
 
-Updated 2026-12-19, after M10 (migration: `hero migrate`, shadow mode, `hero compare`). Written so that a session with **no memory of
+Updated 2026-12-19, after M10 and the parity gaps it found (`paths:`, tag runs, matrix include/exclude, job outputs). Written so that a session with **no memory of
 earlier work** (a new Claude account, a new machine) can continue exactly from here.
 
 Read in this order: this file → `CLAUDE.md` (rules, short) → `PLAN.md` (design and roadmap;
@@ -20,8 +20,8 @@ Repo: https://github.com/clickTwice26/heroci, owner's checkout `/home/dark/Deskt
 
 ## Exact state right now
 
-- `main` holds the merge of M10 part 2 (shadow mode and `hero compare`) and this handoff.
-  The working tree is clean. There are no open PRs, no tags and no releases.
+- `main` holds the merge of the parity-gaps PR (after M10 part 2, PR #18) and this
+  handoff. The working tree is clean. There are no open PRs, no tags and no releases.
 - **M0–M10 are merged.** M10: part 1 is PR #16 (`hero migrate github-actions`), part 2 the
   PR after this file's last change (shadow mode, `hero compare`).
 - **M10 ends with v1.0.0, which cannot be tagged yet**: releases wait for the signing key
@@ -126,7 +126,23 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
   - `unused` and `unparam` fire on code no caller uses yet, so land helpers together with
     their first user.
 
-## Migration (M10), the part most recently built
+## Parity gaps (after M10), the part most recently built
+
+- `paths:`: `pipeline.PathsMatch` (ordered patterns, `!` excludes), `workspace.Mirrors.ChangedFiles`
+  (merge base, `git diff --name-only -z`), applied in `worker/paths.go`. Push runs keep the
+  push's `before` commit (`runs.before_sha`, migration 0011).
+- Tag runs: `github.Push.Tag()/Commit()` (annotated tags build `head_commit`), intake queues
+  event `tag` with the tag as ref; `worker.runInfo` sets `Info.Tag`; runner env `HERO_TAG`,
+  `HERO_REF`; `tag` in expressions.
+- Matrix: `config.Matrix{Values, Include, Exclude}` (hand-written YAML), `pipeline.Expand`.
+- Outputs: `runner/outputs.go` (the file, its parser), `RunJob` returns outputs,
+  `pipeline.Job.NeedOutputs` (filled by `Run` before a job starts, sent to agents with the
+  job), `agentapi.Result.Outputs`, `expr.Env.Optional`.
+- Converter: `paths`/`paths-ignore`, tags, include/exclude, outputs, `ref_name` → `HERO_REF`,
+  tag conditions. heroci's own workflows convert with only actions, `vars.*` and
+  `github.token` left for a person.
+
+## Migration (M10)
 
 - `internal/migrate`: `Parse` (one workflow) → `Convert([]*Workflow)` → `Result{File, YAML, Report}`.
   `LoadDir` reads `.github/workflows`. Files: `workflow.go` (GitHub's types; every struct keeps
@@ -191,18 +207,13 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
 1. **v1.0.0**, once the owner has set the release key (see "Waiting on the owner"): tag
    `v1.0.0` (after or instead of `v0.1.0`; ask the owner). PLAN §14 has the support promises
    that start then.
-2. **Parity gaps the converter reports**, best closed early: the server ignores
-   `on.push.paths` / `on.pull_request.paths` and never starts runs for `on.tag`
-   (`internal/pipeline/trigger.go`, and the webhook intake for tag pushes); matrix
-   `include`/`exclude`; job `outputs`.
-3. M11 Parity II (marketplace actions, OIDC, `workflow_run`, Windows agents), M12 cloud
+2. M11 Parity II (marketplace actions, OIDC, `workflow_run`, Windows agents), M12 cloud
    providers, M13 visibility.
 
 ## Known gaps carried forward (also in PLAN §17 *As built* rows)
 
-- From M10 part 1: the server ignores `paths:` filters and does not start runs for `on.tag`
-  (the converter reports both); no `include:`/`.hero/*.yml`, so workflows merge into one file;
-  matrices have no `include`/`exclude`; jobs have no `outputs`.
+- From M10: no `include:`/`.hero/*.yml`, so workflows merge into one file; no
+  `branches-ignore`/`tags-ignore`; no `steps.<id>.outputs` (only job outputs).
 - `hero init` hasn't been built. It should also write an `AGENTS.md` into user repos.
 - Per-server `mcp.toml` and the `list_servers` MCP tool are not built. Also from M6:
   run-log MCP resources, `hero mcp install`, the `--dashboard` tab, and the static docs
@@ -220,7 +231,6 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
 
 ## Starting prompt for a new session
 
-> Read HANDOFF.md, CLAUDE.md and PLAN.md in /home/dark/Desktop/heroci. M10 is done. Close the
-> parity gaps listed in HANDOFF.md (paths filters and tag runs first) on a new branch, then
-> start M11. Commit small, run `make check` before each push, merge each PR into main right
+> Read HANDOFF.md, CLAUDE.md and PLAN.md in /home/dark/Desktop/heroci. M10 and its parity
+> gaps are done. Start M11 (Parity II) on a new branch. Commit small, run `make check` before each push, merge each PR into main right
 > away without waiting for CI, and update HANDOFF.md when you finish.

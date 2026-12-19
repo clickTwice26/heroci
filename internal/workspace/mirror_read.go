@@ -55,3 +55,42 @@ func (m *Mirrors) ReadFile(ctx context.Context, repo, sha, name string) ([]byte,
 	}
 	return []byte(out), nil
 }
+
+// ChangedFiles lists the files that differ between from and sha (a full
+// commit SHA), for on.push.paths and on.pull_request.paths. from is a full
+// SHA (a push's previous commit) or a branch name (a pull request's base).
+// Only changes made since the two last shared a commit count, as in a pull
+// request's "Files changed" tab: what was merged into the base meanwhile
+// does not. A rename lists both names.
+func (m *Mirrors) ChangedFiles(ctx context.Context, repo, from, sha string) ([]string, error) {
+	gitDir, err := m.gitDir(repo)
+	if err != nil {
+		return nil, err
+	}
+	if !fullSHA.MatchString(sha) {
+		return nil, fmt.Errorf("invalid commit %q", sha)
+	}
+	if !fullSHA.MatchString(from) {
+		if !validBranch(ctx, from) {
+			return nil, fmt.Errorf("invalid branch name %q", from)
+		}
+		from = "refs/heads/" + from
+	}
+	defer m.lock(repo)()
+
+	base, err := runGit(ctx, gitTimeout, gitDir, "merge-base", from, sha)
+	if err != nil {
+		return nil, fmt.Errorf("compare %s with %s in %s: %w", from, shortSHA(sha), repo, err)
+	}
+	out, err := runGit(ctx, gitTimeout*6, gitDir, "diff", "--name-only", "--no-renames", "-z", base, sha)
+	if err != nil {
+		return nil, fmt.Errorf("list changed files of %s in %s: %w", shortSHA(sha), repo, err)
+	}
+	var files []string
+	for name := range strings.SplitSeq(out, "\x00") {
+		if name != "" {
+			files = append(files, name)
+		}
+	}
+	return files, nil
+}

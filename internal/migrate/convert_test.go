@@ -70,7 +70,7 @@ jobs:
         if: github.ref == 'refs/heads/main'
   release:
     needs: test
-    if: startsWith(github.ref, 'refs/tags/')
+    if: contains(github.ref, 'release')
     steps:
       - run: ./release.sh
 `)
@@ -98,7 +98,7 @@ jobs:
 	if release.If != "false" || !slices.Equal(release.Needs, []string{"test"}) {
 		t.Errorf("release = %+v", release)
 	}
-	if it := item(t, r, Manual, "ci.yml jobs.release if"); !strings.Contains(it.Why, "startsWith") || it.Doc != docExpressions {
+	if it := item(t, r, Manual, "ci.yml jobs.release if"); !strings.Contains(it.Why, "contains") || it.Doc != docExpressions {
 		t.Errorf("release item = %+v", it)
 	}
 	item(t, r, Mapped, "ci.yml jobs.test runs-on")
@@ -114,7 +114,7 @@ func TestConvertKeepsGapsVisible(t *testing.T) {
 jobs:
   build:
     runs-on: [self-hosted, gpu]
-    outputs: { v: "${{ steps.v.outputs.v }}" }
+    outputs: { v: "${{ steps.v.outputs.v }}", version: "${{ steps.v.outputs.v }}" }
     environment: production
     steps:
       - uses: some/action@v1
@@ -137,13 +137,14 @@ jobs:
 		t.Errorf("reusable placeholder = %+v", s)
 	}
 	for _, where := range []string{
-		"ci.yml jobs.build outputs", "ci.yml jobs.build environment", "ci.yml jobs.build steps[0]",
+		"ci.yml jobs.build outputs.version", "ci.yml jobs.build environment", "ci.yml jobs.build steps[0]",
 		"ci.yml jobs.build steps[2] run", "ci.yml jobs.build steps[3] shell", "ci.yml jobs.reuse uses",
 	} {
 		item(t, r, Manual, where)
 	}
-	if it := item(t, r, Manual, "ci.yml jobs.build steps[1] run"); !strings.Contains(it.What, "GITHUB_OUTPUT") {
-		t.Errorf("outputs item = %+v", it)
+	item(t, r, Converted, "ci.yml jobs.build outputs.v")
+	if s := build.Steps[1]; !strings.Contains(s.Run, `"$HERO_OUTPUT"`) {
+		t.Errorf("output step = %+v", s)
 	}
 }
 
@@ -190,6 +191,7 @@ jobs:
         go: ["1.26", "1.27"]
         os: [linux]
         include: [{go: "1.25", os: linux}]
+        exclude: [{go: "1.26"}, {arch: arm64}]
     container:
       image: golang:${{ matrix.go }}
       env: { CGO_ENABLED: "0" }
@@ -206,7 +208,7 @@ jobs:
       - run: go test ./...
 `)
 	job := r.File.Jobs["test"]
-	if !slices.Equal(job.Matrix["go"], []string{"1.26", "1.27"}) || len(job.Matrix) != 2 {
+	if !slices.Equal(job.Matrix.Values["go"], []string{"1.26", "1.27"}) || len(job.Matrix.Values) != 2 {
 		t.Errorf("matrix = %v", job.Matrix)
 	}
 	if job.Container == nil || job.Container.Image != "golang:${HERO_MATRIX_GO}" || job.Env["CGO_ENABLED"] != "0" {
@@ -216,7 +218,11 @@ jobs:
 	if db == nil || !slices.Equal(db.Ports, []int{5432}) || db.Health != "pg_isready -U postgres" || db.Env["POSTGRES_PASSWORD"] != "test" {
 		t.Errorf("db = %+v", db)
 	}
-	item(t, r, Manual, "ci.yml jobs.test strategy.matrix.include")
+	if len(job.Matrix.Include) != 1 || job.Matrix.Include[0]["go"] != "1.25" || len(job.Matrix.Exclude) != 1 {
+		t.Errorf("include %v, exclude %v", job.Matrix.Include, job.Matrix.Exclude)
+	}
+	item(t, r, Converted, "ci.yml jobs.test strategy.matrix.include")
+	item(t, r, Manual, "ci.yml jobs.test strategy.matrix.exclude")
 	item(t, r, Manual, "ci.yml jobs.test container.options")
 	item(t, r, Mapped, "ci.yml jobs.test strategy.fail-fast")
 	if it := item(t, r, Mapped, "ci.yml jobs.test services.db"); !strings.Contains(it.Why, "$HERO_SERVICE_DB_HOST") {
@@ -239,4 +245,20 @@ jobs:
 		t.Errorf("needs: a %v, b %v, c %v", jobs["a"].Needs, jobs["b"].Needs, jobs["c"].Needs)
 	}
 	item(t, r, Manual, "ci.yml jobs.a needs")
+}
+
+func TestConvertMatrixEntriesWithExpressions(t *testing.T) {
+	r := convert(t, "ci.yml", `on: push
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [linux]
+        include: [{os: "${{ inputs.os }}"}]
+    steps: [{run: make}]
+`)
+	if job := r.File.Jobs["test"]; job.Matrix.Include != nil {
+		t.Errorf("include = %v", job.Matrix.Include)
+	}
+	item(t, r, Manual, "ci.yml jobs.test strategy.matrix.include")
 }

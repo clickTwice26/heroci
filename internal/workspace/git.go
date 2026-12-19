@@ -12,9 +12,10 @@ import (
 
 // Info describes the commit a pipeline runs for.
 type Info struct {
-	SHA      string `json:"sha"`       // full commit hash, empty outside a git repository
-	ShortSHA string `json:"short_sha"` // first 7 characters
-	Branch   string `json:"branch"`    // empty when HEAD is detached
+	SHA      string `json:"sha"`           // full commit hash, empty outside a git repository
+	ShortSHA string `json:"short_sha"`     // first 7 characters
+	Branch   string `json:"branch"`        // empty when HEAD is detached
+	Tag      string `json:"tag,omitempty"` // runs started by a tag push only
 }
 
 // gitTimeout bounds every git call; reading local refs is fast.

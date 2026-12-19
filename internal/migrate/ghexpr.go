@@ -36,7 +36,7 @@ func shellVars(s string) (out string, secrets, unknown []string) {
 func shellVar(ref string) (name string, secret, ok bool) {
 	fixed := map[string]string{
 		"github.sha":        "HERO_SHA",
-		"github.ref_name":   "HERO_BRANCH",
+		"github.ref_name":   "HERO_REF",
 		"github.event_name": "HERO_EVENT",
 		"github.workspace":  "HERO_WORKSPACE",
 		"github.job":        "HERO_JOB",
@@ -46,6 +46,9 @@ func shellVar(ref string) (name string, secret, ok bool) {
 	}
 	if input, ok := strings.CutPrefix(ref, "github.event.inputs."); ok && isIdent(input) {
 		return pipeline.InputEnvName(inputName(input)), false, true
+	}
+	if job, output, ok := needOutput(ref); ok {
+		return pipeline.NeedOutputEnv(job, output), false, true
 	}
 	prefix, rest, _ := strings.Cut(ref, ".")
 	if !isIdent(rest) {
@@ -64,6 +67,18 @@ func shellVar(ref string) (name string, secret, ok bool) {
 		return rest, true, rest != "GITHUB_TOKEN"
 	}
 	return "", false, false
+}
+
+// needOutput reads needs.<job>.outputs.<name>. heroci uses the same
+// name, for the job of the same name (jobs keep their names unless
+// renamed, which the report says).
+func needOutput(ref string) (job, output string, ok bool) {
+	rest, ok := strings.CutPrefix(ref, "needs.")
+	if !ok {
+		return "", "", false
+	}
+	job, output, ok = strings.Cut(rest, ".outputs.")
+	return job, output, ok && isIdent(job) && isIdent(output)
 }
 
 // inputName is a workflow_dispatch input's heroci name: heroci input
@@ -107,6 +122,9 @@ func condition(gh string) (string, error) {
 			out = append(out, t.text)
 		case t.text == "true" || t.text == "false":
 			out = append(out, t.text)
+		case t.text == "startsWith" && refPrefix(tokens, i) != "":
+			out = append(out, refPrefix(tokens, i))
+			i += 5
 		case isFunctionCall(tokens, i):
 			if t.text != "success" && t.text != "failure" && t.text != "always" {
 				return "", fmt.Errorf("heroci has no %s()", t.text)
@@ -152,6 +170,23 @@ func lexCondition(s string) ([]ghToken, error) {
 	return tokens, nil
 }
 
+// refPrefix translates startsWith(github.ref, 'refs/tags/') to a test
+// that the tag is not empty, and the same for refs/heads/ and branch.
+// Anything else gives "".
+func refPrefix(tokens []ghToken, i int) string {
+	if i+5 >= len(tokens) || tokens[i+1].text != "(" || tokens[i+2].text != "github.ref" ||
+		tokens[i+3].text != "," || !tokens[i+4].isString || tokens[i+5].text != ")" {
+		return ""
+	}
+	switch tokens[i+4].text {
+	case "refs/tags/":
+		return "tag != ''"
+	case "refs/heads/":
+		return "branch != ''"
+	}
+	return ""
+}
+
 func isFunctionCall(tokens []ghToken, i int) bool {
 	return i+2 < len(tokens) && tokens[i+1].text == "(" && tokens[i+2].text == ")" && !tokens[i].isString
 }
@@ -166,11 +201,24 @@ func comparison(tokens []ghToken, i int) (text string, skip int, err error) {
 		if i+2 >= len(tokens) || (tokens[i+1].text != "==" && tokens[i+1].text != "!=") || !tokens[i+2].isString {
 			return "", 0, fmt.Errorf("%s must be compared with a string", name)
 		}
+		op := tokens[i+1].text
+		if name == "github.ref" {
+			if tag, ok := strings.CutPrefix(tokens[i+2].text, "refs/tags/"); ok {
+				return "tag " + op + " " + quoteExpr(tag), 2, nil
+			}
+		}
 		value, err := contextValue(name, tokens[i+2].text)
 		if err != nil {
 			return "", 0, err
 		}
-		return contextName(name) + " " + tokens[i+1].text + " " + quoteExpr(value), 2, nil
+		if name == "github.event_name" && value == "push" {
+			// A tag push is a push on GitHub, but a run of its own in heroci.
+			if op == "==" {
+				return "(event == 'push' || event == 'tag')", 2, nil
+			}
+			return "(event != 'push' && event != 'tag')", 2, nil
+		}
+		return contextName(name) + " " + op + " " + quoteExpr(value), 2, nil
 	}
 	if name == "==" || name == "!=" {
 		return name, 0, nil
@@ -190,6 +238,9 @@ func contextName(name string) string {
 		return "event"
 	case "github.sha":
 		return "sha"
+	}
+	if _, _, ok := needOutput(name); ok {
+		return name // the same in heroci
 	}
 	prefix, rest, _ := strings.Cut(name, ".")
 	if prefix == "matrix" && isIdent(rest) {

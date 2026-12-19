@@ -75,14 +75,35 @@ func (c *checker) checkNeeds(f *File, job string, needs []string) {
 	}
 }
 
-func (c *checker) checkMatrix(path []string, matrix map[string][]string) {
-	for _, key := range sortedKeys(matrix) {
-		values := matrix[key]
+func (c *checker) checkMatrix(path []string, matrix Matrix) {
+	for _, key := range sortedKeys(matrix.Values) {
 		if !namePattern.MatchString(key) {
 			c.add(errcode.ConfigInvalid, at(path, key), "matrix key may only use letters, digits, '-' and '_'")
 		}
-		if len(values) == 0 {
+		if len(matrix.Values[key]) == 0 {
 			c.add(errcode.ConfigInvalid, at(path, key), "needs at least one value")
+		}
+	}
+	for i, entry := range matrix.Include {
+		p := at(path, "include", fmt.Sprintf("[%d]", i))
+		if len(entry) == 0 {
+			c.add(errcode.ConfigInvalid, p, "an include entry needs at least one key")
+		}
+		for _, key := range sortedKeys(entry) {
+			if !namePattern.MatchString(key) {
+				c.add(errcode.ConfigInvalid, at(p, key), "matrix key may only use letters, digits, '-' and '_'")
+			}
+		}
+	}
+	for i, entry := range matrix.Exclude {
+		p := at(path, "exclude", fmt.Sprintf("[%d]", i))
+		if len(entry) == 0 {
+			c.add(errcode.ConfigInvalid, p, "an exclude entry needs at least one key")
+		}
+		for _, key := range sortedKeys(entry) {
+			if _, ok := matrix.Values[key]; !ok {
+				c.add(errcode.ConfigInvalid, at(p, key), "exclude can only name the matrix's own keys %v", sortedKeys(matrix.Values))
+			}
 		}
 	}
 }
@@ -217,6 +238,22 @@ func (c *checker) checkSchedules(schedules []string) {
 	for i, expr := range schedules {
 		if _, err := cron.Parse(expr); err != nil {
 			c.add(errcode.ConfigInvalid, []string{"on", "schedule", fmt.Sprintf("[%d]", i)}, "%v", err)
+		}
+	}
+}
+
+// checkTriggerPaths checks on.push.paths and on.pull_request.paths: file
+// patterns, each of which may start with "!" to leave files out again.
+func (c *checker) checkTriggerPaths(path []string, filter *BranchFilter) {
+	if filter == nil {
+		return
+	}
+	for i, p := range filter.Paths {
+		pattern, negated := strings.CutPrefix(p, "!")
+		if err := glob.Valid(pattern); err != nil {
+			c.add(errcode.ConfigInvalid, at(path, fmt.Sprintf("[%d]", i)), "%v", err)
+		} else if negated && i == 0 {
+			c.add(errcode.ConfigInvalid, at(path, "[0]"), "%q leaves files out, but nothing is selected before it: start with a pattern such as \"**\"", p)
 		}
 	}
 }

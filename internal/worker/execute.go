@@ -104,6 +104,9 @@ func (d Deps) prepareAndRun(ctx context.Context, run store.Run, work string, log
 	if ok, reason := pipeline.Triggered(f, run.Event, run.Ref, run.Base); !ok {
 		return outcome{state.Skipped, reason}
 	}
+	if ok, reason := d.changedPaths(ctx, f, run, log); !ok {
+		return outcome{state.Skipped, reason}
+	}
 	inputs, err := pipeline.ResolveInputs(f, run.Event, run.Inputs)
 	if err != nil {
 		return outcome{state.Failed, err.Error()}
@@ -128,7 +131,7 @@ func (d Deps) prepareAndRun(ctx context.Context, run store.Run, work string, log
 		Secrets:  values,
 		Dir:      work,
 		Env:      SafeEnv(),
-		Info:     workspace.Info{SHA: run.SHA, ShortSHA: run.SHA[:min(7, len(run.SHA))], Branch: run.Ref},
+		Info:     runInfo(run),
 		Event:    run.Event,
 		Log:      log,
 		Grace:    d.Grace,
@@ -264,14 +267,14 @@ func repoDir(base, repo string) string {
 
 // RemoteRunner runs a job on another machine (a hero agent).
 type RemoteRunner interface {
-	Run(ctx context.Context, run store.Run, job *pipeline.Job, opts runner.Options) (runner.Status, error)
+	Run(ctx context.Context, run store.Run, job *pipeline.Job, opts runner.Options) (runner.Status, map[string]string, error)
 }
 
-func (d Deps) remote(run store.Run) func(context.Context, *pipeline.Job, runner.Options) (runner.Status, error) {
+func (d Deps) remote(run store.Run) func(context.Context, *pipeline.Job, runner.Options) (runner.Status, map[string]string, error) {
 	if d.Agents == nil {
 		return nil
 	}
-	return func(ctx context.Context, job *pipeline.Job, opts runner.Options) (runner.Status, error) {
+	return func(ctx context.Context, job *pipeline.Job, opts runner.Options) (runner.Status, map[string]string, error) {
 		return d.Agents.Run(ctx, run, job, opts)
 	}
 }
@@ -281,4 +284,13 @@ func (d Deps) artifactDir(runID int64) string {
 		return ""
 	}
 	return artifacts.RunDir(d.ArtifactDir, runID)
+}
+
+// runInfo describes the commit a run builds. A tag run's ref is the tag.
+func runInfo(run store.Run) workspace.Info {
+	info := workspace.Info{SHA: run.SHA, ShortSHA: run.SHA[:min(7, len(run.SHA))], Branch: run.Ref}
+	if run.Event == pipeline.EventTag {
+		info.Branch, info.Tag = "", run.Ref
+	}
+	return info
 }

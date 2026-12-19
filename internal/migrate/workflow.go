@@ -80,6 +80,7 @@ type Job struct {
 	Services       map[string]*Container `yaml:"services"`
 	Steps          []*Step               `yaml:"steps"`
 	Uses           string                `yaml:"uses"` // a reusable workflow, instead of steps
+	Outputs        map[string]string     `yaml:"outputs"`
 	Keys           []string              `yaml:"-"`
 }
 

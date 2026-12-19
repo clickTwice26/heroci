@@ -32,7 +32,8 @@ func (d Deps) deployAll(ctx context.Context, f *config.File, run store.Run, work
 		log.Printf("hero", "not deploying: pull request runs never deploy")
 		return outcome{}, true
 	}
-	vars := map[string]string{"event": run.Event, "branch": run.Ref, "sha": run.SHA}
+	info := runInfo(run)
+	vars := map[string]string{"event": run.Event, "branch": info.Branch, "tag": info.Tag, "sha": run.SHA}
 	for _, env := range config.DeployNames(f) {
 		settings := f.Deploy[env]
 		if ok, why := shouldDeploy(settings, jobs, vars); !ok {
