@@ -37,6 +37,8 @@ func (f *fakeServe) handle(ctx context.Context, method string, params json.RawMe
 	f.calls = append(f.calls, method+" "+rpc.Actor(ctx)+" "+string(params))
 	f.mu.Unlock()
 	switch method {
+	case "runs.compare":
+		return []server.Comparison{{SHA: "abc", Agree: "yes", GitHub: server.ActionsResult{State: "success"}}}, nil
 	case "runs.list":
 		return []store.Run{{ID: 7, Repo: "acme/app", State: "failed"}}, nil
 	case "runs.get":
@@ -213,6 +215,9 @@ func TestRunTools(t *testing.T) {
 	f := &fakeServe{log: "building\nok  pkg/a\nFAIL pkg/b: boom\nexit status 1\n"}
 	s := connect(t, Options{Connect: f.connect})
 
+	if out, _ := call(t, s, "compare_with_github_actions", map[string]any{"repo": "acme/app"}); len(out["commits"].([]any)) != 1 {
+		t.Errorf("compare = %v", out)
+	}
 	if out, _ := call(t, s, "list_runs", map[string]any{"repo": "acme/app"}); len(out["runs"].([]any)) != 1 {
 		t.Errorf("list_runs = %v", out)
 	}
