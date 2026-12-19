@@ -20,6 +20,11 @@ func (c *converter) step(where string, job *config.Job, s *Step, outer scope) []
 		c.action(where, job, s)
 		return nil
 	}
+	if strings.TrimSpace(s.Run) == "" {
+		c.add(Manual, where, "step has no run: or uses:", "it fails until you give it a command", docOther)
+		job.Steps = append(job.Steps, placeholder("this step had no command"))
+		return nil
+	}
 	own := c.env(where+" env", s.Env)
 	script, secrets := c.script(where, s.Run)
 	script = c.shell(where, s.Shell, script)

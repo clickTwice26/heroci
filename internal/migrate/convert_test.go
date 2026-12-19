@@ -226,3 +226,17 @@ jobs:
 		t.Errorf("options item = %+v", it)
 	}
 }
+
+func TestConvertDropsNeedsGitHubWouldRefuse(t *testing.T) {
+	r := convert(t, "ci.yml", `on: push
+jobs:
+  a: { needs: [a, nope], steps: [{run: make}] }
+  b: { needs: [c, c], steps: [{run: make}] }
+  c: { needs: [b], steps: [{run: make}] }
+`)
+	jobs := r.File.Jobs
+	if len(jobs["a"].Needs) != 0 || len(jobs["b"].Needs)+len(jobs["c"].Needs) != 1 {
+		t.Errorf("needs: a %v, b %v, c %v", jobs["a"].Needs, jobs["b"].Needs, jobs["c"].Needs)
+	}
+	item(t, r, Manual, "ci.yml jobs.a needs")
+}

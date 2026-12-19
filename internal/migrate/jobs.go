@@ -25,9 +25,7 @@ func (c *converter) job(w *Workflow, id string, outer scope, guard string) {
 	c.unknownKeys(where, j.Keys, "name", "needs", "if", "runs-on", "env", "defaults", "timeout-minutes",
 		"continue-on-error", "strategy", "container", "services", "steps", "permissions",
 		"outputs", "environment", "concurrency", "uses", "with", "secrets")
-	for _, need := range j.Needs {
-		out.Needs = append(out.Needs, c.names[jobKey{w.File, need}])
-	}
+	out.Needs = c.needs(where+" needs", w, id, j.Needs)
 	out.If = c.condition(where+" if", j.If, guard)
 	out.RunsOn = c.runsOn(where+" runs-on", j.RunsOn)
 	out.Timeout = c.minutes(where+" timeout-minutes", j.TimeoutMinutes)
@@ -55,6 +53,21 @@ func (c *converter) job(w *Workflow, id string, outer scope, guard string) {
 		out.Steps = []*config.Step{placeholder("no step of this job could be converted")}
 	}
 	c.addSecrets(where, out, s.secrets)
+}
+
+// needs converts needs:, leaving out what GitHub would refuse too: an
+// unknown job, the job itself, a job listed twice.
+func (c *converter) needs(where string, w *Workflow, id string, needs []string) []string {
+	var out []string
+	for _, need := range needs {
+		name, ok := c.names[jobKey{w.File, need}]
+		if !ok || need == id || slices.Contains(out, name) {
+			c.add(Manual, where, need+" left out", "it is not another job of this workflow, or is listed twice", docOther)
+			continue
+		}
+		out = append(out, name)
+	}
+	return out
 }
 
 // jobExtras reports job settings heroci handles another way.

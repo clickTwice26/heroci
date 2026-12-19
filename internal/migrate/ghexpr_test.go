@@ -6,8 +6,8 @@ import (
 )
 
 func TestShellVars(t *testing.T) {
-	out, secrets, unknown := shellVars(`echo ${{ github.sha }} ${{matrix.go-version}} ${{ secrets.NPM_TOKEN }} ${{ inputs.level }} ${{ github.event.inputs.target }} ${{ env.HOME }} ${{ steps.v.outputs.x }} ${{ secrets.GITHUB_TOKEN }}`)
-	want := `echo ${HERO_SHA} ${HERO_MATRIX_GO_VERSION} ${NPM_TOKEN} ${HERO_INPUT_LEVEL} ${HERO_INPUT_TARGET} ${HOME} ${{ steps.v.outputs.x }} ${{ secrets.GITHUB_TOKEN }}`
+	out, secrets, unknown := shellVars(`echo ${{ github.sha }} ${{matrix.go-version}} ${{ secrets.NPM_TOKEN }} ${{ inputs.level }} ${{ github.event.inputs.dry-run }} ${{ env.HOME }} ${{ steps.v.outputs.x }} ${{ secrets.GITHUB_TOKEN }}`)
+	want := `echo ${HERO_SHA} ${HERO_MATRIX_GO_VERSION} ${NPM_TOKEN} ${HERO_INPUT_LEVEL} ${HERO_INPUT_DRY_RUN} ${HOME} ${{ steps.v.outputs.x }} ${{ secrets.GITHUB_TOKEN }}`
 	if out != want {
 		t.Errorf("got  %s\nwant %s", out, want)
 	}
@@ -28,6 +28,7 @@ func TestCondition(t *testing.T) {
 		{"always() && matrix.os == 'linux'", "always() && matrix.os == 'linux'"},
 		{"!(github.ref_name == 'dev') || inputs.full == 'true'", "!(branch == 'dev') || inputs.full == 'true'"},
 		{"github.event.inputs.level == 'full'", "inputs.level == 'full'"},
+		{"inputs.dry-run == 'true'", "inputs.dry_run == 'true'"},
 		{"'main' == github.ref_name", "'main' == branch"},
 	}
 	for _, tt := range tests {

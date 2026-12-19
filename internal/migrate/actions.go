@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/clickTwice26/heroci/internal/config"
+	"github.com/clickTwice26/heroci/internal/glob"
 )
 
 // action converts a uses: step. A few actions are so common, and have
@@ -97,7 +98,9 @@ func (c *converter) cache(where string, job *config.Job, s *Step) {
 	var key []string
 	for _, m := range hashFiles.FindAllStringSubmatch(s.With["key"], -1) {
 		for _, p := range strings.Split(m[1], ",") {
-			key = append(key, strings.Trim(strings.TrimSpace(p), `'"`))
+			if p = strings.Trim(strings.TrimSpace(p), `'"`); glob.Valid(p) == nil {
+				key = append(key, p)
+			}
 		}
 	}
 	paths := c.paths(where+" with.path", s.With["path"], "your home directory already persists on the server")
@@ -155,7 +158,7 @@ func (c *converter) paths(where, value, home string) []string {
 		case p == "":
 		case strings.HasPrefix(p, "~") || strings.HasPrefix(p, "$HOME"):
 			c.add(Mapped, where, p+" not kept", home, docActions)
-		case strings.HasPrefix(p, "/") || strings.HasPrefix(p, "!") || strings.ContainsAny(p, "*?[$"):
+		case strings.HasPrefix(p, "/") || strings.HasPrefix(p, "!") || strings.ContainsAny(p, "*?[$") || glob.Valid(p) != nil:
 			c.add(Manual, where, p+" not kept", fmt.Sprintf("heroci paths are files or folders in the repository, without patterns; %s", home), docActions)
 		default:
 			out = append(out, strings.TrimPrefix(p, "./"))

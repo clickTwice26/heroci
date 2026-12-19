@@ -1,0 +1,2 @@
+go test fuzz v1
+string("on:\n  workflow_dispatch:\n    inputs:\n     A:\n        options: 0\n        default: 1\njobs:\n 0:")

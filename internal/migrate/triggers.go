@@ -1,12 +1,14 @@
 package migrate
 
 import (
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
 	"strings"
 
 	"github.com/clickTwice26/heroci/internal/config"
+	"github.com/clickTwice26/heroci/internal/cron"
 )
 
 // triggers sets the file's on: from every workflow. With one workflow, or
@@ -55,8 +57,7 @@ func (c *converter) workflowTriggers(w *Workflow) config.Triggers {
 				c.add(Mapped, where+".types", "not kept", "heroci runs pull requests when they are opened or get new commits", docTriggers)
 			}
 		case "schedule":
-			t.Schedule = append(t.Schedule, ev.Crons...)
-			c.add(Converted, where, strings.Join(ev.Crons, ", "), "GitHub and heroci both read the times as UTC", "")
+			t.Schedule = append(t.Schedule, c.crons(where, ev.Crons)...)
 		case "workflow_dispatch":
 			t.Manual = c.manual(where, ev)
 		case "pull_request_target":
@@ -67,6 +68,20 @@ func (c *converter) workflowTriggers(w *Workflow) config.Triggers {
 		c.unknownKeys(where, ev.Keys, "branches", "branches-ignore", "tags", "tags-ignore", "paths", "paths-ignore", "types", "inputs")
 	}
 	return t
+}
+
+// crons keeps the schedules heroci can read. Both read them as UTC.
+func (c *converter) crons(where string, crons []string) []string {
+	var out []string
+	for _, expr := range crons {
+		if _, err := cron.Parse(expr); err != nil {
+			c.add(Manual, where, fmt.Sprintf("%q not converted", expr), err.Error(), docTriggers)
+			continue
+		}
+		out = append(out, expr)
+		c.add(Converted, where, expr, "GitHub and heroci both read the times as UTC", "")
+	}
+	return out
 }
 
 // pushFilter converts on.push. A push filter with tags but no branches
@@ -106,20 +121,47 @@ func (c *converter) manual(where string, ev *Event) *config.Manual {
 	m := &config.Manual{}
 	for _, name := range slices.Sorted(maps.Keys(ev.Inputs)) {
 		in := ev.Inputs[name]
+		if in == nil {
+			in = &Input{}
+		}
+		heroName := inputName(name)
+		if !envName.MatchString(heroName) {
+			c.add(Manual, where+".inputs."+name, "not converted", "heroci input names use letters, digits and '_', and do not start with a digit", docTriggers)
+			continue
+		}
+		if heroName != name {
+			c.add(Mapped, where+".inputs."+name, "renamed "+heroName, "heroci gives inputs to steps as $HERO_INPUT_<NAME>, so names cannot hold '-'", docTriggers)
+		}
 		out := &config.Input{Description: in.Description, Default: in.Default, Required: in.Required == "true", Options: in.Options}
 		switch in.Type {
 		case "boolean":
 			out.Options = []string{"true", "false"}
+			out.Default = strings.ToLower(out.Default)
 		case "environment":
 			c.add(Mapped, where+".inputs."+name, "a plain text input", "heroci has no environment inputs", docTriggers)
 		}
+		c.inputDefault(where+".inputs."+name, out)
 		if m.Inputs == nil {
 			m.Inputs = map[string]*config.Input{}
 		}
-		m.Inputs[name] = out
+		m.Inputs[heroName] = out
 	}
 	c.add(Converted, where, "on.manual, for `hero run --remote`", "", "")
 	return m
+}
+
+// inputDefault keeps an input's default within heroci's rules: it must
+// be one of the options, and a required input has none. On GitHub a
+// required input with a default always has a value, so the default wins.
+func (c *converter) inputDefault(where string, in *config.Input) {
+	if in.Default != "" && len(in.Options) > 0 && !slices.Contains(in.Options, in.Default) {
+		c.add(Manual, where+".default", "not converted", fmt.Sprintf("%q is not one of the options", in.Default), docTriggers)
+		in.Default = ""
+	}
+	if in.Required && in.Default != "" {
+		in.Required = false
+		c.add(Mapped, where+".required", "not kept", "the input has a default, so it always has a value", docTriggers)
+	}
 }
 
 // union merges the triggers of another workflow into t.

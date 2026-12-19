@@ -45,7 +45,7 @@ func shellVar(ref string) (name string, secret, ok bool) {
 		return name, false, true
 	}
 	if input, ok := strings.CutPrefix(ref, "github.event.inputs."); ok && isIdent(input) {
-		return pipeline.InputEnvName(input), false, true
+		return pipeline.InputEnvName(inputName(input)), false, true
 	}
 	prefix, rest, _ := strings.Cut(ref, ".")
 	if !isIdent(rest) {
@@ -55,7 +55,7 @@ func shellVar(ref string) (name string, secret, ok bool) {
 	case "matrix":
 		return pipeline.EnvName(rest), false, true
 	case "inputs":
-		return pipeline.InputEnvName(rest), false, true
+		return pipeline.InputEnvName(inputName(rest)), false, true
 	case "env":
 		return rest, false, true
 	case "secrets":
@@ -65,6 +65,10 @@ func shellVar(ref string) (name string, secret, ok bool) {
 	}
 	return "", false, false
 }
+
+// inputName is a workflow_dispatch input's heroci name: heroci input
+// names become environment variables, so "dry-run" becomes "dry_run".
+func inputName(name string) string { return strings.ReplaceAll(name, "-", "_") }
 
 var ident = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]*$`)
 
@@ -188,11 +192,14 @@ func contextName(name string) string {
 		return "sha"
 	}
 	prefix, rest, _ := strings.Cut(name, ".")
-	if (prefix == "matrix" || prefix == "inputs") && isIdent(rest) {
+	if prefix == "matrix" && isIdent(rest) {
 		return name
 	}
+	if prefix == "inputs" && isIdent(rest) {
+		return "inputs." + inputName(rest)
+	}
 	if input, ok := strings.CutPrefix(name, "github.event.inputs."); ok && isIdent(input) {
-		return "inputs." + input
+		return "inputs." + inputName(input)
 	}
 	return ""
 }

@@ -26,12 +26,13 @@ func Convert(workflows []*Workflow) (*Result, error) {
 		return nil, errors.New("no workflows to convert")
 	}
 	c := &converter{file: &config.File{Version: config.SupportedVersion, Jobs: map[string]*config.Job{}}}
-	c.names = jobNames(workflows)
+	c.names = c.jobNames(workflows)
 	c.single = len(workflows) == 1
 	guards := c.triggers(workflows)
 	for _, w := range workflows {
 		c.workflow(w, guards[w])
 	}
+	c.breakCycles()
 	out, err := config.Marshal(c.file)
 	if err != nil {
 		return nil, err
@@ -64,7 +65,8 @@ type jobKey struct{ file, id string }
 
 // jobNames gives each job its heroci name: its ID, or, when two
 // workflows use the same ID, the workflow file's name, a dash and the ID.
-func jobNames(workflows []*Workflow) map[jobKey]string {
+// Characters heroci does not allow in names become dashes.
+func (c *converter) jobNames(workflows []*Workflow) map[jobKey]string {
 	count := map[string]int{}
 	for _, w := range workflows {
 		for _, id := range w.JobOrder {
@@ -72,26 +74,72 @@ func jobNames(workflows []*Workflow) map[jobKey]string {
 		}
 	}
 	names := map[jobKey]string{}
+	used := map[string]bool{}
 	for _, w := range workflows {
 		for _, id := range w.JobOrder {
 			name := id
 			if count[id] > 1 {
-				name = fileStem(w.File) + "-" + id
+				name = strings.TrimSuffix(strings.TrimSuffix(w.File, ".yml"), ".yaml") + "-" + id
 			}
-			names[jobKey{w.File, id}] = strings.TrimLeft(name, "_-")
+			name = uniqueName(plainName(name), used)
+			if name != id {
+				c.add(Mapped, w.File+" jobs."+id, "renamed "+name, "heroci job names are unique in hero.yml and use letters, digits, '-' and '_'", "")
+			}
+			names[jobKey{w.File, id}] = name
 		}
 	}
 	return names
 }
 
-func fileStem(file string) string {
-	file = strings.TrimSuffix(strings.TrimSuffix(file, ".yml"), ".yaml")
-	return strings.Map(func(r rune) rune {
+// breakCycles removes needs that form a loop (a → b → a), which GitHub
+// refuses and in which no job could ever start.
+func (c *converter) breakCycles() {
+	const visiting, done = 1, 2
+	state := map[string]int{}
+	var visit func(name string)
+	visit = func(name string) {
+		state[name] = visiting
+		job := c.file.Jobs[name]
+		for _, need := range slices.Clone(job.Needs) {
+			switch state[need] {
+			case 0:
+				visit(need)
+			case visiting:
+				job.Needs = slices.DeleteFunc(job.Needs, func(n string) bool { return n == need })
+				c.add(Manual, "jobs."+name+" needs", need+" left out", "the jobs need each other in a loop", docOther)
+			}
+		}
+		state[name] = done
+	}
+	for _, name := range slices.Sorted(maps.Keys(c.file.Jobs)) {
+		if state[name] == 0 {
+			visit(name)
+		}
+	}
+}
+
+// plainName replaces what heroci names do not allow.
+func plainName(s string) string {
+	s = strings.Map(func(r rune) rune {
 		if r == '-' || r == '_' || ('a' <= r && r <= 'z') || ('A' <= r && r <= 'Z') || ('0' <= r && r <= '9') {
 			return r
 		}
 		return '-'
-	}, file)
+	}, s)
+	if s = strings.TrimLeft(s, "-_"); s == "" {
+		return "job"
+	}
+	return s
+}
+
+// uniqueName adds a number to name until no other job has it.
+func uniqueName(name string, used map[string]bool) string {
+	out := name
+	for i := 2; used[out]; i++ {
+		out = fmt.Sprintf("%s-%d", name, i)
+	}
+	used[out] = true
+	return out
 }
 
 // workflow converts the settings of one workflow and its jobs. guard is
