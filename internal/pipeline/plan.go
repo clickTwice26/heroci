@@ -43,7 +43,10 @@ type Job struct {
 	Container    string            `json:"container,omitempty"` // image the steps run in; "": on the host
 	Services     []Service         `json:"services,omitempty"`  // by name
 	Stage        int               `json:"stage"`               // 0 for jobs that need nothing; for display only
-	Steps        []Step            `json:"steps"`
+	// NeedOutputs are the outputs of the jobs this one needs, by job
+	// name, filled in by the runner when the job starts.
+	NeedOutputs map[string]map[string]string `json:"need_outputs,omitempty"`
+	Steps       []Step                       `json:"steps"`
 }
 
 // Cache is a set of paths kept between runs; see config.Cache.

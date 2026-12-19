@@ -58,11 +58,11 @@ func (a *Agent) execute(ctx context.Context, client *http.Client, url string, t 
 		log.Printf(t.Job.ID, "✗ cannot fetch the checkout: %v", err)
 		return agentapi.Result{Status: runner.Failed, Error: err.Error()}
 	}
-	status, err := runner.RunJob(ctx, &t.Job, runner.Options{
+	status, outputs, err := runner.RunJob(ctx, &t.Job, runner.Options{
 		Dir: dir, Env: a.Env, Info: t.Info, Event: t.Event, Log: log, Grace: a.Grace,
 		Secrets: t.Secrets, Inputs: t.Inputs, Engine: a.Engine,
 	})
-	r := agentapi.Result{Status: status}
+	r := agentapi.Result{Status: status, Outputs: outputs}
 	if err != nil {
 		r.Error = err.Error()
 	}

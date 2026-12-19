@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"maps"
 	"runtime"
 	"strings"
 	"time"
@@ -18,6 +19,8 @@ type JobResult struct {
 	Allowed  bool          `json:"allowed_failure,omitempty"` // failed, but allow_failure is set
 	Duration time.Duration `json:"duration"`
 	Error    string        `json:"error,omitempty"`
+	// Outputs are what the job's steps wrote to $HERO_OUTPUT.
+	Outputs map[string]string `json:"outputs,omitempty"`
 }
 
 // succeeded reports whether jobs that need this one may run by default.
@@ -53,6 +56,10 @@ func Run(ctx context.Context, plan *pipeline.Plan, opts Options) Result {
 
 	results := map[string]JobResult{}
 	started := map[string]bool{}
+	byID := map[string]*pipeline.Job{}
+	for _, job := range plan.Jobs {
+		byID[job.ID] = job
+	}
 	done := make(chan JobResult)
 	running := 0
 
@@ -64,6 +71,7 @@ func Run(ctx context.Context, plan *pipeline.Plan, opts Options) Result {
 			}
 			started[job.ID] = true
 			progressed = true
+			job.NeedOutputs = needOutputs(job, results, byID)
 
 			if result, decided := decideWithoutRunning(ctx, job, results, opts); decided {
 				results[job.ID] = result
@@ -126,7 +134,7 @@ func decideWithoutRunning(ctx context.Context, job *pipeline.Job, results map[st
 		before.failure = before.failure || (r.Status == Failed && !r.Allowed) || r.Status == Cancelled
 	}
 
-	run, err := shouldRun(job.If, before, exprVars(job, opts))
+	run, err := shouldRun(job.If, before, job, opts)
 	if err != nil {
 		opts.Log.Printf(job.ID, "✗ cannot evaluate if: %v", err)
 		return JobResult{ID: job.ID, Status: Failed, Error: err.Error()}, true
@@ -141,7 +149,7 @@ func decideWithoutRunning(ctx context.Context, job *pipeline.Job, results map[st
 func runAndTime(ctx context.Context, job *pipeline.Job, opts Options) JobResult {
 	opts.Log.Printf(job.ID, "job started")
 	start := time.Now()
-	status, err := runHereOrThere(ctx, job, opts)
+	status, outputs, err := runHereOrThere(ctx, job, opts)
 	saveArtifacts(job, status, opts)
 
 	result := JobResult{
@@ -149,6 +157,7 @@ func runAndTime(ctx context.Context, job *pipeline.Job, opts Options) JobResult 
 		Status:   status,
 		Allowed:  status == Failed && job.AllowFailure,
 		Duration: time.Since(start),
+		Outputs:  outputs,
 	}
 	if err != nil {
 		result.Error = err.Error()
@@ -159,14 +168,14 @@ func runAndTime(ctx context.Context, job *pipeline.Job, opts Options) JobResult 
 
 // runHereOrThere runs a job on this machine, or through opts.Remote when
 // this machine lacks a label of its runs_on.
-func runHereOrThere(ctx context.Context, job *pipeline.Job, opts Options) (Status, error) {
+func runHereOrThere(ctx context.Context, job *pipeline.Job, opts Options) (Status, map[string]string, error) {
 	if len(job.RunsOn) == 0 || opts.Labels == nil || HasLabels(opts.Labels, job.RunsOn) {
-		return runJob(ctx, job, opts)
+		return RunJob(ctx, job, opts)
 	}
 	if opts.Remote == nil {
 		err := errcode.New(errcode.NoRunner, "no machine has the labels %v (this one has %v)", job.RunsOn, opts.Labels)
 		opts.Log.Printf(job.ID, "✗ %v", err)
-		return Failed, err
+		return Failed, nil, err
 	}
 	return opts.Remote(ctx, job, opts)
 }
@@ -193,4 +202,24 @@ func saveArtifacts(job *pipeline.Job, status Status, opts Options) {
 	if len(info.Missing) > 0 {
 		opts.Log.Printf(job.ID, "! artifacts not found: %s", strings.Join(info.Missing, ", "))
 	}
+}
+
+// needOutputs gathers the outputs of the jobs job needs, by job name. The
+// variants of a matrix job share a name: when they write the same output,
+// the one later in the plan wins, as on GitHub, where it is undefined.
+// Every needed job has an entry, so its unwritten outputs read as empty.
+func needOutputs(job *pipeline.Job, results map[string]JobResult, byID map[string]*pipeline.Job) map[string]map[string]string {
+	var out map[string]map[string]string
+	for _, need := range job.Needs {
+		outputs := results[need].Outputs
+		if out == nil {
+			out = map[string]map[string]string{}
+		}
+		name := byID[need].Name
+		if out[name] == nil {
+			out[name] = map[string]string{}
+		}
+		maps.Copy(out[name], outputs)
+	}
+	return out
 }

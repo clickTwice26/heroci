@@ -267,14 +267,14 @@ func repoDir(base, repo string) string {
 
 // RemoteRunner runs a job on another machine (a hero agent).
 type RemoteRunner interface {
-	Run(ctx context.Context, run store.Run, job *pipeline.Job, opts runner.Options) (runner.Status, error)
+	Run(ctx context.Context, run store.Run, job *pipeline.Job, opts runner.Options) (runner.Status, map[string]string, error)
 }
 
-func (d Deps) remote(run store.Run) func(context.Context, *pipeline.Job, runner.Options) (runner.Status, error) {
+func (d Deps) remote(run store.Run) func(context.Context, *pipeline.Job, runner.Options) (runner.Status, map[string]string, error) {
 	if d.Agents == nil {
 		return nil
 	}
-	return func(ctx context.Context, job *pipeline.Job, opts runner.Options) (runner.Status, error) {
+	return func(ctx context.Context, job *pipeline.Job, opts runner.Options) (runner.Status, map[string]string, error) {
 		return d.Agents.Run(ctx, run, job, opts)
 	}
 }

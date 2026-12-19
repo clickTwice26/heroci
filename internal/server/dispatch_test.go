@@ -76,7 +76,7 @@ func TestDispatchToMatchingAgent(t *testing.T) {
 		}
 	}()
 
-	status, err := d.Run(context.Background(), store.Run{ID: 1, Repo: "acme/app"}, gpuJob(), remoteOpts(&log))
+	status, _, err := d.Run(context.Background(), store.Run{ID: 1, Repo: "acme/app"}, gpuJob(), remoteOpts(&log))
 	if status != runner.Success || err != nil {
 		t.Errorf("status %v, %v\n%s", status, err, log.String())
 	}
@@ -85,7 +85,7 @@ func TestDispatchToMatchingAgent(t *testing.T) {
 func TestDispatchWithoutMatchingAgent(t *testing.T) {
 	d := newDispatcher(withAgent(t, "box", "linux"))
 	var log bytes.Buffer
-	status, err := d.Run(context.Background(), store.Run{ID: 1}, gpuJob(), remoteOpts(&log))
+	status, _, err := d.Run(context.Background(), store.Run{ID: 1}, gpuJob(), remoteOpts(&log))
 	if code, _ := errcode.Of(err); status != runner.Failed || code != errcode.NoRunner {
 		t.Errorf("status %v, %v", status, err)
 	}
@@ -106,7 +106,7 @@ func TestDispatchNoticesLostAgent(t *testing.T) {
 		}
 	}()
 	var log bytes.Buffer
-	status, err := d.Run(context.Background(), store.Run{ID: 1}, gpuJob(), remoteOpts(&log))
+	status, _, err := d.Run(context.Background(), store.Run{ID: 1}, gpuJob(), remoteOpts(&log))
 	if status != runner.Failed || err == nil {
 		t.Errorf("status %v, %v", status, err)
 	}
@@ -118,7 +118,7 @@ func TestDispatchCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(50*time.Millisecond, cancel)
 	var log bytes.Buffer
-	if status, _ := d.Run(ctx, store.Run{ID: 1}, gpuJob(), remoteOpts(&log)); status != runner.Cancelled {
+	if status, _, _ := d.Run(ctx, store.Run{ID: 1}, gpuJob(), remoteOpts(&log)); status != runner.Cancelled {
 		t.Errorf("status %v", status)
 	}
 	if len(d.tasks) != 0 || len(d.queue) != 0 {

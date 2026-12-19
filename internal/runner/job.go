@@ -53,16 +53,32 @@ type Options struct {
 	Labels []string
 	// Remote runs a job whose runs_on this machine does not match on
 	// another machine (a hero agent). It writes the job's log to
-	// opts.Log and its artifact files into opts.Dir. Nil: such a job fails.
-	Remote func(ctx context.Context, job *pipeline.Job, opts Options) (Status, error)
+	// opts.Log and its artifact files into opts.Dir, and returns its
+	// outputs. Nil: such a job fails.
+	Remote func(ctx context.Context, job *pipeline.Job, opts Options) (Status, map[string]string, error)
 
 	containers *jobContainers // set by runJob for its own steps
+	outputs    *outputFile    // set by RunJob: $HERO_OUTPUT
 }
 
 // RunJob runs one job here, whatever its runs_on says. A hero agent uses
 // it for the jobs the server sends.
-func RunJob(ctx context.Context, job *pipeline.Job, opts Options) (Status, error) {
-	return runJob(ctx, job, opts)
+func RunJob(ctx context.Context, job *pipeline.Job, opts Options) (Status, map[string]string, error) {
+	out, err := newOutputFile()
+	if err != nil {
+		opts.Log.Printf(job.ID, "✗ %v", err)
+		return Failed, nil, err
+	}
+	opts.outputs = out
+	status, err := runJob(ctx, job, opts)
+	outputs, readErr := out.read()
+	if readErr != nil {
+		opts.Log.Printf(job.ID, "✗ outputs: %v", readErr)
+		if status == Success {
+			status, err = Failed, readErr
+		}
+	}
+	return status, outputs, err
 }
 
 // HasLabels reports whether a machine with labels can run a job that
@@ -102,7 +118,7 @@ func runJob(ctx context.Context, job *pipeline.Job, opts Options) (Status, error
 	for i := range job.Steps {
 		step := &job.Steps[i]
 		before := outcome{success: firstErr == nil, failure: firstErr != nil}
-		run, err := shouldRun(step.If, before, exprVars(job, opts))
+		run, err := shouldRun(step.If, before, job, opts)
 		if err != nil {
 			opts.Log.Printf(job.ID, "✗ %s: %v", step.Name, err)
 			return Failed, err
@@ -202,7 +218,7 @@ type outcome struct {
 
 // shouldRun evaluates an `if:` condition. Without one, a step or job runs
 // only when everything before it succeeded, like `if: success()`.
-func shouldRun(condition string, before outcome, vars map[string]string) (bool, error) {
+func shouldRun(condition string, before outcome, job *pipeline.Job, opts Options) (bool, error) {
 	if condition == "" {
 		return before.success, nil
 	}
@@ -210,8 +226,13 @@ func shouldRun(condition string, before outcome, vars map[string]string) (bool, 
 	if err != nil {
 		return false, err
 	}
+	var optional []string
+	for need := range job.NeedOutputs {
+		optional = append(optional, "needs."+need+".outputs.")
+	}
 	return e.Eval(expr.Env{
-		Vars: vars,
+		Vars:     exprVars(job, opts),
+		Optional: optional,
 		Funcs: map[string]func() bool{
 			"success": func() bool { return before.success },
 			"failure": func() bool { return before.failure },
@@ -234,6 +255,11 @@ func exprVars(job *pipeline.Job, opts Options) map[string]string {
 	}
 	for name, value := range opts.Inputs {
 		vars["inputs."+name] = value
+	}
+	for need, outputs := range job.NeedOutputs {
+		for name, value := range outputs {
+			vars["needs."+need+".outputs."+name] = value
+		}
 	}
 	return vars
 }
@@ -293,6 +319,14 @@ func stepEnv(job *pipeline.Job, step *pipeline.Step, opts Options) []string {
 		"HERO_JOB_ID":    job.ID,
 		"HERO_WORKSPACE": opts.Dir,
 	})
+	if opts.outputs != nil {
+		env["HERO_OUTPUT"] = opts.outputs.path
+	}
+	for need, outputs := range job.NeedOutputs {
+		for name, value := range outputs {
+			env[NeedOutputEnv(need, name)] = value
+		}
+	}
 	for name, value := range opts.Inputs {
 		env[pipeline.InputEnvName(name)] = value
 	}
@@ -308,4 +342,12 @@ func stepEnv(job *pipeline.Job, step *pipeline.Step, opts Options) []string {
 		list = append(list, key+"="+env[key])
 	}
 	return list
+}
+
+// NeedOutputEnv is the environment variable an output of a needed job is
+// given as: output "version" of job "build-image" is
+// HERO_NEEDS_BUILD_IMAGE_VERSION.
+func NeedOutputEnv(job, name string) string {
+	up := func(s string) string { return strings.ToUpper(strings.ReplaceAll(s, "-", "_")) }
+	return "HERO_NEEDS_" + up(job) + "_" + up(name)
 }
