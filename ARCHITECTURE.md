@@ -50,6 +50,7 @@ internal/agentapi   the server ↔ hero agent protocol (HTTPS with mutual TLS)
 internal/agent      hero agent: join, renew, claim jobs, run them, stream logs back
 internal/support    support bundles, every secret value masked
 internal/upgrade    signed-release checks, atomic binary swap, rollback of binary and database
+internal/migrate    GitHub Actions workflows → hero.yml, with a report of what needs a person
 contrib             files installed on servers (the systemd unit), embedded for hero connect
 test/chaos          kills a real hero serve with SIGKILL and checks recovery
 test/e2e            drives a real hero serve with the real CLI
@@ -65,7 +66,8 @@ cli ──▶ server ──▶ worker ──▶ runner ──▶ pipeline ──
  │        │          └──▶ workspace
  │        ├──▶ report ──▶ github, store
  │        ├──▶ inbox, github, systemd, rpc, secrets, doctor
- ├──▶ mcpserver ──▶ handbook, schema, rpc, pipeline, doctor
+ ├──▶ mcpserver ──▶ handbook, schema, rpc, pipeline, doctor, migrate
+ ├──▶ migrate ──▶ config, expr, pipeline
  ├──▶ backup, upgrade ──▶ store
  ├──▶ support ──▶ server, store, secrets
  └──▶ runner, pipeline, workspace, rpc

@@ -288,3 +288,32 @@ func TestParseTier(t *testing.T) {
 		t.Error("unknown tier accepted")
 	}
 }
+
+func TestConvertGitHubActions(t *testing.T) {
+	dir := t.TempDir()
+	wf := filepath.Join(dir, ".github", "workflows")
+	if err := os.MkdirAll(wf, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wf, "ci.yml"), []byte("on: push\njobs:\n  test:\n    steps:\n      - uses: actions/checkout@v4\n      - run: make test\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := connect(t, Options{Dir: dir})
+
+	out, errText := call(t, s, "convert_github_actions", map[string]any{})
+	if errText != "" || !strings.Contains(out["yaml"].(string), "make test") || !strings.Contains(out["summary"].(string), "0 need a person") {
+		t.Errorf("from the project: %v %s", out, errText)
+	}
+	out, errText = call(t, s, "convert_github_actions", map[string]any{
+		"workflows": []map[string]string{{"name": "x.yml", "content": "on: push\njobs:\n  a:\n    steps: [{uses: some/action@v1}]\n"}},
+	})
+	if errText != "" || !strings.Contains(out["summary"].(string), "1 need a person") {
+		t.Errorf("given content: %v %s", out, errText)
+	}
+	if _, errText := call(t, s, "convert_github_actions", map[string]any{"only": []string{"nope.yml"}}); !strings.Contains(errText, "HERO-E1401") {
+		t.Errorf("missing file: %q", errText)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "hero.yml")); err == nil {
+		t.Error("the tool wrote hero.yml")
+	}
+}

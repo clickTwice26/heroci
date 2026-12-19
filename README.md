@@ -13,7 +13,8 @@ and deploys it safely with automatic rollback. You control it from your laptop w
 > cache, artifacts, deploy approvals, job containers and services, and build agents
 > (mTLS, runs_on labels). M9 (every backend) is done: ssh, docker, compose, kubernetes,
 > helm, nomad and plugin deploys, and zero-downtime blue-green and canary rollouts through
-> Caddy, nginx, HAProxy or Traefik.
+> Caddy, nginx, HAProxy or Traefik. M10 (migration) has started: `hero migrate
+> github-actions` converts workflows into hero.yml, with a report of what needs a person.
 > Nothing here is ready for production yet. See [PLAN.md](PLAN.md) for the full design and roadmap.
 
 ## Why

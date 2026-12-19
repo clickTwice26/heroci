@@ -52,4 +52,19 @@ func (h *handlers) addPrompts(s *mcp.Server) {
 			Messages:    []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: text}}},
 		}, nil
 	})
+
+	s.AddPrompt(&mcp.Prompt{
+		Name:        "migrate_github_actions",
+		Description: "Move this repository from GitHub Actions to heroci.",
+	}, func(context.Context, *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
+		text := "Move this repository's CI from GitHub Actions to heroci. Use convert_github_actions to convert " +
+			".github/workflows, and read get_doc migrate. Write the yaml it returns to hero.yml, then work through " +
+			"every report item of kind manual: replace the failing TODO steps with commands, rewrite conditions " +
+			"that became if: false, and list the secrets I must add with hero secrets set. Check hero.yml with " +
+			"validate_config and plan_pipeline. Leave the GitHub workflows in place, and tell me what you could not finish."
+		return &mcp.GetPromptResult{
+			Description: "Migrate from GitHub Actions",
+			Messages:    []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: text}}},
+		}, nil
+	})
 }

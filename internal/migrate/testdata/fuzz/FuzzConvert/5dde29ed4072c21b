@@ -1,0 +1,2 @@
+go test fuzz v1
+string("jobs:\n 00:\n    steps: [{uses: ACtions/CAChe, with: {path: 0, key: hashFiles( )0}}] ")

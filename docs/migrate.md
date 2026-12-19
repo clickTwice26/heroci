@@ -1,0 +1,276 @@
+# Migrating from GitHub Actions
+
+`hero migrate github-actions` reads your workflows and writes a `hero.yml` that does the
+same work. It also prints a report of every part of every workflow:
+
+- **converted**: means the same in heroci;
+- **mapped**: works a bit differently in heroci, and the report says how;
+- **needs your attention**: a person has to finish it, and the report links to the
+  section of this page that explains how.
+
+Nothing is dropped without a line in the report. What cannot run safely is turned off
+(`if: false`), and a step that could not be converted becomes a step that fails with a
+message, so a gap never passes as a green run.
+
+## Convert your workflows
+
+At the root of your repository:
+
+```bash
+hero migrate github-actions --out -     # look first: hero.yml on stdout, the report on stderr
+hero migrate github-actions             # write hero.yml
+hero validate && hero plan              # check it, and see what would run
+hero run                                # run it on your computer
+```
+
+- `--workflow ci.yml` converts only some files (repeat it for more).
+- `--dir path` reads workflows from another folder.
+- `--force` replaces an existing `hero.yml`; without it, `hero migrate` never overwrites one.
+- `--json` prints the file and the report as JSON, for scripts and AI agents. The MCP tool
+  `convert_github_actions` does the same without writing anything.
+
+heroci reads a single `hero.yml`, so several workflows become one file:
+- `on:` holds the triggers of all of them;
+- jobs with the same ID in two workflows are renamed `<workflow>-<job>`, such as
+  `nightly-test`;
+- each job gets an `if:` that keeps it to its own workflow's events, such as
+  `event == 'schedule'` for the jobs of a nightly workflow.
+
+Leave the GitHub workflows in place until heroci has run your pipeline well for a while,
+then delete them (or turn them off in the repository's Actions settings).
+
+## Triggers
+
+| GitHub Actions | hero.yml |
+|---|---|
+| `push` with `branches` | `on.push.branches` |
+| `pull_request` with `branches` | `on.pull_request.branches` (the branch it merges into) |
+| `schedule` | `on.schedule`; both read the times as UTC |
+| `workflow_dispatch` with `inputs` | `on.manual.inputs`; start with `hero run --remote --input name=value` |
+| `push` with `tags` | `on.tag` |
+
+- `branches-ignore` and `paths-ignore` have no equivalent: heroci filters only by what to
+  include. List the branches or paths you want instead.
+- `paths` is written to hero.yml, but this version of heroci still runs for every change.
+- `on.tag` is read, but this version does not start runs for tags yet. A workflow that
+  only runs for tags (a release workflow) is converted with its jobs turned off
+  (`if: false`).
+- `pull_request` `types` are not kept: heroci runs a pull request when it is opened and
+  when it gets new commits.
+- `pull_request_target`, `workflow_run`, `release`, `repository_dispatch` and other events
+  have no trigger in heroci. Start such runs with `hero run --remote`.
+
+## Expressions
+
+`${{ }}` in `run:` scripts becomes a shell variable:
+
+| GitHub | heroci |
+|---|---|
+| `${{ github.sha }}` | `${HERO_SHA}` |
+| `${{ github.ref_name }}` | `${HERO_BRANCH}` |
+| `${{ github.event_name }}` | `${HERO_EVENT}` |
+| `${{ github.workspace }}` | `${HERO_WORKSPACE}` |
+| `${{ matrix.go-version }}` | `${HERO_MATRIX_GO_VERSION}` |
+| `${{ inputs.level }}` | `${HERO_INPUT_LEVEL}` |
+| `${{ secrets.NAME }}` | `${NAME}`, with `NAME` added to the job's `secrets:` |
+| `${{ env.NAME }}` | `${NAME}` |
+
+`$GITHUB_SHA`, `$GITHUB_REF_NAME`, `$GITHUB_WORKSPACE`, `$GITHUB_EVENT_NAME` and
+`$GITHUB_JOB` in scripts are renamed to their `HERO_` names.
+
+heroci does not expand anything in `env:`. A value with `${{ }}` in it becomes an `export`
+line at the top of each step, where the shell expands it:
+
+```yaml
+- run: |
+    export VERSION="v-${HERO_SHA}"
+    make release
+```
+
+`if:` is translated into heroci's [conditions](pipeline.md#conditions):
+`github.ref == 'refs/heads/main'` becomes `branch == 'main'`, `github.event_name` becomes
+`event` (with `workflow_dispatch` as `manual`), and `success()`, `failure()` and
+`always()` stay. heroci's conditions are deliberately small: they have no `contains()`,
+`startsWith()`, numbers or step results. A condition that cannot be translated turns the
+job or step off with `if: false`, since running it when GitHub would not (a release on
+every push) is worse than not running it. Rewrite it with the names heroci has, or move the
+check into the script:
+
+```yaml
+- run: |
+    case "$HERO_BRANCH" in release/*) ./publish.sh ;; esac
+```
+
+Any other `${{ }}` (such as `vars.*`, `github.token`, `steps.*` or `needs.*`) stays as it
+was. The shell rejects it, so the step fails until you replace it.
+
+## Actions
+
+| Action | hero.yml |
+|---|---|
+| `actions/checkout` | Removed: heroci checks out the commit before every job. |
+| `actions/setup-go`, `setup-node`, `setup-python`, `setup-java`, `setup-dotnet`, `ruby/setup-ruby` | `container:` with the matching image and version, such as `golang:1.27` or `golang:${HERO_MATRIX_GO}`. |
+| `actions/cache` | `cache:`, keyed by the files of `hashFiles(...)`. |
+| `actions/upload-artifact` | `artifacts:`, with `if: always()` as `when: always`. |
+
+- A setup action becomes a container because that is how heroci pins a tool's version.
+  If the server already has the tools, delete `container:` and the job runs on the server
+  directly. A second setup action in the same job cannot be a second image: install that
+  tool in the image, or pick an image that has both.
+- Cache and artifact paths are folders and files in the repository. Paths in your home
+  directory (`~/go/pkg/mod`, `~/.npm`) are dropped: on a heroci server, the home directory
+  is kept between runs anyway. Patterns such as `dist/*.tar.gz` are not accepted; list the
+  folder (`dist`) instead.
+- Checkout settings such as `fetch-depth` or `submodules` have no equivalent; run the git
+  commands you need in a step (`git submodule update --init`).
+- Any other action, local actions (`./.github/actions/...`) and reusable workflows are
+  replaced by a step that fails. Replace it with the commands the action runs: most actions
+  wrap a CLI you can call directly, such as `golangci-lint run` or `docker build`.
+  Support for running marketplace actions is planned.
+
+## Matrix, containers and services
+
+- `strategy.matrix` with lists of plain values becomes `matrix:`. `include`, `exclude` and
+  computed matrices (`fromJSON(...)`) are not supported yet; write the combinations as
+  separate jobs, or a matrix of the values you need.
+- `fail-fast` and `max-parallel` are not kept: every combination runs to the end, as many
+  at once as the server has workers.
+- `container:` keeps its image (and its `env:`, which goes to the job). Credentials, volumes
+  and other options are not supported.
+- `services:` keep their image, `env:` and ports. The `--health-cmd` of `options:` becomes
+  the service's `health:`; other docker options are dropped.
+- Steps on the host reach a service at `$HERO_SERVICE_<NAME>_HOST:$HERO_SERVICE_<NAME>_PORT`,
+  not at the host port GitHub published, such as `localhost:5432`. Update connection strings
+  that hard-code the port. Containers and services need docker or podman on the server or
+  agent; see [Containers and services](pipeline.md#containers-and-services).
+
+## Outputs and files between jobs
+
+heroci jobs have no `outputs:` yet, and steps do not read `$GITHUB_OUTPUT`, `$GITHUB_ENV`,
+`$GITHUB_PATH` or `$GITHUB_STEP_SUMMARY`.
+
+- Inside a job, steps share one checkout: write values to a file and read them in the next
+  step.
+- `actions/download-artifact` has no equivalent: a job does not receive another job's
+  artifacts. Build and use the files in the same job, or combine the jobs.
+
+## Environments and deploys
+
+A job with `environment:` usually deploys. In heroci, deploys are `deploy:` entries, not
+jobs: they lock the environment, check health and roll back on failure, and
+`approval: required` replaces required reviewers. Move the deploy commands into a `deploy:`
+entry with the `script` provider, or pick a provider that already does the work; see
+[Deploys](deploy.md).
+
+## Runners
+
+heroci runs a job on the server, or on an agent whose labels match its `runs_on`:
+
+| `runs-on` | `runs_on` |
+|---|---|
+| `ubuntu-latest`, `ubuntu-24.04`, ... | `[linux]` |
+| `macos-latest`, ... | `[darwin]` |
+| `windows-latest`, ... | `[windows]` (Windows agents are planned) |
+| `[self-hosted, linux, gpu]` | `[linux, gpu]` |
+
+The job runs with the tools installed on that machine, not on a GitHub image. Install what
+the job needs, or give it a `container:`. `runs-on: ${{ matrix.os }}` cannot pick a machine
+per combination: give each OS its own job. See [Build agents](build-agents.md).
+
+## Shells
+
+heroci runs each `run:` with `sh -e`; GitHub uses bash. On Debian and Ubuntu, `sh` is dash,
+which lacks bash features such as `[[ ]]`, arrays and `set -o pipefail`. So:
+
+- a step with `shell: bash` is wrapped in `bash -eo pipefail -c '...'`;
+- a step that uses bash-only syntax is wrapped in `bash -e -c '...'`;
+- other scripts stay as they are.
+
+The wrapped steps need bash on the machine or in the container. Other shells (`pwsh`,
+`python`) are not converted: call them from the script, such as `python3 script.py`.
+
+## Secrets
+
+Every secret a job uses is listed in its `secrets:`, and steps get it as an environment
+variable of the same name. Add each one to the server before the first run:
+
+```bash
+hero secrets set NPM_TOKEN
+```
+
+- `env: { NPM_TOKEN: ${{ secrets.NPM_TOKEN }} }` becomes `secrets: [NPM_TOKEN]`.
+- A secret used under another name (`TOKEN: ${{ secrets.NPM_TOKEN }}`) becomes
+  `export TOKEN="${NPM_TOKEN}"` at the top of the steps.
+- `secrets.GITHUB_TOKEN` and `github.token` have no equivalent. For the GitHub CLI, store a
+  token of your own as a secret.
+
+See [Secrets](secrets.md).
+
+## Other settings
+
+- `permissions:` is not needed: heroci talks to GitHub with its GitHub App.
+- `concurrency:` of a workflow becomes hero.yml's `concurrency:`, with `github.ref` as
+  `${branch}`. hero.yml has one group for the whole run, so job-level groups and the groups
+  of other workflows are not converted.
+- Job `name:` and `run-name:` are not kept: heroci shows jobs by their ID.
+- Keys the converter does not know are listed in the report, never dropped quietly.
+
+## Example
+
+This workflow:
+
+```yaml
+on:
+  push: { branches: [main] }
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: { go: ["1.26", "1.27"] }
+    services:
+      db:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: test }
+        options: --health-cmd pg_isready
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "${{ matrix.go }}" }
+      - run: go test ./...
+        env:
+          DATABASE_URL: postgres://postgres:test@localhost:5432/postgres
+```
+
+becomes:
+
+```yaml
+version: 1
+on:
+  push:
+    branches:
+      - main
+  pull_request: {}
+jobs:
+  test:
+    runs_on:
+      - linux
+    matrix:
+      go:
+        - "1.26"
+        - "1.27"
+    container: golang:${HERO_MATRIX_GO}
+    services:
+      db:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test
+        health: pg_isready
+    steps:
+      - run: go test ./...
+        env:
+          DATABASE_URL: postgres://postgres:test@localhost:5432/postgres
+```
+
+The report then points at the one thing left to do: steps in the container reach the
+database by its name, so `DATABASE_URL` should use the host `db` instead of `localhost`.

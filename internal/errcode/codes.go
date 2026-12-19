@@ -6,6 +6,7 @@ package errcode
 //	E1xxx  pipeline configuration (hero.yml)
 //	E12xx  expressions (if:)
 //	E13xx  run inputs
+//	E14xx  migrating from other CI systems
 //	E2xxx  running jobs and steps
 //	E3xxx  server: webhooks, state, workspaces
 //	E4xxx  talking to the server: connection, protocol, requests
@@ -23,6 +24,8 @@ const (
 	ExpressionSyntax Code = "HERO-E1201"
 	ExpressionEval   Code = "HERO-E1202"
 	InputInvalid     Code = "HERO-E1301"
+	MigrateInput     Code = "HERO-E1401"
+	MigrateOutput    Code = "HERO-E1402"
 
 	StepFailed      Code = "HERO-E2001"
 	StepTimeout     Code = "HERO-E2002"
@@ -78,6 +81,10 @@ var table = []Info{
 
 	{InputInvalid, "Invalid run input",
 		"A `--input name=value` does not match hero.yml's `on.manual.inputs`: the name is unknown, the value is not one of its `options`, or a `required` input is missing. `hero plan` lists the inputs."},
+	{MigrateInput, "No workflow to migrate",
+		"`hero migrate github-actions` found no workflow to convert, or could not read one. It reads `.github/workflows/*.yml` (and `.yaml`) under the current directory; use `--dir` for another folder and `--workflow` to pick files. A file that is not valid YAML must be fixed first: GitHub would refuse it too."},
+	{MigrateOutput, "hero.yml already exists",
+		"`hero migrate` does not overwrite a pipeline file. Look at the result first with `--out -`, write it elsewhere with `--out FILE`, or replace the file with `--force`."},
 	{StepFailed, "A step failed",
 		"The step's command exited with a non-zero status. Read the step's log output above the error."},
 	{StepTimeout, "A step timed out",

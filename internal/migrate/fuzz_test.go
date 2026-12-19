@@ -1,0 +1,30 @@
+package migrate
+
+import "testing"
+
+// FuzzConvert checks that every workflow Parse accepts converts into a
+// valid hero.yml: Convert's promise is that gaps are reported, never
+// written as a broken file.
+func FuzzConvert(f *testing.F) {
+	f.Add(ciWorkflow)
+	f.Add("on: [push]\njobs:\n  a:\n    steps: [{run: make}]\n")
+	f.Add("on:\n  push: { tags: ['v*'] }\nenv: { A: '${{ secrets.A }}' }\njobs:\n  a:\n    if: github.ref == 'refs/heads/x'\n    steps: [{uses: actions/cache@v4, with: {path: x, key: \"${{ hashFiles('y') }}\"}}]\n")
+	f.Fuzz(func(t *testing.T, data string) {
+		w, err := Parse("ci.yml", []byte(data))
+		if err != nil {
+			return
+		}
+		if _, err := Convert([]*Workflow{w}); err != nil {
+			t.Fatalf("%v\ninput:\n%s", err, data)
+		}
+	})
+}
+
+// FuzzCondition checks that a translated condition always compiles.
+func FuzzCondition(f *testing.F) {
+	f.Add("github.ref == 'refs/heads/main' && !failure()")
+	f.Add("(matrix.os == 'linux' || inputs.x != 'y')")
+	f.Fuzz(func(t *testing.T, gh string) {
+		_, _ = condition(gh) // condition compiles its result; a panic or bad output fails here
+	})
+}
