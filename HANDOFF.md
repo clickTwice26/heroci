@@ -22,7 +22,7 @@ Repo: https://github.com/clickTwice26/heroci, owner's checkout `/home/dark/Deskt
 
 - `main` holds the merge of M11 part 1 (`on.after`) and this handoff. The working tree is
   clean. There are no open PRs, no tags and no releases.
-- **M0–M10 are merged.** M10: part 1 is PR #16 (`hero migrate github-actions`), part 2 the
+- **M0–M10 and M11 part 1 are merged.** M10: part 1 is PR #16 (`hero migrate github-actions`), part 2 the
   PR after this file's last change (shadow mode, `hero compare`).
 - **M10 ends with v1.0.0, which cannot be tagged yet**: releases wait for the signing key
   (below). Everything else for v1.0.0 is in place.
