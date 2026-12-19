@@ -81,6 +81,10 @@ func (c *converter) uses(where string, job *config.Job, s *Step, outer scope) []
 		how += "; it runs the commit " + ref.Version + " names when the job runs: pin it to a commit SHA to run the same code every time"
 	}
 	c.add(Converted, where, "uses: "+s.Uses, how, docActions)
+	if job.Container != nil && ref.Image == "" {
+		c.add(Mapped, where+" container", "runs in "+job.Container.Image,
+			"the action runs in the job's container: a Node action needs node in that image (GitHub's runners have it)", docActions)
+	}
 	return secrets
 }
 

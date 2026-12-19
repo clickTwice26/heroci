@@ -61,6 +61,9 @@ jobs:
 	item(t, r, Manual, "ci.yml jobs.build steps[0] with.flavor")
 	item(t, r, Manual, "ci.yml jobs.build steps[3] id")
 
+	r = convert(t, "ci.yml", "on: push\njobs:\n  a:\n    steps:\n      - uses: actions/setup-go@v5\n        with: {go-version: '1.26'}\n      - uses: acme/x@v1\n")
+	item(t, r, Mapped, "ci.yml jobs.a steps[1] container")
+
 	data, err := yaml.Marshal(r.File)
 	if err != nil {
 		t.Fatal(err)
