@@ -58,8 +58,8 @@ func (c *converter) services(where string, services map[string]*Container, job *
 		}
 		job.Services[name] = out
 		env := "HERO_SERVICE_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
-		c.add(Mapped, at, "service "+svc.Image,
-			containerWhy+". Steps on the host reach it at $"+env+"_HOST:$"+env+"_PORT, not at the port GitHub published", docMatrix)
+		c.add(Mapped, at, "service "+svc.Image, containerWhy+". Steps in a container reach it as "+name+
+			"; steps on the host at $"+env+"_HOST:$"+env+"_PORT, not at the port GitHub published", docMatrix)
 	}
 }
 
