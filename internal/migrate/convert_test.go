@@ -91,7 +91,7 @@ jobs:
 	if s := test.Steps[0]; s.Name != "Test" || !s.AllowFailure || s.Run != "export VERSION=\"v-${HERO_SHA}\"\ngo test ./..." {
 		t.Errorf("step 0 = %+v", s)
 	}
-	if s := test.Steps[1]; s.If != "branch == 'main'" {
+	if s := test.Steps[1]; s.If != "branch == 'main'" || !strings.Contains(s.Run, `built $HERO_SHA`) {
 		t.Errorf("step 1 = %+v", s)
 	}
 	release := f.Jobs["release"]
@@ -141,6 +141,28 @@ jobs:
 		"ci.yml jobs.build steps[2] run", "ci.yml jobs.build steps[3] shell", "ci.yml jobs.reuse uses",
 	} {
 		item(t, r, Manual, where)
+	}
+	if it := item(t, r, Manual, "ci.yml jobs.build steps[1] run"); !strings.Contains(it.What, "GITHUB_OUTPUT") {
+		t.Errorf("outputs item = %+v", it)
+	}
+}
+
+func TestConvertWrapsBashScripts(t *testing.T) {
+	r := convert(t, "ci.yml", `on: push
+jobs:
+  a:
+    steps:
+      - run: "[[ -n $X ]] && echo it's set"
+      - run: set -o pipefail; make | tee log
+        shell: bash
+      - run: echo plain
+`)
+	steps := r.File.Jobs["a"].Steps
+	if steps[0].Run != `bash -e -c '[[ -n $X ]] && echo it'\''s set'` {
+		t.Errorf("step 0: %s", steps[0].Run)
+	}
+	if !strings.HasPrefix(steps[1].Run, "bash -eo pipefail -c ") || steps[2].Run != "echo plain" {
+		t.Errorf("steps: %q %q", steps[1].Run, steps[2].Run)
 	}
 }
 
