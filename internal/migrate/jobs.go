@@ -37,6 +37,9 @@ func (c *converter) job(w *Workflow, id string, outer scope, guard string) {
 
 	s := outer.inner(c.env(where+" env", j.Env))
 	out.Env = s.vars
+	c.strategy(where, j.Strategy, out)
+	c.container(where, j.Container, out)
+	c.services(where, j.Services, out)
 	if j.Name != "" && j.Name != id {
 		c.add(Mapped, where+" name", "not kept", "heroci shows jobs by their ID, "+name, "")
 	}
@@ -67,11 +70,6 @@ func (c *converter) jobExtras(where string, j *Job) {
 	}
 	if slices.Contains(j.Keys, "permissions") {
 		c.add(Mapped, where+" permissions", "not needed", "heroci talks to GitHub with its GitHub App's permissions", "")
-	}
-	for _, key := range []string{"strategy", "container", "services"} {
-		if slices.Contains(j.Keys, key) {
-			c.add(Manual, where+" "+key, "not converted yet", "", docMatrix)
-		}
 	}
 }
 

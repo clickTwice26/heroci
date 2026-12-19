@@ -179,3 +179,50 @@ func TestConvertOutputIsValid(t *testing.T) {
 		t.Fatalf("%v\n%s", err, r.YAML)
 	}
 }
+
+func TestConvertMatrixContainerAndServices(t *testing.T) {
+	r := convert(t, "ci.yml", `on: push
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ["1.26", "1.27"]
+        os: [linux]
+        include: [{go: "1.25", os: linux}]
+    container:
+      image: golang:${{ matrix.go }}
+      env: { CGO_ENABLED: "0" }
+      options: --cpus 2
+    services:
+      db:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: test }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+    steps:
+      - run: go test ./...
+`)
+	job := r.File.Jobs["test"]
+	if !slices.Equal(job.Matrix["go"], []string{"1.26", "1.27"}) || len(job.Matrix) != 2 {
+		t.Errorf("matrix = %v", job.Matrix)
+	}
+	if job.Container == nil || job.Container.Image != "golang:${HERO_MATRIX_GO}" || job.Env["CGO_ENABLED"] != "0" {
+		t.Errorf("container %+v, env %v", job.Container, job.Env)
+	}
+	db := job.Services["db"]
+	if db == nil || !slices.Equal(db.Ports, []int{5432}) || db.Health != "pg_isready -U postgres" || db.Env["POSTGRES_PASSWORD"] != "test" {
+		t.Errorf("db = %+v", db)
+	}
+	item(t, r, Manual, "ci.yml jobs.test strategy.matrix.include")
+	item(t, r, Manual, "ci.yml jobs.test container.options")
+	item(t, r, Mapped, "ci.yml jobs.test strategy.fail-fast")
+	if it := item(t, r, Mapped, "ci.yml jobs.test services.db"); !strings.Contains(it.Why, "$HERO_SERVICE_DB_HOST") {
+		t.Errorf("db item = %+v", it)
+	}
+	if it := item(t, r, Mapped, "ci.yml jobs.test services.db.options"); it.What != "not kept: --health-interval 10s" {
+		t.Errorf("options item = %+v", it)
+	}
+}
