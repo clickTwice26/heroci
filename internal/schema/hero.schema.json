@@ -106,7 +106,7 @@
       "additionalProperties": false,
       "properties": {
         "branches": { "type": "array", "items": { "type": "string" }, "description": "Branch name globs, such as main or release/*. Empty: any branch." },
-        "paths": { "type": "array", "items": { "type": "string" }, "description": "Reserved: changed-path filters, not used yet." }
+        "paths": { "type": "array", "items": { "type": "string" }, "description": "Run only when a changed file matches: patterns such as src/**, read in order; a pattern starting with ! leaves files out again." }
       }
     },
     "job": {

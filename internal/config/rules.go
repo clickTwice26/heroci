@@ -221,6 +221,22 @@ func (c *checker) checkSchedules(schedules []string) {
 	}
 }
 
+// checkTriggerPaths checks on.push.paths and on.pull_request.paths: file
+// patterns, each of which may start with "!" to leave files out again.
+func (c *checker) checkTriggerPaths(path []string, filter *BranchFilter) {
+	if filter == nil {
+		return
+	}
+	for i, p := range filter.Paths {
+		pattern, negated := strings.CutPrefix(p, "!")
+		if err := glob.Valid(pattern); err != nil {
+			c.add(errcode.ConfigInvalid, at(path, fmt.Sprintf("[%d]", i)), "%v", err)
+		} else if negated && i == 0 {
+			c.add(errcode.ConfigInvalid, at(path, "[0]"), "%q leaves files out, but nothing is selected before it: start with a pattern such as \"**\"", p)
+		}
+	}
+}
+
 func (c *checker) checkCaches(path []string, caches []*Cache) {
 	for i, cache := range caches {
 		p := at(path, fmt.Sprintf("[%d]", i))
