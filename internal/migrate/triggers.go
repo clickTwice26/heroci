@@ -200,6 +200,11 @@ func (c *converter) guard(file string, t, all config.Triggers) string {
 		parts = append(parts, "event == 'manual'")
 	}
 	if len(parts) == 0 {
+		why := "it has no trigger heroci runs"
+		if len(t.Tag) > 0 {
+			why = "it only runs for tags, and this heroci version does not start runs for tags yet"
+		}
+		c.add(Manual, file, "jobs disabled with if: false", why, docTriggers)
 		return "false"
 	}
 	return strings.Join(parts, " || ")

@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -80,4 +81,22 @@ func TestConvertReportsBranchPatternsItCannotGuard(t *testing.T) {
 		t.Errorf("a: if = %q", got)
 	}
 	item(t, r, Manual, "a.yml on.push")
+}
+
+func TestConvertDisablesTagOnlyWorkflows(t *testing.T) {
+	r := convert(t,
+		"ci.yml", "on: [push]\njobs:\n  test:\n    steps: [{run: make}]\n",
+		"release.yml", "on:\n  push: { tags: ['v*'] }\njobs:\n  release:\n    runs-on: ${{ matrix.os }}\n    steps: [{run: make release}]\n")
+	if got := r.File.Jobs["release"].If; got != "false" {
+		t.Errorf("release: if = %q", got)
+	}
+	if r.File.Jobs["release"].RunsOn != nil {
+		t.Errorf("runs_on = %v", r.File.Jobs["release"].RunsOn)
+	}
+	if it := item(t, r, Manual, "release.yml"); !strings.Contains(it.Why, "tags") {
+		t.Errorf("item = %+v", it)
+	}
+	if it := item(t, r, Manual, "release.yml jobs.release runs-on"); !strings.Contains(it.Why, "matrix") {
+		t.Errorf("runs-on item = %+v", it)
+	}
 }

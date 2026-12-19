@@ -128,11 +128,16 @@ func (c *converter) runsOn(where string, r RunsOn) []string {
 	for _, l := range r.Labels {
 		label, ok := runnerLabel(l)
 		switch {
+		case strings.Contains(l, "${{"):
+			c.add(Manual, where, "label "+l+" not converted", "heroci picks machines by fixed labels, not matrix values; give each OS its own job", docRunners)
 		case !ok:
 			c.add(Manual, where, "label "+l+" not converted", "heroci labels may only use letters, digits, '-' and '_'", docRunners)
 		case label != "":
 			labels = appendNew(labels, label)
 		}
+	}
+	if len(labels) == 0 {
+		return nil
 	}
 	c.add(Mapped, where, "runs_on: ["+strings.Join(labels, ", ")+"]",
 		"the job runs on the server or an agent with these labels, with the tools installed there, not on a GitHub image", docRunners)
@@ -155,8 +160,6 @@ func runnerLabel(l string) (string, bool) {
 		return "arm64", true
 	case lower == "self-hosted":
 		return "", true
-	case strings.Contains(l, "${{"):
-		return "", false
 	}
 	return l, labelName.MatchString(l)
 }
