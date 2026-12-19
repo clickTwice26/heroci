@@ -1,0 +1,154 @@
+package migrate
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/clickTwice26/heroci/internal/config"
+)
+
+// convert parses and converts workflows given as name, content pairs.
+func convert(t *testing.T, files ...string) *Result {
+	t.Helper()
+	var workflows []*Workflow
+	for i := 0; i+1 < len(files); i += 2 {
+		w, err := Parse(files[i], []byte(files[i+1]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		workflows = append(workflows, w)
+	}
+	res, err := Convert(workflows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+// item finds the report item about where, or fails.
+func item(t *testing.T, r *Result, kind Kind, where string) Item {
+	t.Helper()
+	for _, it := range r.Report.Items {
+		if it.Kind == kind && it.Where == where {
+			return it
+		}
+	}
+	t.Fatalf("no %s item at %q in:\n%s", kind, where, reportText(r))
+	return Item{}
+}
+
+func reportText(r *Result) string {
+	var b strings.Builder
+	_ = r.Report.WriteText(&b)
+	return b.String()
+}
+
+func TestConvertSimpleWorkflow(t *testing.T) {
+	r := convert(t, "ci.yml", `name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      full: { type: boolean, default: false }
+env: { GOFLAGS: -mod=readonly }
+concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+      VERSION: v-${{ github.sha }}
+    steps:
+      - name: Test
+        run: go test ./...
+        continue-on-error: true
+      - run: echo "built $GITHUB_SHA"
+        if: github.ref == 'refs/heads/main'
+  release:
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/')
+    steps:
+      - run: ./release.sh
+`)
+	f := r.File
+	if f.On.Push == nil || !slices.Equal(f.On.Push.Branches, []string{"main"}) || f.On.PullRequest == nil {
+		t.Errorf("on = %+v", f.On)
+	}
+	if in := f.On.Manual.Inputs["full"]; in == nil || !slices.Equal(in.Options, []string{"true", "false"}) || in.Default != "false" {
+		t.Errorf("input = %+v", in)
+	}
+	if f.Env["GOFLAGS"] != "-mod=readonly" || f.Concurrency == nil || f.Concurrency.Group != "ci-${branch}" || !f.Concurrency.CancelInProgress {
+		t.Errorf("env %v, concurrency %+v", f.Env, f.Concurrency)
+	}
+	test := f.Jobs["test"]
+	if !slices.Equal(test.Secrets, []string{"NPM_TOKEN"}) {
+		t.Errorf("test = %+v", test)
+	}
+	if s := test.Steps[0]; s.Name != "Test" || s.Run != "export VERSION=\"v-${HERO_SHA}\"\ngo test ./..." {
+		t.Errorf("step 0 = %+v", s)
+	}
+	if s := test.Steps[1]; s.If != "branch == 'main'" {
+		t.Errorf("step 1 = %+v", s)
+	}
+	release := f.Jobs["release"]
+	if release.If != "false" || !slices.Equal(release.Needs, []string{"test"}) {
+		t.Errorf("release = %+v", release)
+	}
+	if it := item(t, r, Manual, "ci.yml jobs.release if"); !strings.Contains(it.Why, "startsWith") || it.Doc != docExpressions {
+		t.Errorf("release item = %+v", it)
+	}
+	item(t, r, Mapped, "ci.yml jobs.test env.NPM_TOKEN")
+	item(t, r, Converted, "ci.yml on.push")
+	if !strings.Contains(string(r.YAML), "on:\n") {
+		t.Errorf("YAML:\n%s", r.YAML)
+	}
+}
+
+func TestConvertKeepsGapsVisible(t *testing.T) {
+	r := convert(t, "ci.yml", `on: [push]
+jobs:
+  build:
+    runs-on: [self-hosted, gpu]
+    outputs: { v: "${{ steps.v.outputs.v }}" }
+    environment: production
+    steps:
+      - uses: some/action@v1
+      - id: v
+        run: echo "v=1" >> "$GITHUB_OUTPUT"
+      - run: echo ${{ runner.os }}
+      - shell: pwsh
+        run: Write-Host hi
+  reuse:
+    uses: org/repo/.github/workflows/x.yml@main
+`)
+	build := r.File.Jobs["build"]
+	if s := build.Steps[0]; !strings.HasPrefix(s.Name, "TODO") || !strings.Contains(s.Run, "exit 1") {
+		t.Errorf("action placeholder = %+v", s)
+	}
+	if s := r.File.Jobs["reuse"].Steps[0]; !strings.Contains(s.Name, "org/repo") {
+		t.Errorf("reusable placeholder = %+v", s)
+	}
+	for _, where := range []string{
+		"ci.yml jobs.build steps[0]",
+		"ci.yml jobs.build steps[2] run", "ci.yml jobs.build steps[3] shell", "ci.yml jobs.reuse uses",
+	} {
+		item(t, r, Manual, where)
+	}
+}
+
+func TestConvertReportsUnknownKeys(t *testing.T) {
+	r := convert(t, "ci.yml", "on: push\nfuture-key: 1\njobs:\n  a:\n    new-thing: x\n    steps:\n      - run: make\n        sparkle: true\n")
+	for _, where := range []string{"ci.yml future-key", "ci.yml jobs.a new-thing", "ci.yml jobs.a steps[0] sparkle"} {
+		item(t, r, Manual, where)
+	}
+}
+
+func TestConvertOutputIsValid(t *testing.T) {
+	r := convert(t, "ci.yml", ciWorkflow)
+	if _, err := config.Parse(r.YAML); err != nil {
+		t.Fatalf("%v\n%s", err, r.YAML)
+	}
+}
