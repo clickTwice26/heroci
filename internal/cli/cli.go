@@ -80,6 +80,7 @@ func (a *App) commands() []command {
 		{"version", "", "Print the hero version", runVersion},
 		{"explain", "[code]", "Explain an error code, or list all codes", runExplain},
 		{"mcp", "", "Serve AI agents over MCP on stdin/stdout: docs, config checks and, with --server, runs", runMCP},
+		{"compare", "", "Show heroci's results next to GitHub Actions' on the same commits (for shadow mode)", runCompare},
 		{"migrate", "github-actions", "Convert GitHub Actions workflows into hero.yml, with a report of what needs a person", runMigrate},
 		{"schema", "[hero|server]", "Print the JSON Schema of hero.yml or server.yml", runSchema},
 		{"docs", "", "Open the documentation in a browser (works offline); --print and --search for the terminal", runDocs},
