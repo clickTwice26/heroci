@@ -56,6 +56,7 @@ func New(opts Options) *mcp.Server {
 	h := &handlers{opts: opts}
 	h.addDocsTools(s)
 	h.addConfigTools(s)
+	h.addMigrateTools(s)
 	h.addResources(s)
 	h.addPrompts(s)
 	if opts.Connect != nil {

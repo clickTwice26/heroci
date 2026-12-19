@@ -43,7 +43,7 @@ key may do on the server, the agent may ask for, limited by the tier below.
 
 | `--tier` | Tools |
 |---|---|
-| `read` (default) | `search_docs`, `get_doc`, `explain_error`, `get_schema`, `validate_config`, `plan_pipeline`; with a server: `list_runs`, `get_run`, `get_logs`, `list_deploys`, `list_environments`, `list_secret_names`, `list_artifacts`, `list_approvals`, `server_doctor` |
+| `read` (default) | `search_docs`, `get_doc`, `explain_error`, `get_schema`, `validate_config`, `plan_pipeline`, `convert_github_actions` (a preview: it writes nothing); with a server: `list_runs`, `get_run`, `get_logs`, `list_deploys`, `list_environments`, `list_secret_names`, `list_artifacts`, `list_approvals`, `server_doctor` |
 | `operate` | + `trigger_run`, `rerun`, `cancel_run` |
 | `production` | + `freeze_environment`, `unfreeze_environment` |
 
@@ -68,7 +68,7 @@ agent reads the failing lines, not the whole log. Errors come back with their co
 **Resources:** every docs page (`heroci://docs/<page>`) and both JSON Schemas
 (`heroci://schema/hero`, `heroci://schema/server`).
 
-**Prompts:** `debug_run` — "find out why run N failed and propose a fix".
+**Prompts:** `debug_run` — "find out why run N failed and propose a fix"; `migrate_github_actions` — "move this repository from GitHub Actions to heroci" (see [Migrating from GitHub Actions](migrate.md)).
 
 ## Without MCP
 
