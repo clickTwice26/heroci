@@ -36,8 +36,45 @@ heroci reads a single `hero.yml`, so several workflows become one file:
 - each job gets an `if:` that keeps it to its own workflow's events, such as
   `event == 'schedule'` for the jobs of a nightly workflow.
 
-Leave the GitHub workflows in place until heroci has run your pipeline well for a while,
-then delete them (or turn them off in the repository's Actions settings).
+Leave the GitHub workflows in place, and run heroci next to them in shadow mode (below)
+until you trust it.
+
+## Shadow mode
+
+In shadow mode, heroci runs your pipeline on every push and pull request, next to GitHub
+Actions, but **never deploys and never reports to GitHub**: its checks cannot block a pull
+request or confuse anyone. Turn it on for the repository in `server.yml`:
+
+```yaml
+repos:
+  acme/app:
+    clone_url: https://github.com/acme/app.git
+    webhook_secret_file: /etc/hero/acme-app.secret
+    shadow: true
+```
+
+`hero serve` reads `server.yml` when it starts: `sudo systemctl restart hero`. Then compare the two on the same commits:
+
+```bash
+hero compare               # the last 10 commits; --limit 50 for more, --json for scripts
+```
+
+```
+COMMIT   REF   HEROCI       TOOK   GITHUB ACTIONS   TOOK   SAME
+3f2a9c1  main  #41 success  48s    success          3m10s  yes
+9b81d0e  dev   #40 failed   52s    success          3m2s   NO
+...
+1 commit(s) agree, 1 differ. Look at a run with `hero logs <run>`.
+```
+
+- Each commit shows heroci's newest run of it, and every GitHub Actions job on it, which
+  heroci reads as check runs through the `github` section of `server.yml`.
+- A commit where the two disagree is usually a gap in the conversion: `hero logs <run>`
+  shows what failed. AI agents can use the `compare_with_github_actions` MCP tool.
+- When they have agreed long enough: remove `shadow: true` and restart `hero serve`, so
+  heroci deploys and reports to GitHub; then delete the GitHub workflows, or turn them off
+  in the repository's Actions settings. If branch protection requires GitHub Actions' checks,
+  require heroci's instead.
 
 ## Triggers
 
