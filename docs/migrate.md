@@ -148,8 +148,8 @@ check into the script:
     case "$HERO_BRANCH" in release/*) ./publish.sh ;; esac
 ```
 
-Any other `${{ }}` (such as `vars.*`, `github.token` or `steps.*`) stays as it
-was. The shell rejects it, so the step fails until you replace it.
+`${{ steps.<id>.outputs.<name> }}` becomes `${HERO_STEPS_<ID>_<NAME>}`. Any other
+`${{ }}` (such as `vars.*` or `github.token`) stays as it was. The shell rejects it, so the step fails until you replace it.
 
 ## Actions
 
@@ -159,6 +159,7 @@ was. The shell rejects it, so the step fails until you replace it.
 | `actions/setup-go`, `setup-node`, `setup-python`, `setup-java`, `setup-dotnet`, `ruby/setup-ruby` | `container:` with the matching image and version, such as `golang:1.27` or `golang:${HERO_MATRIX_GO}`. |
 | `actions/cache` | `cache:`, keyed by the files of `hashFiles(...)`. |
 | `actions/upload-artifact` | `artifacts:`, with `if: always()` as `when: always`. |
+| Any other action | Kept as a `uses:` step, which heroci runs. |
 
 - A setup action becomes a container because that is how heroci pins a tool's version.
   If the server already has the tools, delete `container:` and the job runs on the server
@@ -170,10 +171,18 @@ was. The shell rejects it, so the step fails until you replace it.
   folder (`dist`) instead.
 - Checkout settings such as `fetch-depth` or `submodules` have no equivalent; run the git
   commands you need in a step (`git submodule update --init`).
-- Any other action, local actions (`./.github/actions/...`) and reusable workflows are
-  replaced by a step that fails. Replace it with the commands the action runs: most actions
-  wrap a CLI you can call directly, such as `golangci-lint run` or `docker build`.
-  Support for running marketplace actions is planned.
+- Any other action, and local actions (`./.github/actions/...`), stay `uses:` steps:
+  heroci runs composite, Node and Docker actions ([Actions](pipeline.md#actions)).
+  - `with:` and `env:` keep their `${{ }}`, which heroci evaluates as GitHub does. Values
+    heroci does not have (`vars.*`, `hashFiles()`, `github.event.*`) are reported.
+  - The secrets they use join the job's `secrets:`. A secret the workflow or job puts in
+    `env:` is given to the action in its `env:`, since actions do not get the job's secrets.
+  - An input set to `${{ secrets.GITHUB_TOKEN }}` or `${{ github.token }}` is left out,
+    so the action uses its default: heroci has no token made for each run.
+  - An action not pinned to a commit SHA is converted with a reminder to pin it.
+  - In a job with `container:` (from a setup action), actions run in that image: a Node
+    action needs `node` there.
+- `actions/download-artifact` and reusable workflows are replaced by a step that fails.
 
 ## Matrix, containers and services
 
@@ -196,12 +205,15 @@ was. The shell rejects it, so the step fails until you replace it.
 A heroci job's outputs are what its steps write to `$HERO_OUTPUT` (`$GITHUB_OUTPUT` is
 renamed), in the same format; see [Outputs](pipeline.md#outputs).
 
-- A job output that is a step's output of the same name, `v: ${{ steps.x.outputs.v }}`,
-  needs nothing more. One with another name is reported: write it under that name.
+- A job output that is a `run:` step's output of the same name, `v: ${{ steps.x.outputs.v }}`,
+  needs nothing more. Any other step output, an action's for example, is copied to
+  `$HERO_OUTPUT` by a last step. Other values are reported.
 - Jobs that need the job read it as `$HERO_NEEDS_<JOB>_<NAME>`, or
   `needs.<job>.outputs.<name>` in `if:`.
-- `steps.<id>.outputs` inside a job has no equivalent; neither do `$GITHUB_ENV`,
-  `$GITHUB_PATH` and `$GITHUB_STEP_SUMMARY`.
+- Steps keep their `id`, and `steps.<id>.outputs.<name>` works as on GitHub: in `if:`, in an
+  action's `with:`, and in scripts as `$HERO_STEPS_<ID>_<NAME>`.
+- `run:` steps that write `$GITHUB_ENV`, `$GITHUB_PATH` or `$GITHUB_STEP_SUMMARY` are
+  reported (actions may write them).
 - Inside a job, steps share one checkout: write values to a file and read them in the next
   step.
 - `actions/download-artifact` has no equivalent: a job does not receive another job's

@@ -109,3 +109,21 @@ func TestClientEnv(t *testing.T) {
 		t.Errorf("ClientEnv = %v", got)
 	}
 }
+
+func TestActionArgs(t *testing.T) {
+	e := &Engine{Bin: "docker", Owner: "hero"}
+	got := strings.Join(e.ActionArgs(Action{
+		Image: "alpine:3", Entrypoint: "/run.sh", Args: []string{"a b", "c"}, Workdir: "/github/workspace",
+		Mounts:  map[string]string{"/ws": "/github/workspace", "/f": "/github/file_commands"},
+		EnvKeys: []string{"INPUT_X", "CI"}, User: "1000:1000",
+	}), " ")
+	want := "docker run --rm --interactive=false --label " + OwnerLabel + "=hero --workdir /github/workspace" +
+		" --volume /f:/github/file_commands --volume /ws:/github/workspace --user 1000:1000" +
+		" --env CI --env INPUT_X --entrypoint /run.sh alpine:3 a b c"
+	if got != want {
+		t.Errorf("ActionArgs =\n%s\nwant\n%s", got, want)
+	}
+	if got := strings.Join(e.BuildArgs("t", "/a/Dockerfile", "/a"), " "); !strings.HasSuffix(got, "--tag t --file /a/Dockerfile /a") {
+		t.Errorf("BuildArgs = %s", got)
+	}
+}

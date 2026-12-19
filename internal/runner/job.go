@@ -58,8 +58,17 @@ type Options struct {
 	// outputs. Nil: such a job fails.
 	Remote func(ctx context.Context, job *pipeline.Job, opts Options) (Status, map[string]string, error)
 
+	// ActionsDir keeps the actions steps use (uses:), fetched once per
+	// commit and shared by the machine's jobs. Empty: such steps fail.
+	ActionsDir string
+	// Repo ("owner/name") and RunID tell actions which run they are in
+	// (GITHUB_REPOSITORY, GITHUB_RUN_ID). Empty on your computer.
+	Repo  string
+	RunID int64
+
 	containers *jobContainers // set by runJob for its own steps
 	outputs    *outputFile    // set by RunJob: $HERO_OUTPUT
+	state      *jobState      // set by runJob: what steps leave for later ones
 }
 
 // RunJob runs one job here, whatever its runs_on says. A hero agent uses
@@ -112,9 +121,27 @@ func runJob(ctx context.Context, job *pipeline.Job, opts Options) (Status, error
 	}
 	defer containers.remove(ctx, opts.Log, job.ID)
 	opts.containers = containers
+	opts.state = newJobState()
 
 	caches := restoreCaches(job, opts)
+	status, err := runSteps(ctx, jobCtx, job, opts)
+	// Actions' post steps run whatever happened, unless the run was
+	// cancelled; with their own time, as the job's may be up.
+	if status != Cancelled && len(opts.state.posts) > 0 {
+		postCtx, cancelPosts := context.WithTimeout(ctx, pipeline.DefaultStepTimeout)
+		defer cancelPosts()
+		if perr := runPosts(postCtx, job, opts, status != Success); perr != nil && status == Success {
+			status, err = Failed, perr
+		}
+	}
+	if status == Success && !opts.CacheReadOnly {
+		saveCaches(job, caches, opts)
+	}
+	return status, err
+}
 
+// runSteps runs the steps of one job in order and returns its status.
+func runSteps(ctx, jobCtx context.Context, job *pipeline.Job, opts Options) (Status, error) {
 	var firstErr error
 	for i := range job.Steps {
 		step := &job.Steps[i]
@@ -141,9 +168,6 @@ func runJob(ctx context.Context, job *pipeline.Job, opts Options) (Status, error
 	}
 	if firstErr != nil {
 		return Failed, firstErr
-	}
-	if !opts.CacheReadOnly {
-		saveCaches(job, caches, opts)
 	}
 	return Success, nil
 }
@@ -183,19 +207,28 @@ func runOrSkip(ctx context.Context, job *pipeline.Job, i int, opts Options) erro
 func runStep(ctx context.Context, job *pipeline.Job, step *pipeline.Step, opts Options) error {
 	opts.Log.Printf(job.ID, "▶ %s", step.Name)
 	start := time.Now()
-
-	out := opts.Log.Writer(job.ID)
-	dir := filepath.Join(opts.Dir, job.WorkingDir, step.WorkingDir)
-	err := Exec(ctx, Command{
-		Script:  step.Run,
-		Args:    opts.containers.execArgs(job, step, opts, dir),
-		Dir:     dir,
-		Env:     opts.containers.execEnv(stepEnv(job, step, opts)),
-		Timeout: step.Timeout,
-		Grace:   opts.Grace,
-		Output:  out,
-	})
-	out.Flush()
+	var err error
+	if step.Uses != "" {
+		err = runAction(ctx, job, step, opts)
+	} else {
+		offset := int64(-1)
+		if step.ID != "" {
+			offset = opts.outputs.size()
+		}
+		defer func() { recordStepOutputs(step, opts, offset) }()
+		out := opts.Log.Writer(job.ID)
+		dir := filepath.Join(opts.Dir, job.WorkingDir, step.WorkingDir)
+		err = Exec(ctx, Command{
+			Script:  step.Run,
+			Args:    opts.containers.execArgs(job, step, opts, dir),
+			Dir:     dir,
+			Env:     opts.containers.execEnv(stepEnv(job, step, opts)),
+			Timeout: step.Timeout,
+			Grace:   opts.Grace,
+			Output:  out,
+		})
+		out.Flush()
+	}
 
 	took := time.Since(start).Round(time.Millisecond)
 	switch {
@@ -207,6 +240,22 @@ func runStep(ctx context.Context, job *pipeline.Job, step *pipeline.Step, opts O
 		opts.Log.Printf(job.ID, "✗ %s: %v (%s)", step.Name, err, took)
 	}
 	return err
+}
+
+// recordStepOutputs makes what a run: step with an id wrote to
+// $HERO_OUTPUT its steps.<id>.outputs too, as $GITHUB_OUTPUT is a step's
+// own on GitHub. A bad line is reported when the job ends.
+func recordStepOutputs(step *pipeline.Step, opts Options, offset int64) {
+	if offset < 0 || opts.state == nil {
+		return
+	}
+	outputs, err := opts.outputs.since(offset)
+	if err != nil {
+		return
+	}
+	opts.state.mu.Lock()
+	defer opts.state.mu.Unlock()
+	opts.state.steps[step.ID] = outputs
 }
 
 // outcome is what happened before a job or step: the answers to the
@@ -227,7 +276,8 @@ func shouldRun(condition string, before outcome, job *pipeline.Job, opts Options
 	if err != nil {
 		return false, err
 	}
-	var optional []string
+	// A step that was skipped or failed left no outputs: reading one is ''.
+	optional := []string{"steps."}
 	for need := range job.NeedOutputs {
 		optional = append(optional, "needs."+need+".outputs.")
 	}
@@ -260,6 +310,15 @@ func exprVars(job *pipeline.Job, opts Options) map[string]string {
 	for need, outputs := range job.NeedOutputs {
 		for name, value := range outputs {
 			vars["needs."+need+".outputs."+name] = value
+		}
+	}
+	if st := opts.state; st != nil {
+		st.mu.Lock()
+		defer st.mu.Unlock()
+		for id, outputs := range st.steps {
+			for name, value := range outputs {
+				vars["steps."+id+".outputs."+name] = value
+			}
 		}
 	}
 	return vars
@@ -308,6 +367,25 @@ func stepEnv(job *pipeline.Job, step *pipeline.Step, opts Options) []string {
 			env[key] = value
 		}
 	}
+	maps.Copy(env, heroEnv(job, opts))
+	maps.Copy(env, opts.containers.serviceEnv())
+	maps.Copy(env, job.Env)
+	opts.state.apply(env, opts.containers.inContainer())
+	maps.Copy(env, step.Env)
+	for _, name := range job.Secrets { // validation keeps these apart from env
+		env[name] = opts.Secrets[name]
+	}
+
+	list := make([]string, 0, len(env))
+	for _, key := range slices.Sorted(maps.Keys(env)) {
+		list = append(list, key+"="+env[key])
+	}
+	return list
+}
+
+// heroEnv is the HERO_* variables of a job's steps, and CI.
+func heroEnv(job *pipeline.Job, opts Options) map[string]string {
+	env := map[string]string{}
 	maps.Copy(env, map[string]string{
 		"CI":             "true",
 		"HERO":           "true",
@@ -332,16 +410,5 @@ func stepEnv(job *pipeline.Job, step *pipeline.Step, opts Options) []string {
 	for name, value := range opts.Inputs {
 		env[pipeline.InputEnvName(name)] = value
 	}
-	maps.Copy(env, opts.containers.serviceEnv())
-	maps.Copy(env, job.Env)
-	maps.Copy(env, step.Env)
-	for _, name := range job.Secrets { // validation keeps these apart from env
-		env[name] = opts.Secrets[name]
-	}
-
-	list := make([]string, 0, len(env))
-	for _, key := range slices.Sorted(maps.Keys(env)) {
-		list = append(list, key+"="+env[key])
-	}
-	return list
+	return env
 }

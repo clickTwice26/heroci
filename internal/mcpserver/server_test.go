@@ -310,7 +310,7 @@ func TestConvertGitHubActions(t *testing.T) {
 		t.Errorf("from the project: %v %s", out, errText)
 	}
 	out, errText = call(t, s, "convert_github_actions", map[string]any{
-		"workflows": []map[string]string{{"name": "x.yml", "content": "on: push\njobs:\n  a:\n    steps: [{uses: some/action@v1}]\n"}},
+		"workflows": []map[string]string{{"name": "x.yml", "content": "on: push\njobs:\n  a:\n    steps: [{uses: actions/download-artifact@v4}]\n"}},
 	})
 	if errText != "" || !strings.Contains(out["summary"].(string), "1 need a person") {
 		t.Errorf("given content: %v %s", out, errText)

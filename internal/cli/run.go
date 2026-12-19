@@ -77,7 +77,9 @@ func runRun(ctx context.Context, app *App, args []string) error {
 		Log:      log,
 		Secrets:  values,
 		SkipDir:  localSkipDir(app.Dir, *noSkip),
-		Inputs:   resolved,
+		// Actions are shared by every checkout on this computer.
+		ActionsDir: localCacheDir("actions"),
+		Inputs:     resolved,
 	})
 
 	if *asJSON {
@@ -118,6 +120,16 @@ func symbol(s runner.Status) string {
 
 // localSkipDir is where `hero run` keeps step fingerprints: in the user's
 // cache directory, one folder per checkout. "" turns skipping off.
+// localCacheDir is a folder of hero's in the user's cache folder, or ""
+// when there is none.
+func localCacheDir(name string) string {
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(cache, "hero", name)
+}
+
 func localSkipDir(dir string, off bool) string {
 	cache, err := os.UserCacheDir()
 	if off || err != nil {

@@ -16,8 +16,8 @@ func TestParseOutputs(t *testing.T) {
 	for data, msg := range map[string]string{
 		"just text\n":        "write name=value",
 		"x<<EOF\nnever ends": "no closing line",
-		"bad name=1\n":       "not a valid output name",
-		"=1\n":               "not a valid output name",
+		"bad name=1\n":       "is not a valid name (letters",
+		"=1\n":               "is not a valid name (letters",
 	} {
 		if _, err := parseOutputs([]byte(data)); err == nil || !strings.Contains(err.Error(), msg) {
 			t.Errorf("%q: err = %v, want %q", data, err, msg)

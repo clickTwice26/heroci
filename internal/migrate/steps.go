@@ -17,8 +17,7 @@ func (c *converter) step(where string, job *config.Job, s *Step, outer scope) []
 	c.unknownKeys(where, s.Keys, "id", "name", "if", "uses", "with", "run", "shell",
 		"working-directory", "env", "timeout-minutes", "continue-on-error")
 	if s.Uses != "" {
-		c.action(where, job, s)
-		return nil
+		return c.action(where, job, s, outer)
 	}
 	if strings.TrimSpace(s.Run) == "" {
 		c.add(Manual, where, "step has no run: or uses:", "it fails until you give it a command", docOther)
@@ -34,6 +33,7 @@ func (c *converter) step(where string, job *config.Job, s *Step, outer scope) []
 	name, _, _ := shellVars(s.Name)
 	job.Steps = append(job.Steps, &config.Step{
 		Name:         name,
+		ID:           c.stepID(where, s.ID),
 		Run:          script,
 		If:           c.condition(where+" if", s.If, ""),
 		Env:          own.vars,

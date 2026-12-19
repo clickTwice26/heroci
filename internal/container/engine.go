@@ -182,11 +182,18 @@ func (e *Engine) StartJob(ctx context.Context, j Job) (string, error) {
 // ExecArgs is the command line that runs script in container id, in dir,
 // with the variables named by envKeys taken from the caller's environment.
 func (e *Engine) ExecArgs(id, dir string, envKeys []string, script string) []string {
+	return e.ExecCommand(id, dir, envKeys, "sh", "-e", "-c", script)
+}
+
+// ExecCommand is the command line that runs argv in container id, as
+// ExecArgs does a script.
+func (e *Engine) ExecCommand(id, dir string, envKeys []string, argv ...string) []string {
 	args := []string{e.Bin, "exec", "--interactive=false", "--workdir", dir}
 	for _, k := range envKeys {
 		args = append(args, "--env", k)
 	}
-	return append(args, id, "sh", "-e", "-c", script)
+	args = append(args, id)
+	return append(args, argv...)
 }
 
 // ClientEnv returns the variables of heroci's own environment that tell
@@ -235,3 +242,40 @@ func (e *Engine) RemoveOwned(ctx context.Context) error {
 
 // String names the engine in log lines.
 func (e *Engine) String() string { return e.Bin }
+
+// Action is a container that runs a Docker action to its end.
+type Action struct {
+	Image      string
+	Entrypoint string // "": the image's
+	Args       []string
+	Workdir    string
+	Mounts     map[string]string // host folder → folder in the container
+	EnvKeys    []string          // variables taken from the caller's environment
+	User       string            // "uid:gid"; "": the image's user
+}
+
+// ActionArgs is the command line that runs a and removes its container
+// when it ends.
+func (e *Engine) ActionArgs(a Action) []string {
+	args := []string{e.Bin, "run", "--rm", "--interactive=false", "--label", e.label(), "--workdir", a.Workdir}
+	for _, host := range slices.Sorted(maps.Keys(a.Mounts)) {
+		args = append(args, "--volume", host+":"+a.Mounts[host])
+	}
+	if a.User != "" {
+		args = append(args, "--user", a.User)
+	}
+	for _, k := range slices.Sorted(slices.Values(a.EnvKeys)) {
+		args = append(args, "--env", k)
+	}
+	if a.Entrypoint != "" {
+		args = append(args, "--entrypoint", a.Entrypoint)
+	}
+	args = append(args, a.Image)
+	return append(args, a.Args...)
+}
+
+// BuildArgs is the command line that builds dockerfile, with dir as its
+// context, into an image named tag.
+func (e *Engine) BuildArgs(tag, dockerfile, dir string) []string {
+	return []string{e.Bin, "build", "--label", e.label(), "--tag", tag, "--file", dockerfile, dir}
+}

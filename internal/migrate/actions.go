@@ -14,9 +14,9 @@ import (
 )
 
 // action converts a uses: step. A few actions are so common, and have
-// such a direct heroci equivalent, that they are converted; any other
-// becomes a step that fails until a person replaces it.
-func (c *converter) action(where string, job *config.Job, s *Step) {
+// such a direct heroci equivalent, that they become heroci settings; any
+// other runs as an action. It returns the secrets the step uses.
+func (c *converter) action(where string, job *config.Job, s *Step, outer scope) []string {
 	name, _, _ := strings.Cut(strings.ToLower(s.Uses), "@")
 	switch {
 	case name == "actions/checkout":
@@ -29,11 +29,10 @@ func (c *converter) action(where string, job *config.Job, s *Step) {
 		c.artifact(where, job, s)
 	case name == "actions/download-artifact":
 		c.unconverted(where, job, s, "heroci keeps artifacts per job and does not hand them to other jobs yet", docOutputs)
-	case strings.HasPrefix(name, "./"):
-		c.unconverted(where, job, s, "copy the steps of this local action into the job", docActions)
 	default:
-		c.unconverted(where, job, s, "replace it with the commands it runs; support for marketplace actions is planned", docActions)
+		return c.uses(where, job, s, outer)
 	}
+	return nil
 }
 
 // unconverted stands a failing step in for the action.

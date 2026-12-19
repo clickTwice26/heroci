@@ -50,6 +50,9 @@ func shellVar(ref string) (name string, secret, ok bool) {
 	if job, output, ok := needOutput(ref); ok {
 		return pipeline.NeedOutputEnv(job, output), false, true
 	}
+	if step, output, ok := stepOutput(ref); ok {
+		return pipeline.StepOutputEnv(step, output), false, true
+	}
 	prefix, rest, _ := strings.Cut(ref, ".")
 	if !isIdent(rest) {
 		return "", false, false
@@ -79,6 +82,17 @@ func needOutput(ref string) (job, output string, ok bool) {
 	}
 	job, output, ok = strings.Cut(rest, ".outputs.")
 	return job, output, ok && isIdent(job) && isIdent(output)
+}
+
+// stepOutput reads steps.<id>.outputs.<name>, which heroci has too, for
+// steps that keep their id.
+func stepOutput(ref string) (step, output string, ok bool) {
+	rest, ok := strings.CutPrefix(ref, "steps.")
+	if !ok {
+		return "", "", false
+	}
+	step, output, ok = strings.Cut(rest, ".outputs.")
+	return step, output, ok && isIdent(step) && isIdent(output)
 }
 
 // inputName is a workflow_dispatch input's heroci name: heroci input
@@ -261,6 +275,9 @@ func contextName(name string) string {
 	}
 	if _, _, ok := needOutput(name); ok {
 		return name // the same in heroci
+	}
+	if _, _, ok := stepOutput(name); ok {
+		return name
 	}
 	prefix, rest, _ := strings.Cut(name, ".")
 	if prefix == "matrix" && isIdent(rest) {

@@ -32,8 +32,9 @@ jobs:
 
 - A **job** is a list of steps that run in order, in one checkout of your repository.
 - Jobs run **in parallel**, unless `needs:` makes one wait for others.
-- Every step is a shell command (`sh -e`). A step that fails stops its job, and the jobs
-  that need it are skipped.
+- Every step is a shell command (`run:`, run with `sh -e`) or a GitHub Actions action
+  (`uses:`; see Actions below). A step that fails stops its job, and the jobs that need it
+  are skipped.
 
 | Key | On | Meaning |
 |---|---|---|
@@ -48,6 +49,8 @@ jobs:
 | `artifacts` | job | Files kept on the server after the job, to download; see Artifacts below. |
 | `cache` | file, job | Directories kept between runs on the server; see Cache below. |
 | `inputs` | step | Files the step depends on; see Skipping unchanged steps below. |
+| `id` | step | Names the step, so later steps can read its outputs; see Outputs below. |
+| `uses`, `with` | step | An action to run instead of a command, and its inputs; see Actions below. |
 | `runs_on` | job | Labels the machine must have, e.g. `[linux, gpu]`; see the build agents page. |
 | `container`, `services` | job | Run in an image, with containers beside it; see Containers and services below. |
 
@@ -60,7 +63,7 @@ Every step also gets `CI=true` and `HERO_*` variables:
 - `HERO_JOB` and `HERO_JOB_ID`
 - `HERO_WORKSPACE`
 - `HERO_MATRIX_<KEY>` for each matrix value
-- `HERO_OUTPUT` and `HERO_NEEDS_<JOB>_<NAME>`; see Outputs below
+- `HERO_OUTPUT`, `HERO_NEEDS_<JOB>_<NAME>` and `HERO_STEPS_<ID>_<NAME>`; see Outputs below
 
 ## Triggers
 
@@ -320,6 +323,65 @@ jobs:
 - When matrix jobs write the same output, the job later in the plan wins.
 - Outputs are for short values, 1 MiB in all per job. Pass files with artifacts.
 - A line the job cannot read fails the job.
+
+Within a job, a step with an `id` hands its outputs to the steps after it: what a `run:`
+step writes to `$HERO_OUTPUT` (which is also the job's output), or an action's outputs.
+Later steps read them as `$HERO_STEPS_<ID>_<NAME>`, and in `if:` as
+`steps.<id>.outputs.<name>`:
+
+```yaml
+steps:
+  - id: changes
+    run: git diff --quiet HEAD~1 -- docs || echo "docs=yes" >> "$HERO_OUTPUT"
+  - if: steps.changes.outputs.docs == 'yes'
+    run: make docs
+```
+
+## Actions
+
+A step can run an action from GitHub Actions' marketplace instead of a command, so you can
+keep using actions you rely on:
+
+```yaml
+steps:
+  - id: lint
+    uses: golangci/golangci-lint-action@v8
+    with: { version: v2.14 }
+  - uses: ./.github/actions/notify        # an action in your repository
+  - uses: docker://alpine:3                # an image, run as an action
+```
+
+- `uses:` is `owner/repo@version` (or `owner/repo/path@version` for an action in a
+  folder), `./path` for an action in the repository, or `docker://image`.
+- Composite, Node and Docker actions run. Composite actions' steps and the actions they use
+  run as steps of the job; Node actions run with `node` (Node.js 20 or newer, on the machine
+  or in the job's `container:`); Docker actions build their Dockerfile or pull their image
+  with docker or podman.
+- An action is fetched once per commit and kept on the machine. The log says which commit
+  ran. A tag such as `@v8` can be moved to other code by the action's owner: **pin actions
+  to a full commit SHA** (`@<40 hex digits>`) to run the same code every time.
+- `with:` values may use `${{ }}` as on GitHub, with `env`, `matrix`, `needs`, `steps`,
+  `inputs`, `secrets`, `github` and `runner`. Steps get `${{ env.X }}` from the job's and
+  step's `env:`.
+- **Actions do not get the job's secrets** in their environment. Give one to an action
+  explicitly, in `with:` or the step's `env:` (`token: ${{ secrets.NPM_TOKEN }}`); it must
+  be in the job's `secrets:`. Using any other secret fails the step.
+- Actions get GitHub's runtime: `INPUT_*`, `GITHUB_*` and `RUNNER_*` variables,
+  `$GITHUB_OUTPUT`, `$GITHUB_ENV`, `$GITHUB_PATH`, `$GITHUB_STATE`, and workflow commands
+  such as `::add-mask::`, `::group::` and `::error::`. Variables and PATH folders an action
+  adds reach the job's later steps, `run:` steps too.
+- `github.token` is empty unless the job lists a `GITHUB_TOKEN` secret: heroci has no token
+  made for each run. Most actions work without one; give one to those that need it.
+- Setup actions (`actions/setup-node` and the like) download tools into a cache kept on the
+  machine and shared by its jobs, as on a self-hosted GitHub runner.
+- An action's `post:` steps run at the end of the job, after the other steps. A Node
+  action's `pre:` runs just before it, not at the start of the job.
+- Docker actions run as heroci's user, not as root, so the files they write stay heroci's;
+  an action that needs root fails.
+- Actions that need GitHub's own services, such as `actions/upload-artifact`,
+  `actions/cache` or `actions/download-artifact`, do not work: use heroci's `artifacts:`
+  and `cache:` (`hero migrate` converts the first two).
+- Actions are code from other people: they run with the same access as your `run:` steps.
 
 ## Concurrency groups
 

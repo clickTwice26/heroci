@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: go test ./...
-      - uses: some/deploy@v1
+      - uses: actions/download-artifact@v4
 `
 
 func ghRepo(t *testing.T) string {
@@ -43,7 +43,7 @@ func TestMigrateWritesHeroYML(t *testing.T) {
 	if _, err := config.Load(filepath.Join(dir, "hero.yml")); err != nil {
 		t.Errorf("hero.yml: %v", err)
 	}
-	for _, want := range []string{"Needs your attention (1)", "some/deploy@v1", "wrote hero.yml from 1 workflow(s)"} {
+	for _, want := range []string{"Needs your attention (1)", "actions/download-artifact@v4", "wrote hero.yml from 1 workflow(s)"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}

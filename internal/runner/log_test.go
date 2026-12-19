@@ -62,3 +62,15 @@ func TestLogMask(t *testing.T) {
 		t.Errorf("secret in log:\n%s", out.String())
 	}
 }
+
+func TestLogAddMask(t *testing.T) {
+	var out strings.Builder
+	l := NewLog(&out)
+	l.Printf("a", "token abc123 shown")
+	l.AddMask("abc123")
+	l.Printf("a", "token abc123 hidden")
+	l.Relay("b | abc123\n")
+	if got := out.String(); got != "a | token abc123 shown\na | token *** hidden\nb | ***\n" {
+		t.Errorf("log =\n%s", got)
+	}
+}

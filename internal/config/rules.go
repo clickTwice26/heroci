@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/clickTwice26/heroci/internal/actions"
 	"github.com/clickTwice26/heroci/internal/cron"
 	"github.com/clickTwice26/heroci/internal/errcode"
 	"github.com/clickTwice26/heroci/internal/expr"
@@ -55,8 +56,16 @@ func (c *checker) checkJob(f *File, name string) {
 	if len(job.Steps) == 0 {
 		c.add(errcode.ConfigInvalid, path, "at least one step is required")
 	}
+	ids := map[string]bool{}
 	for i, step := range job.Steps {
-		c.checkStep(at(path, "steps", fmt.Sprintf("[%d]", i)), step)
+		p := at(path, "steps", fmt.Sprintf("[%d]", i))
+		c.checkStep(p, step)
+		if step != nil && step.ID != "" {
+			if ids[step.ID] {
+				c.add(errcode.ConfigInvalid, at(p, "id"), "another step of the job has the id %q", step.ID)
+			}
+			ids[step.ID] = true
+		}
 	}
 }
 
@@ -110,9 +119,22 @@ func (c *checker) checkMatrix(path []string, matrix Matrix) {
 }
 
 func (c *checker) checkStep(path []string, step *Step) {
-	if step == nil || strings.TrimSpace(step.Run) == "" {
-		c.add(errcode.ConfigInvalid, path, "step needs a `run:` command")
+	if step == nil || (strings.TrimSpace(step.Run) == "") == (step.Uses == "") {
+		c.add(errcode.ConfigInvalid, path, "step needs a `run:` command or an action to `uses:`, not both")
 		return
+	}
+	if step.Uses != "" {
+		if _, err := actions.ParseRef(step.Uses); err != nil {
+			c.add(errcode.ConfigInvalid, at(path, "uses"), "%v", err)
+		}
+		if len(step.Inputs) > 0 {
+			c.add(errcode.ConfigInvalid, at(path, "inputs"), "an action step cannot be skipped by its inputs")
+		}
+	} else if len(step.With) > 0 {
+		c.add(errcode.ConfigInvalid, at(path, "with"), "with: gives inputs to an action; this step has no `uses:`")
+	}
+	if step.ID != "" && !namePattern.MatchString(step.ID) {
+		c.add(errcode.ConfigInvalid, at(path, "id"), "a step id may only use letters, digits, '-' and '_'")
 	}
 	if step.Timeout < 0 {
 		c.add(errcode.ConfigInvalid, at(path, "timeout"), "must be positive")

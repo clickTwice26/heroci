@@ -165,8 +165,16 @@ type Job struct {
 
 // Step is one shell command.
 type Step struct {
-	Name         string            `yaml:"name,omitempty"`
-	Run          string            `yaml:"run,omitempty"`
+	Name string `yaml:"name,omitempty"`
+	// ID names the step, for its outputs: later steps of the job get an
+	// action's outputs, or what a run: step wrote to $HERO_OUTPUT, as
+	// HERO_STEPS_<ID>_<NAME> and steps.<id>.outputs.<name> in if:.
+	ID  string `yaml:"id,omitempty"`
+	Run string `yaml:"run,omitempty"`
+	// Uses runs a GitHub Actions action instead of Run: owner/repo@version,
+	// ./path in the repository, or docker://image. With are its inputs.
+	Uses         string            `yaml:"uses,omitempty"`
+	With         map[string]string `yaml:"with,omitempty"`
 	If           string            `yaml:"if,omitempty"`
 	Env          map[string]string `yaml:"env,omitempty"`
 	Timeout      Duration          `yaml:"timeout,omitempty"`

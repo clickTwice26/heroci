@@ -114,10 +114,10 @@ func TestConvertKeepsGapsVisible(t *testing.T) {
 jobs:
   build:
     runs-on: [self-hosted, gpu]
-    outputs: { v: "${{ steps.v.outputs.v }}", version: "${{ steps.v.outputs.v }}" }
+    outputs: { v: "${{ steps.v.outputs.v }}", version: "${{ steps.v.outputs.v }}", sha: "${{ github.sha }}" }
     environment: production
     steps:
-      - uses: some/action@v1
+      - uses: actions/download-artifact@v4
       - id: v
         run: echo "v=1" >> "$GITHUB_OUTPUT"
       - run: echo ${{ runner.os }}
@@ -137,14 +137,18 @@ jobs:
 		t.Errorf("reusable placeholder = %+v", s)
 	}
 	for _, where := range []string{
-		"ci.yml jobs.build outputs.version", "ci.yml jobs.build environment", "ci.yml jobs.build steps[0]",
+		"ci.yml jobs.build outputs.sha", "ci.yml jobs.build environment", "ci.yml jobs.build steps[0]",
 		"ci.yml jobs.build steps[2] run", "ci.yml jobs.build steps[3] shell", "ci.yml jobs.reuse uses",
 	} {
 		item(t, r, Manual, where)
 	}
 	item(t, r, Converted, "ci.yml jobs.build outputs.v")
-	if s := build.Steps[1]; !strings.Contains(s.Run, `"$HERO_OUTPUT"`) {
+	item(t, r, Converted, "ci.yml jobs.build outputs.version")
+	if s := build.Steps[1]; !strings.Contains(s.Run, `"$HERO_OUTPUT"`) || s.ID != "v" {
 		t.Errorf("output step = %+v", s)
+	}
+	if last := build.Steps[len(build.Steps)-1]; last.Name != "job outputs" || !strings.Contains(last.Run, `version "$HERO_STEPS_V_V"`) {
+		t.Errorf("last step = %+v", last)
 	}
 }
 

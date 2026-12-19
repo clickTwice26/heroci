@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/clickTwice26/heroci/internal/config"
+	"github.com/clickTwice26/heroci/internal/pipeline"
 )
 
 // job converts one job of w. outer is the workflow's env.
@@ -57,6 +58,9 @@ func (c *converter) job(w *Workflow, id string, outer scope, guard string) {
 	if len(out.Steps) == 0 {
 		out.Steps = []*config.Step{placeholder("no step of this job could be converted")}
 	}
+	if script := c.outputs(where+" outputs", j); script != "" {
+		out.Steps = append(out.Steps, &config.Step{Name: "job outputs", Run: script})
+	}
 	c.addSecrets(where, out, s.secrets)
 }
 
@@ -75,27 +79,35 @@ func (c *converter) needs(where string, w *Workflow, id string, needs []string) 
 	return out
 }
 
-// stepOutput matches ${{ steps.<id>.outputs.<name> }}.
-var stepOutput = regexp.MustCompile(`^\$\{\{\s*steps\.[A-Za-z_][A-Za-z0-9_-]*\.outputs\.([A-Za-z_][A-Za-z0-9_-]*)\s*\}\}$`)
+// outputRef matches ${{ steps.<id>.outputs.<name> }}.
+var outputRef = regexp.MustCompile(`^\$\{\{\s*steps\.([A-Za-z0-9_][A-Za-z0-9_-]*)\.outputs\.([A-Za-z_][A-Za-z0-9_-]*)\s*\}\}$`)
 
-// outputs checks a job's outputs. A heroci job's outputs are everything
-// its steps write to $HERO_OUTPUT, so an output that is a step's output of
-// the same name needs nothing more.
-func (c *converter) outputs(where string, outputs map[string]string) {
-	for _, name := range slices.Sorted(maps.Keys(outputs)) {
-		m := stepOutput.FindStringSubmatch(strings.TrimSpace(outputs[name]))
-		if m != nil && m[1] == name {
+// outputs converts a job's outputs. A heroci job's outputs are everything
+// its steps write to $HERO_OUTPUT: a run: step's output of the same name
+// needs nothing more; any other step output is copied there by a last
+// step, whose script outputs returns.
+func (c *converter) outputs(where string, j *Job) string {
+	var lines []string
+	for _, name := range slices.Sorted(maps.Keys(j.Outputs)) {
+		m := outputRef.FindStringSubmatch(strings.TrimSpace(j.Outputs[name]))
+		if m == nil || !isIdent(name) || !stepID.MatchString(m[1]) {
+			c.add(Manual, where+"."+name, "not converted",
+				fmt.Sprintf("a heroci job's outputs are what its steps write to $HERO_OUTPUT: write %s=<value> there", name), docOutputs)
+			continue
+		}
+		step, output := m[1], m[2]
+		if output == name && slices.ContainsFunc(j.Steps, func(s *Step) bool { return s != nil && s.ID == step && s.Uses == "" }) {
 			c.add(Converted, where+"."+name, "the step's output", "steps write it to $HERO_OUTPUT, which makes it the job's output", docOutputs)
 			continue
 		}
-		c.add(Manual, where+"."+name, "not converted",
-			fmt.Sprintf("a heroci job's outputs are what its steps write to $HERO_OUTPUT: write %s=<value> there", name), docOutputs)
+		lines = append(lines, fmt.Sprintf(`printf '%%s<<HERO_EOF\n%%s\nHERO_EOF\n' %s "$%s" >> "$HERO_OUTPUT"`, name, pipeline.StepOutputEnv(step, output)))
+		c.add(Converted, where+"."+name, "copied to $HERO_OUTPUT by a last step", "a heroci job's outputs are what its steps write to $HERO_OUTPUT", docOutputs)
 	}
+	return strings.Join(lines, "\n")
 }
 
 // jobExtras reports job settings heroci handles another way.
 func (c *converter) jobExtras(where string, j *Job) {
-	c.outputs(where+" outputs", j.Outputs)
 	if slices.Contains(j.Keys, "environment") {
 		c.add(Manual, where+" environment", "not converted", "deploys in heroci are deploy: entries, with approvals and rollback", docDeploys)
 	}

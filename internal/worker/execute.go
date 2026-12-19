@@ -33,6 +33,7 @@ type Deps struct {
 	LogDir       string                                  // run logs
 	SkipDir      string                                  // step fingerprints, one folder per repository; "": no skipping
 	CacheDir     string                                  // cache archives, one folder per repository; "": no caching
+	ActionsDir   string                                  // actions steps use, shared by repositories; "": none
 	ArtifactDir  string                                  // artifacts, one folder per run (artifacts.RunDir); "": not kept
 	Labels       []string                                // this machine's labels for runs_on; nil: runs_on is not checked
 	Agents       RemoteRunner                            // runs jobs this machine's labels do not match; nil: those fail
@@ -137,6 +138,10 @@ func (d Deps) prepareAndRun(ctx context.Context, run store.Run, work string, log
 		Grace:    d.Grace,
 		SkipDir:  repoDir(d.SkipDir, run.Repo),
 		CacheDir: repoDir(d.CacheDir, run.Repo),
+		// An action is public code at a commit: repositories share them.
+		ActionsDir: d.ActionsDir,
+		Repo:       run.Repo,
+		RunID:      run.ID,
 		// A pull request may use caches and skips, never plant them.
 		CacheReadOnly: run.Event == pipeline.EventPullRequest,
 		ArtifactDir:   d.artifactDir(run.ID),
