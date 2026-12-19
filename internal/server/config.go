@@ -17,6 +17,7 @@ import (
 
 	"github.com/clickTwice26/heroci/internal/config"
 	"github.com/clickTwice26/heroci/internal/errcode"
+	"github.com/clickTwice26/heroci/internal/oidc"
 	"github.com/clickTwice26/heroci/internal/workspace"
 )
 
@@ -44,6 +45,15 @@ type Config struct {
 	// architecture, which it always has.
 	Labels []string `yaml:"labels"`
 	Agents *Agents  `yaml:"agents"` // optional: other machines that run jobs
+	OIDC   *OIDC    `yaml:"oidc"`   // optional: sign ID tokens for jobs to log in to clouds
+}
+
+// OIDC makes the server an OpenID Connect issuer.
+type OIDC struct {
+	// Issuer is the server's public https URL, without a path: clouds
+	// fetch Issuer/.well-known/openid-configuration from it, and jobs ask
+	// Issuer/oidc/token for tokens.
+	Issuer string `yaml:"issuer"`
 }
 
 // Agents configures the port hero agents connect to.
@@ -188,6 +198,11 @@ func (c *Config) validate() []string {
 	for _, l := range c.Labels {
 		if !labelPattern.MatchString(l) {
 			problems = append(problems, fmt.Sprintf("labels: %q may only use letters, digits, '-' and '_'", l))
+		}
+	}
+	if c.OIDC != nil {
+		if err := oidc.CheckURL(c.OIDC.Issuer); err != nil {
+			problems = append(problems, "oidc.issuer: "+err.Error())
 		}
 	}
 	if c.Agents != nil && (c.Agents.Listen == "" || len(c.Agents.Hosts) == 0) {

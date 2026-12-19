@@ -15,6 +15,7 @@ import (
 
 	"github.com/clickTwice26/heroci/internal/deploy"
 	"github.com/clickTwice26/heroci/internal/inbox"
+	"github.com/clickTwice26/heroci/internal/oidc"
 	"github.com/clickTwice26/heroci/internal/report"
 	"github.com/clickTwice26/heroci/internal/store"
 	"github.com/clickTwice26/heroci/internal/systemd"
@@ -41,6 +42,7 @@ type Server struct {
 
 	agents        *agentServer // nil without agents: in server.yml
 	agentListener net.Listener
+	issuer        *oidc.Issuer // nil without oidc: in server.yml
 }
 
 // New prepares the server: data directories, database, crash recovery and
@@ -88,6 +90,16 @@ func (s *Server) prepare(ctx context.Context, dirs map[string]string) error {
 		CacheDir:    dirs["cache"],
 		ActionsDir:  dirs["actions"],
 		ArtifactDir: dirs["artifacts"],
+	}
+	if s.cfg.OIDC != nil {
+		key, err := oidc.LoadOrCreateKey(filepath.Join(s.cfg.DataDir, "oidc", "signing-key.pem"))
+		if err != nil {
+			return err
+		}
+		if s.issuer, err = oidc.NewIssuer(s.cfg.OIDC.Issuer, key); err != nil {
+			return err
+		}
+		deps.IDTokens = s.issuer
 	}
 	deps.Engine = s.containerEngine(ctx)
 	if err := s.prepareAgents(&deps); err != nil {
@@ -231,6 +243,12 @@ func (s *Server) httpServer() *http.Server {
 	mux := http.NewServeMux()
 	mux.Handle("/webhook/github", s.intake)
 	mux.HandleFunc("GET /badge/{owner}/{name}", s.serveBadge)
+	if s.issuer != nil {
+		issuer := s.issuer.Handler()
+		for _, path := range []string{oidc.DiscoveryPath, oidc.KeysPath, oidc.TokenPath} {
+			mux.Handle("GET "+path, issuer)
+		}
+	}
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := s.db.Ping(r.Context()); err != nil {
 			http.Error(w, "database unavailable", http.StatusServiceUnavailable)

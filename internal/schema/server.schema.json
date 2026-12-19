@@ -25,6 +25,15 @@
         "hosts": { "type": "array", "items": { "type": "string" }, "description": "Names or IP addresses agents reach this server by; they go in its certificate." }
       }
     },
+    "oidc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issuer"],
+      "description": "Sign OIDC ID tokens for jobs with id_token: true, so they can log in to a cloud without a stored key.",
+      "properties": {
+        "issuer": { "type": "string", "pattern": "^https://[^/?#]+/?$", "description": "This server's public https URL, without a path, e.g. https://ci.example.com. Clouds fetch /.well-known/openid-configuration from it." }
+      }
+    },
     "secrets_key_file": { "type": "string", "description": "Key that seals secrets (hero keygen). Default: the systemd credential secrets.key if set, else /etc/hero/secrets.key." },
     "github": {
       "type": "object",

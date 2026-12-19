@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"github.com/clickTwice26/heroci/internal/config"
 	"github.com/clickTwice26/heroci/internal/container"
 	"github.com/clickTwice26/heroci/internal/deploy"
+	"github.com/clickTwice26/heroci/internal/oidc"
 	"github.com/clickTwice26/heroci/internal/pipeline"
 	"github.com/clickTwice26/heroci/internal/runner"
 	"github.com/clickTwice26/heroci/internal/secrets"
@@ -34,6 +36,7 @@ type Deps struct {
 	SkipDir      string                                  // step fingerprints, one folder per repository; "": no skipping
 	CacheDir     string                                  // cache archives, one folder per repository; "": no caching
 	ActionsDir   string                                  // actions steps use, shared by repositories; "": none
+	IDTokens     *oidc.Issuer                            // signs ID tokens for jobs with id_token: true; nil: none
 	ArtifactDir  string                                  // artifacts, one folder per run (artifacts.RunDir); "": not kept
 	Labels       []string                                // this machine's labels for runs_on; nil: runs_on is not checked
 	Agents       RemoteRunner                            // runs jobs this machine's labels do not match; nil: those fail
@@ -148,6 +151,7 @@ func (d Deps) prepareAndRun(ctx context.Context, run store.Run, work string, log
 		Engine:        d.Engine,
 		Labels:        d.Labels,
 		Remote:        d.remote(run),
+		IDToken:       d.idToken(run, log),
 		Inputs:        inputs,
 	})
 	if ctx.Err() != nil {
@@ -281,6 +285,36 @@ func (d Deps) remote(run store.Run) func(context.Context, *pipeline.Job, runner.
 	}
 	return func(ctx context.Context, job *pipeline.Job, opts runner.Options) (runner.Status, map[string]string, error) {
 		return d.Agents.Run(ctx, run, job, opts)
+	}
+}
+
+// grantBackstop ends a job's ID token grant if it is never revoked. A job
+// may wait long for an agent; the runner revokes the grant when the job
+// ends, and a restart forgets every grant.
+const grantBackstop = 24 * time.Hour
+
+// idToken grants the jobs of run that ask for them ID tokens. Shadow runs
+// get none: shadow mode never deploys, and a cloud login could.
+func (d Deps) idToken(run store.Run, log *runner.Log) func(*pipeline.Job) (map[string]string, func()) {
+	if d.IDTokens == nil {
+		return nil
+	}
+	return func(job *pipeline.Job) (map[string]string, func()) {
+		if d.Shadow != nil && d.Shadow(run.Repo) {
+			log.Printf(job.ID, "! id_token: shadow runs get no ID tokens")
+			return nil, func() {}
+		}
+		info := runInfo(run)
+		token, revoke := d.IDTokens.Grant(oidc.Job{
+			Repo: run.Repo, Ref: cmp.Or(info.Tag, info.Branch), Tag: info.Tag != "", SHA: run.SHA,
+			Event: pipeline.GitHubEvent(run.Event), RunID: run.ID, Attempt: run.Attempt, JobID: job.ID,
+		}, grantBackstop)
+		log.AddMask(token)
+		url := d.IDTokens.RequestURL()
+		return map[string]string{
+			"ACTIONS_ID_TOKEN_REQUEST_URL": url, "ACTIONS_ID_TOKEN_REQUEST_TOKEN": token,
+			"HERO_OIDC_REQUEST_URL": url, "HERO_OIDC_REQUEST_TOKEN": token,
+		}, revoke
 	}
 }
 

@@ -61,7 +61,7 @@ func (a *Agent) execute(ctx context.Context, client *http.Client, url string, t 
 	status, outputs, err := runner.RunJob(ctx, &t.Job, runner.Options{
 		Dir: dir, Env: a.Env, Info: t.Info, Event: t.Event, Log: log, Grace: a.Grace,
 		Secrets: t.Secrets, Inputs: t.Inputs, Engine: a.Engine,
-		ActionsDir: filepath.Join(a.Dir, "actions"), Repo: t.Repo, RunID: t.RunID,
+		ActionsDir: filepath.Join(a.Dir, "actions"), Repo: t.Repo, RunID: t.RunID, JobEnv: t.Env,
 	})
 	r := agentapi.Result{Status: status, Outputs: outputs}
 	if err != nil {

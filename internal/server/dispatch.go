@@ -52,7 +52,7 @@ func (d *dispatcher) Run(ctx context.Context, run store.Run, job *pipeline.Job, 
 	}
 	t := &task{opts: opts, done: make(chan agentapi.Result, 1), wire: agentapi.Task{
 		ID: newTaskID(), RunID: run.ID, Repo: run.Repo, Job: *job, Event: opts.Event,
-		Info: opts.Info, Inputs: opts.Inputs, Secrets: pick(opts.Secrets, job.Secrets),
+		Info: opts.Info, Inputs: opts.Inputs, Secrets: pick(opts.Secrets, job.Secrets), Env: opts.JobEnv,
 	}}
 	opts.Log.Printf(job.ID, "waiting for an agent with labels %v", job.RunsOn)
 	d.add(t)

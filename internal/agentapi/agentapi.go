@@ -60,6 +60,7 @@ type Task struct {
 	Info    workspace.Info    `json:"info"`
 	Inputs  map[string]string `json:"inputs,omitempty"`
 	Secrets map[string]string `json:"secrets,omitempty"` // only those the job lists
+	Env     map[string]string `json:"env,omitempty"`     // runner.Options.JobEnv: how to ask for ID tokens
 }
 
 // Result is how a job ended on the agent.

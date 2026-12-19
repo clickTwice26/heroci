@@ -67,6 +67,7 @@ func TestLoadConfigErrors(t *testing.T) {
 		{"bad repo name", strings.Replace(minimalServerConfig, "acme/app", "acme", 1), 0o600, `"owner/name"`},
 		{"missing clone url", strings.Replace(minimalServerConfig, "clone_url: https://github.com/acme/app.git", "clone_url: ''", 1), 0o600, "clone_url is required"},
 		{"no repos", "version: 1\n", 0o600, "at least one repository"},
+		{"oidc over http", minimalServerConfig + "oidc: { issuer: http://ci.example.com }\n", 0o600, "oidc.issuer: the issuer must be an https URL"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
