@@ -170,8 +170,9 @@ func lexCondition(s string) ([]ghToken, error) {
 	return tokens, nil
 }
 
-// refPrefix translates startsWith(github.ref, 'refs/tags/') to
-// "tag != ”", and the same for refs/heads/ and branch; otherwise "".
+// refPrefix translates startsWith(github.ref, 'refs/tags/') to a test
+// that the tag is not empty, and the same for refs/heads/ and branch.
+// Anything else gives "".
 func refPrefix(tokens []ghToken, i int) string {
 	if i+5 >= len(tokens) || tokens[i+1].text != "(" || tokens[i+2].text != "github.ref" ||
 		tokens[i+3].text != "," || !tokens[i+4].isString || tokens[i+5].text != ")" {
