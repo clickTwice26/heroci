@@ -1,117 +1,229 @@
-# HANDOFF.md — where heroci stands, for the next session
+# HANDOFF.md: where heroci stands, for the next session
 
-Read this first, then `CLAUDE.md`/`AGENTS.md`, then `PLAN.md` §17 (roadmap).
-Updated: 2026-12-18, after M8 part 3 (build agents): M8 complete.
+Updated 2026-12-19, after M9 (all backends). Written so that a session with **no memory of
+earlier work** (a new Claude account, a new machine) can continue exactly from here.
 
-## State
+Read in this order: this file → `CLAUDE.md` (rules, short) → `PLAN.md` (design and roadmap;
+§17 is the milestone table with *As built* rows) → `STYLE.md` before writing code →
+`RELIABILITY.md` before touching persisted state.
 
-| Milestone | Status |
-|---|---|
-| M0 Foundation · M1 Local engine · M2 Server core · M3 CLI ↔ server | merged |
-| M4 Safe deploys · M5 GitHub · M6 Docs + MCP | merged (PR #6 for M6) |
-| M7 Install, secrets, upgrades | merged (PR #7) |
-| **M9 All backends** | **done.** PR #12: ssh, docker, compose, kubernetes. Part 2: helm, nomad, plugin (`hero-provider-<name>`, JSON protocol v1), blue_green/canary strategies (`internal/deploy/strategy.go`) and proxy adapters (`internal/proxy`: Caddy admin API, nginx/HAProxy/Traefik files). |
-| **M8 Parity I** | **done.** Part 1 merged (PR #9): step skipping, concurrency groups, manual inputs, schedules, cache, artifacts. Part 2 (PR #10): deploy approvals, job containers and services. Part 3: build agents (mTLS, labels). **Done.** |
+## What heroci is
 
-`main` is clean; every check passes: `make check`, `go test ./test/e2e/ ./test/chaos/`,
-and cross builds for darwin, windows, linux/arm64 and freebsd.
+A self-hosted CI/CD and deploy tool in Go that replaces GitHub Actions. One binary, `hero`:
+- `hero serve` runs on the owner's server. It takes GitHub webhooks, runs `hero.yml`
+  pipelines, and deploys with automatic rollback.
+- `hero` on a developer machine controls the server over SSH.
+- `hero agent` runs jobs on other machines.
+- There are user docs, a docs web UI and an MCP server for AI agents.
 
-## How the owner wants you to work
+Repo: https://github.com/clickTwice26/heroci, owner's checkout `/home/dark/Desktop/heroci`.
 
-- **Commit small** (strict): one logical change per commit, under ~300 non-test lines,
-  code and its tests together, Conventional Commits. Never a whole milestone at once.
-- Each commit must pass `go build ./... && go vet ./... && go test ./...` and
-  `golangci-lint run ./...` (v2; `make check` runs all of it).
-- One branch per milestone (`feat/m8-...`), one PR into `main`.
-- **Merge the PR straight away, without waiting for GitHub CI**, then carry on
-  (the owner's standing instruction). Merge with:
+## Exact state right now
+
+- `main` holds the merge of this handoff; the last code change is `87ca862` ("Merge #13: M9
+  part 2…"). The working tree is clean. There are no
+  open PRs, no tags and no releases. Old local `feat/*` branches are all merged and can be
+  deleted; the remote has only `main`.
+- **M0–M9 are all merged**: PRs #1–#13 (M8 in #9, #10 and #11; M9 in #12 and #13).
+- **Next milestone: M10, Migration** (see "What to do next").
+- Locally, everything passes on Linux: `make check` (fmt, vet, golangci-lint, `go test -race ./...`),
+  the e2e and chaos tests, and cross builds for windows, darwin, freebsd and linux/arm64.
+
+### GitHub CI: the macOS job is red. Fix this first.
+
+The `ci` workflow (`.github/workflows/ci.yml`) has four jobs:
+- lint, vulncheck and test (ubuntu-latest) **pass**;
+- **test (macos-latest) fails**.
+
+PRs were merged anyway, on the owner's standing instruction (see "How the owner wants you to
+work"). The failures on run 50263945718 are test-environment problems, not product bugs:
+
+1. **Unix socket path too long on macOS.** macOS limits socket paths to 104 bytes, and
+   `t.TempDir()` under `/var/folders/...` goes over it.
+   - Affected: `internal/cli` `TestLogsFollowExitCode/cancelled` (`logs_test.go:76`:
+     `listen unix …/hero.sock: bind: invalid argument`), and probably `test/e2e`
+     `TestSecretsReachTheRunMasked` ("hero serve did not become ready").
+   - Fix: create the socket folder with a short path (`os.MkdirTemp("/tmp", "hero")`) in
+     those helpers.
+2. **The ssh provider's remote scripts use GNU-only commands.**
+   - `internal/deploy/ssh.go` uses `mv -T`, `xargs -r` and `ls | grep`. The fake ssh test
+     runs them on the macOS runner itself, so BSD `mv` exits 64.
+   - The docs say target hosts must be Linux, so either skip `ssh_test.go` on darwin
+     (`//go:build linux`) or make the scripts portable. Portable is better: replace `mv -T`
+     with `mv -f current.next current` on a symlink made with `ln -sfn`, which is atomic on
+     both systems; check before relying on it.
+
+Check with `gh run list --repo clickTwice26/heroci --limit 5` and
+`gh run view <id> --log-failed`.
+
+### Waiting on the owner (don't do these yourself)
+
+- **v0.1.0 release key**: no repo secrets or variables are set yet.
+  - The owner creates an Ed25519 key (see "Release signing" in `docs/upgrade.md`).
+  - The private key goes in the secret `RELEASE_SIGNING_KEY`, the public key in the
+    variable `RELEASE_PUBLIC_KEY`.
+  - Then tag `v0.1.0` (`.github/workflows/release.yml` builds and signs it).
+  - Until then, `hero upgrade` works only with `--binary`.
+
+## How the owner wants you to work (standing instructions)
+
+These were agreed in earlier sessions. A new account doesn't remember them, so they're here:
+
+- **Commit small (strict).**
+  - One logical change per commit, describable in one sentence, under ~300 non-test lines.
+  - Code and its tests go in the same commit. Never commit a whole milestone at once.
+  - Conventional Commits: `feat(deploy): …`, `fix(…)`, `docs: …`, `test(…)`, `refactor(…)`.
+- **Every commit passes** `go build ./... && go vet ./... && go test ./...` and
+  `golangci-lint run ./...`. `make check` runs all of it.
+  - Watch out: `cmd | tail` hides a failing exit code; check `$?`.
+- **Branch and PR per milestone** (for example `feat/m10-migrate`), or per part of a big
+  milestone. Before opening the PR:
+  - run `make check`;
+  - run the cross builds (`GOOS=windows go build ./...`, `GOOS=darwin go vet ./...`,
+    `GOOS=freebsd go build ./...`, `GOARCH=arm64 go build ./...`);
+  - run `go test -race -count=1 ./test/... ./internal/deploy/ ./internal/server/` three
+    times in a row.
+- **Merge the PR right away, without waiting for GitHub CI, then carry on with the next
+  work.** Don't ask whether to merge. Do tell the owner if CI is red.
   ```bash
   gh pr merge N --repo clickTwice26/heroci --merge --delete-branch --subject "Merge #N: <title>"
   git checkout main && git pull --ff-only
   ```
-- Push with the gh credential helper if plain `git push` asks for a password:
+- If plain `git push` asks for a password, push through gh:
   ```bash
   git -c credential.helper= -c credential.helper='!gh auth git-credential' push -u origin <branch>
   ```
-- End each milestone by updating: the PLAN §17 *As built* row, README status, `ARCHITECTURE.md`
-  package list, and `docs/` pages for anything user-facing.
+- **End each milestone** by updating:
+  - the PLAN §17 *As built* row;
+  - the README status line;
+  - the package list in `ARCHITECTURE.md`;
+  - the `docs/` pages for anything user-facing;
+  - this file.
+- Code style is strict, because it's open source:
+  - readable over clever; short functions; `doc.go` per package; comments explain *why*;
+  - standard library first; no global state; `context.Context` first on blocking calls;
+  - wrap errors with context; user-facing errors carry an `errcode`.
+
+## Environment facts
+
+- go.mod says `go 1.26.0`. The owner's machine has Go 1.27.4 and golangci-lint 2.14.0 (v2 config).
+- `gh` is logged in as the repo owner. Git commits use the owner's name.
+- The Docker daemon is **not running** on the owner's machine. The real-engine container
+  test is opt-in (`HERO_TEST_CONTAINERS=1`), and every deploy-provider test uses fake
+  programs (`ssh`, `docker`, `kubectl`, `helm`, `nomad`, `hero-provider-*`) written into a
+  temp dir.
 
 ## Conventions you'll need
 
 - Module `github.com/clickTwice26/heroci`, binary `hero` (`make build` → `./bin/hero`).
-  go.mod says go 1.26.0.
-- Dependencies need an ADR; the existing ones are 0001–0006. **The next free number is 0007.**
-- Error codes are `HERO-Exxxx` in `internal/errcode/codes.go`. Each code gets `{Code, Title, Help}`.
-  Read them with `errcode.Of(err)`; there is no `errcode.Is`. Ranges in use go up to E6xxx
-  (secrets E600x, backup E6101, upgrade E6201). M8 added E1301 (run inputs), E2101 (container engine), E4007/E4008 (approvals), E2102 (no runner).
-- CLI commands are registered in `(a *App) commands()` in `internal/cli/cli.go`, one file per command.
-  Helpers: `app.newFlags`, `parseFlags`, `addRemoteFlags` (`--server`, `--json`), `remote.connect`.
-- New `hero.yml`/`server.yml` keys must also go into `internal/schema/*.schema.json` (a test checks it).
-- User docs live in `docs/*.md`, embedded into the binary. The page order is set in
-  `internal/handbook/handbook.go`. The CLI reference and error pages are generated, so don't edit them by hand.
-- Test helpers:
+- **Dependencies** need an ADR in `docs/adr/`. The existing ones are 0001–0006 (yaml,
+  sqlite, server config, markdown, MCP SDK, secrets cipher). **The next free number is 0007.**
+- **Error codes** are `HERO-Exxxx` in `internal/errcode/codes.go`.
+  - The table must stay sorted by code. Each entry is `{Code, Title, Help}`.
+  - Read them with `errcode.Of(err)`, which returns `(Code, bool)`. There is no `errcode.Is`.
+    The usage error is `errcode.Usage` (E0001).
+  - Highest codes in use: E1301 (inputs), E2101/E2102 (containers, no runner),
+    E4007/E4008 (approvals), E5002, E6001/E6002 (secrets), E6101 (backup), E6201 (upgrade).
+- **Store migrations**: `internal/store/migrations/NNNN_name.sql`. The last is
+  `0010_agents.sql`, so the next is 0011. They are forward-only, one transaction each.
+- **CLI**: commands are registered in `(a *App) commands()` in `internal/cli/cli.go`, one
+  file per command. Helpers: `app.newFlags`, `parseFlags`, `addRemoteFlags`
+  (`--server`, `--json`), `remote.connect`.
+- **Config**: every new `hero.yml` or `server.yml` key also goes into
+  `internal/schema/*.schema.json`; a test checks it, including inside `oneOf`. Validation
+  lives in `internal/config`:
+  - `deploy.go`: deploy and provider checks;
+  - `providers.go`: helm, nomad and plugin;
+  - `strategy.go`: blue_green, canary and proxy;
+  - `rules.go`: shared checks.
+- **Docs**: `docs/*.md` are embedded into the binary. Page order is set in
+  `internal/handbook/handbook.go`. The CLI reference and error pages are generated; don't
+  edit them by hand.
+- **Test helpers**:
   - `internal/cli`: `runCLI`, `remoteCLI`, `fakeServer`/`withHello`, `writePipeline`.
   - `internal/server`: `newAPIEnv`, `e.call`, `writeConfig`.
   - `internal/store`: `openTest`.
+  - `internal/deploy`: `newEngineEnv`, `e.deploy(content, healthy, edit)`, `repoWith`.
   - `test/e2e`: `newWorld`, `w.serve()`, which returns a `stop` func that sends SIGTERM.
-- Lint gotchas:
+- **Lint gotchas**:
   - gosec false positives (G304/G703) get `//nolint:gosec // reason`.
   - nolintlint rejects a nolint comment that isn't needed.
-  - goimports wants the internal imports in a group of their own.
+  - goimports wants internal imports in their own group.
+  - `unused` and `unparam` fire on code no caller uses yet, so land helpers together with
+    their first user.
 
-## Waiting on the owner (don't do these yourself)
+## Deploy engine (M4 + M9), the part most recently built
 
-- **v0.1.0 release key:** create an Ed25519 key, following "Release signing" in `docs/upgrade.md`.
-  - Save the private key as the repo secret `RELEASE_SIGNING_KEY`.
-  - Save the public key as the repo variable `RELEASE_PUBLIC_KEY`.
-  - Then tag `v0.1.0`. Until then, `hero upgrade` works only with `--binary`.
+- `internal/deploy/job.go` runs prepare → migrate → activate → verify (health) → cleanup.
+  Each step is journaled first. A failure after activate rolls back to the environment's
+  `LastGoodRelease`. `recover.go` finishes a journaled deploy after a crash, rebuilding the
+  provider from the stored config JSON.
+- Provider interface: `Prepare(ctx, Release) (dir, error)`, `Activate`,
+  `Rollback(ctx, to Release)` and `Cleanup(ctx, keep []string)`. Every method must be safe to
+  run twice. One file per provider in `internal/deploy/`, built in `newBaseProvider`
+  (`engine.go`):
+  - `release`
+  - `script`
+  - `ssh`
+  - `docker`
+  - `compose`
+  - `kubernetes`
+  - `helm`
+  - `nomad`
+  - `plugin`
+- Providers that can't roll back from what is live keep each release's files under
+  `<data_dir>/deploys/<repo>/<env>/<release>/` with `saveRelease`/`savedDir`/`cleanupSaved`
+  (`saved.go`): compose files, kubernetes manifests, nomad job files and helm revision
+  numbers.
+- **Plugins**: `hero-provider-<name> <call>` with a JSON request on stdin, protocol 1
+  (`plugin.go`). The protocol is documented in `docs/deploy.md`.
+- **Strategies** (`strategy.go`): `blue_green` and `canary` wrap any provider with
+  `StartSlot` (docker, script).
+  - The new release starts in the idle slot, and the health check is aimed at it with
+    `${HERO_UPSTREAM}`.
+  - Then `internal/proxy` moves the traffic: Caddy through its admin API, or a file for
+    nginx, HAProxy or Traefik, restored on failure.
+  - The slot state is `slots.json` in the environment's state folder.
+- Providers only run argv commands; values from `hero.yml` are never put into a shell
+  string. ssh's remote scripts quote with `quote()`.
 
-## Known gaps carried forward (recorded in PLAN §17)
+## What to do next
+
+1. **Fix the macOS CI job** (above). It's small: a few commits on a `fix/macos-ci` branch.
+2. **Start M10, Migration** (PLAN §9.1 and the M10 row in §17). M10 ends with **v1.0.0**,
+   when the stability and support promises start. The pieces:
+   - `hero migrate github-actions`: read `.github/workflows/*.yml` and write `hero.yml`.
+     Print a report of what was converted 1:1, what was mapped (with why) and what needs
+     manual work, with a docs link for each. Nothing is silently dropped. Reuse
+     `internal/config` types for the output, and check them with the schema.
+   - **Shadow mode**: run heroci next to GitHub Actions on the same commits without
+     deploying. `hero compare` shows both results side by side.
+   - **Migration guides** in `docs/`, with examples for common workflows.
+   - The MCP tool `convert_github_actions` (PLAN mentions it for M10).
+3. After M10: M11 Parity II (marketplace actions, OIDC, `workflow_run`, Windows agents),
+   M12 cloud providers, M13 visibility.
+
+## Known gaps carried forward (also in PLAN §17 *As built* rows)
 
 - `hero init` hasn't been built. It should also write an `AGENTS.md` into user repos.
-- `mcp.toml` per-server MCP config and the `list_servers` MCP tool are not built.
-- Deploy crash recovery: a rollback recovered after a crash runs **without secrets**.
-- From M6: run-log MCP resources, `hero mcp install`, the `--dashboard` tab, and the heroci.dev static docs build.
-- From M5: GitHub's redeliver API isn't used yet. Fork PRs are refused until the sandbox exists.
-
-## M8, as built
-
-Already built in part 1 (see `docs/pipeline.md`, which documents every hero.yml key):
-- packages `glob` (patterns with `**`), `cron`, `archive` (safe tar.gz) and `artifacts`;
-- step `inputs:`, `concurrency:`, `on.manual.inputs`, `on.schedule`, `cache:` and `artifacts:`;
-- server data dirs `skip/`, `cache/` and `artifacts/`, plus the scheduler loop (`internal/server/schedules.go`);
-- pull request runs use caches and skips but never save them (`runner.Options.CacheReadOnly`).
-
-Built in part 2 (PR for `feat/m8-approvals`):
-- **Approvals:** `approval: required` / `approval_timeout` on a deploy; table `approvals`
-  (migration 0009), decided once, kept across retries; the worker waits in
-  `internal/worker/approvals.go`; API `approvals.list` / `approvals.decide`; CLI
-  `hero approvals|approve|reject`; MCP has only the read tool `list_approvals` (agents
-  cannot approve, on purpose).
-- **Containers and services:** package `internal/container` drives the docker or podman CLI
-  (values go through the environment, never argv); `runner/containers.go` starts the
-  network, services (health-waited) and job container, runs steps with `docker exec`, and
-  always cleans up; the server removes leftovers at start (owner label per data dir).
-  `HERO_TEST_CONTAINERS=1` runs the real-engine test.
-
-Built in part 3 (branch `feat/m8-agents`), so **M8 is complete**:
-- **Build agents:** `internal/pki` (the server's CA, `<data_dir>/agents/`), `internal/agentapi`
-  (protocol: HTTPS + mutual TLS), `internal/server/{dispatch,agents_http,agents}.go` (queue,
-  agents port, `agents.add|list|revoke`), `internal/agent` (join, renew, claim, run, stream
-  logs, send artifacts), CLI `hero agent join|run` and `hero agents`, and
-  `contrib/systemd/hero-agent.service`. Store migration 0010 (`agents`). Docs:
-  `docs/build-agents.md`. Error code E2102 (no machine has the labels).
-
-Known limits (also in PLAN's M8 "As built" row): agent tasks do not survive a server
-restart (the run is retried), agents use no cache and no step skipping, and each agent runs
-one job at a time.
-
-M10 (migration from GitHub Actions) is next. Deploy notes: providers live in `internal/deploy/<name>.go`, settings in `config.Deploy.<Name>`; providers that cannot roll back from what is live keep files with `saveRelease` (`internal/deploy/saved.go`); strategies wrap any provider with `StartSlot` (docker, script) and keep `slots.json` in the environment's state folder.
-
-Design references: PLAN §4.2 (controller ↔ agents mTLS), §7 (GitHub Actions parity),
-§5 (reliability rules every new state machine must follow) and `RELIABILITY.md`.
+- Per-server `mcp.toml` and the `list_servers` MCP tool are not built. Also from M6:
+  run-log MCP resources, `hero mcp install`, the `--dashboard` tab, and the static docs
+  build for heroci.dev.
+- From M5: GitHub's redeliver API isn't used yet. Fork PRs are refused until the sandbox
+  exists.
+- A deploy rollback recovered after a crash runs **without secrets**.
+- From M8: agent tasks don't survive a server restart (the run is retried); agents use no
+  cache and no step skipping; one job per agent at a time.
+- From M9:
+  - Saved deploy files (`<data_dir>/deploys/`) are not in backups.
+  - Strategies only work with docker and script.
+  - A kubernetes rollback leaves objects that only the failed release added.
+  - Nothing has run against a real cluster, Nomad, helm or proxy; only fakes.
 
 ## Starting prompt for a new session
 
-> Read HANDOFF.md, CLAUDE.md and PLAN.md, then start M10 on a new branch. Commit small,
-> merge the PR into main without waiting for CI, and update HANDOFF.md when you finish.
+> Read HANDOFF.md, CLAUDE.md and PLAN.md in /home/dark/Desktop/heroci. First fix the
+> failing macOS CI job described in HANDOFF.md on a `fix/macos-ci` branch, then start M10
+> (migration from GitHub Actions) on a new branch. Commit small, run `make check` before
+> each push, merge each PR into main right away without waiting for CI, and update
+> HANDOFF.md when you finish.
