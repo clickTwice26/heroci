@@ -72,3 +72,26 @@ jobs:
 		t.Errorf("the hero.yml is invalid: %v\n%s", err, data)
 	}
 }
+
+func TestConvertIDTokenPermission(t *testing.T) {
+	r := convert(t, "ci.yml", `on: push
+permissions: { id-token: write, contents: read }
+jobs:
+  deploy:
+    steps: [{run: ./deploy.sh}]
+  lint:
+    permissions: read-all
+    steps: [{run: make lint}]
+`, "release.yml", `on: push
+permissions: write-all
+jobs:
+  publish:
+    steps: [{run: ./publish.sh}]
+`, "plain.yml", "on: push\njobs:\n  build:\n    steps: [{run: make}]\n")
+	for job, want := range map[string]bool{"deploy": true, "lint": false, "publish": true, "build": false} {
+		if got := r.File.Jobs[job].IDToken; got != want {
+			t.Errorf("%s: id_token = %v", job, got)
+		}
+	}
+	item(t, r, Mapped, "ci.yml jobs.deploy id_token")
+}
