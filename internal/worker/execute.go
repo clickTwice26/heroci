@@ -104,6 +104,9 @@ func (d Deps) prepareAndRun(ctx context.Context, run store.Run, work string, log
 	if ok, reason := pipeline.Triggered(f, run.Event, run.Ref, run.Base); !ok {
 		return outcome{state.Skipped, reason}
 	}
+	if ok, reason := d.changedPaths(ctx, f, run, log); !ok {
+		return outcome{state.Skipped, reason}
+	}
 	inputs, err := pipeline.ResolveInputs(f, run.Event, run.Inputs)
 	if err != nil {
 		return outcome{state.Failed, err.Error()}
