@@ -1,6 +1,6 @@
 # HANDOFF.md: where heroci stands, for the next session
 
-Updated 2026-12-19, after M11 part 2 (marketplace actions: `uses:` steps). Written so that a session with **no memory of
+Updated 2026-12-19, after M11 part 3 (OIDC issuer: cloud logins without keys). Written so that a session with **no memory of
 earlier work** (a new Claude account, a new machine) can continue exactly from here.
 
 Read in this order: this file → `CLAUDE.md` (rules, short) → `PLAN.md` (design and roadmap;
@@ -20,9 +20,9 @@ Repo: https://github.com/clickTwice26/heroci, owner's checkout `/home/dark/Deskt
 
 ## Exact state right now
 
-- `main` holds the merge of M11 part 2 (marketplace actions) and this handoff. The working tree is
+- `main` holds the merge of M11 part 3 (OIDC issuer) and this handoff. The working tree is
   clean. There are no open PRs, no tags and no releases.
-- **M0–M10 and M11 parts 1–2 are merged.** M10: part 1 is PR #16 (`hero migrate github-actions`), part 2 the
+- **M0–M10 and M11 parts 1–3 are merged.** M10: part 1 is PR #16 (`hero migrate github-actions`), part 2 the
   PR after this file's last change (shadow mode, `hero compare`).
 - **M10 ends with v1.0.0, which cannot be tagged yet**: releases wait for the signing key
   (below). Everything else for v1.0.0 is in place.
@@ -126,7 +126,21 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
   - `unused` and `unparam` fire on code no caller uses yet, so land helpers together with
     their first user.
 
-## Marketplace actions (M11 part 2), the part most recently built
+## OIDC issuer (M11 part 3), the part most recently built
+
+- `internal/oidc`: `LoadOrCreateKey`, `Key.Sign`/`JWK`, `Issuer` (`Grant`, `Token`,
+  `Handler` for discovery, JWKS and the token endpoint), `Job.Claims` (GitHub's names).
+- Wiring: `server.Config.OIDC`; `server.New` makes the issuer and sets
+  `worker.Deps.IDTokens`; routes in `httpServer`. `worker.Deps.idToken` grants per job (none
+  in shadow mode) and masks the request token. `runner.Options.IDToken` / `JobEnv`
+  (`runHereOrThere`); `agentapi.Task.Env` carries it to agents.
+- `pipeline.GitHubEvent` maps heroci events to GitHub's (shared with actions).
+- Converter: `internal/migrate/oidc.go` (`Permissions` in workflow.go).
+- End-to-end test: `internal/server/oidc_test.go` (a job curls the token endpoint; the token
+  is checked with the server's JWKS). Not tried against a real cloud: that needs a public
+  https issuer.
+
+## Marketplace actions (M11 part 2)
 
 - `internal/actions`: `ParseRef`, `Cache.Fetch` (git into `<dir>/<owner>/<repo>/<sha>`),
   `Load` (action.yml), `Eval`/`Interpolate`/`Condition` (GitHub expressions),
@@ -235,8 +249,8 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
 1. **v1.0.0**, once the owner has set the release key (see "Waiting on the owner"): tag
    `v1.0.0` (after or instead of `v0.1.0`; ask the owner). PLAN §14 has the support promises
    that start then.
-2. M11 part 3: OIDC issuer (heroci signs short-lived JWTs for AWS/GCP/Azure keyless login;
-   needs a public HTTPS issuer URL and a JWKS endpoint). Part 4: Windows agents.
+2. M11 part 4: Windows agents (the last part of M11). OIDC follow-ups, if wanted: a key
+   rotation command (publish old and new keys for a while), ID tokens for `deploy:`.
 3. M12 cloud providers, M13 visibility.
 4. Actions follow-ups, if wanted: `$GITHUB_ENV`/`$GITHUB_PATH` for `run:` steps too (the
    converter still reports them), a per-run GitHub token from the GitHub App installation
@@ -263,6 +277,7 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
 
 ## Starting prompt for a new session
 
-> Read HANDOFF.md, CLAUDE.md and PLAN.md in /home/dark/Desktop/heroci. M11 parts 1–2
-> (`on.after`, marketplace actions) are done. Start M11 part 3 (OIDC issuer) on a new branch. Commit small, run `make check` before each push, merge each PR into main right
+> Read HANDOFF.md, CLAUDE.md and PLAN.md in /home/dark/Desktop/heroci. M11 parts 1–3
+> (`on.after`, marketplace actions, OIDC issuer) are done. Start M11 part 4 (Windows agents)
+> on a new branch. Commit small, run `make check` before each push, merge each PR into main right
 > away without waiting for CI, and update HANDOFF.md when you finish.
