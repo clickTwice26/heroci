@@ -84,6 +84,12 @@ func (a *api) handle(ctx context.Context, method string, params json.RawMessage,
 			return nil, err
 		}
 		return a.trigger(ctx, p)
+	case "runs.compare":
+		var p CompareParams
+		if err := decode(params, &p); err != nil {
+			return nil, err
+		}
+		return a.compare(ctx, p)
 	case "runs.logs":
 		var p LogsParams
 		if err := decode(params, &p); err != nil {

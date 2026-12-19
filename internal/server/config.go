@@ -58,6 +58,10 @@ type Repo struct {
 	WebhookSecretFile string `yaml:"webhook_secret_file"`
 	Report            *bool  `yaml:"report"` // show runs on GitHub; default true when github is set
 	Badge             bool   `yaml:"badge"`  // serve a public status badge
+	// Shadow runs the pipeline on every push and pull request, but never
+	// deploys and never reports to GitHub: for trying heroci next to
+	// another CI system (`hero compare` shows both).
+	Shadow bool `yaml:"shadow"`
 
 	secret []byte // read from WebhookSecretFile by LoadConfig
 }

@@ -61,6 +61,7 @@ func New(opts Options) *mcp.Server {
 	h.addPrompts(s)
 	if opts.Connect != nil {
 		h.addRunTools(s)
+		h.addCompareTool(s)
 		if opts.Allow >= Operate {
 			h.addOperateTools(s)
 		}

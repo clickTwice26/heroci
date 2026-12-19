@@ -1,6 +1,6 @@
 # HANDOFF.md: where heroci stands, for the next session
 
-Updated 2026-12-19, after M10 part 1 (`hero migrate github-actions`). Written so that a session with **no memory of
+Updated 2026-12-19, after M10 (migration: `hero migrate`, shadow mode, `hero compare`). Written so that a session with **no memory of
 earlier work** (a new Claude account, a new machine) can continue exactly from here.
 
 Read in this order: this file → `CLAUDE.md` (rules, short) → `PLAN.md` (design and roadmap;
@@ -20,18 +20,15 @@ Repo: https://github.com/clickTwice26/heroci, owner's checkout `/home/dark/Deskt
 
 ## Exact state right now
 
-- `main` holds the merge of this handoff; the last code change is `2c41d90` ("Merge #16: M10
-  part 1…"). The working tree is clean. There are no open PRs, no tags and no releases.
-  Old local branches are all merged and can be deleted; the remote has only `main`.
-- **M0–M9 are merged**, and **M10 part 1** (PR #16): `hero migrate github-actions`.
-- **Next: M10 part 2, shadow mode and `hero compare`** (see "What to do next").
-- Everything passes locally on Linux: `make check` (fmt, vet, golangci-lint,
-  `go test -race ./...`), the e2e and chaos tests, and cross builds for windows, darwin,
-  freebsd and linux/arm64.
-- **GitHub CI is green on all four jobs**, macOS included, since PR #15 fixed it (socket paths
-  over macOS's 104-byte limit in tests; `mv -T`/`xargs -r` in the ssh provider's remote
-  scripts, now `mv -T … || mv -h …` and a read loop, so BSD and macOS hosts work too).
-  Check with `gh run list --repo clickTwice26/heroci --limit 5`.
+- `main` holds the merge of M10 part 2 (shadow mode and `hero compare`) and this handoff.
+  The working tree is clean. There are no open PRs, no tags and no releases.
+- **M0–M10 are merged.** M10: part 1 is PR #16 (`hero migrate github-actions`), part 2 the
+  PR after this file's last change (shadow mode, `hero compare`).
+- **M10 ends with v1.0.0, which cannot be tagged yet**: releases wait for the signing key
+  (below). Everything else for v1.0.0 is in place.
+- Everything passes locally on Linux: `make check`, the e2e and chaos tests, and cross builds
+  for windows, darwin, freebsd and linux/arm64. GitHub CI is green on all four jobs, macOS
+  included, since PR #15. Check with `gh run list --repo clickTwice26/heroci --limit 5`.
 
 ### Waiting on the owner (don't do these yourself)
 
@@ -129,7 +126,7 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
   - `unused` and `unparam` fire on code no caller uses yet, so land helpers together with
     their first user.
 
-## Migration (M10 part 1), the part most recently built
+## Migration (M10), the part most recently built
 
 - `internal/migrate`: `Parse` (one workflow) → `Convert([]*Workflow)` → `Result{File, YAML, Report}`.
   `LoadDir` reads `.github/workflows`. Files: `workflow.go` (GitHub's types; every struct keeps
@@ -145,6 +142,14 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
 - `config.Marshal` writes a `File` back out (all config yaml tags now have `omitempty`).
 - CLI `internal/cli/migrate.go`; MCP `internal/mcpserver/migrate_tools.go`
   (`convert_github_actions`, preview only) and the `migrate_github_actions` prompt.
+- **Shadow mode**: `shadow: true` on a repo in server.yml. `Config.Reports` is false for it and
+  `worker.Deps.Shadow` makes `deployAll` skip deploys. Decided (owner did not object): shadow
+  runs post nothing to GitHub.
+- **`hero compare`**: `runs.compare` in `internal/server/api_compare.go` takes the newest run
+  per commit and `github.API.CommitChecks` (check runs of the `github-actions` app, Checks
+  API, so no new App permission), summarized as success/failure/pending/none. Needs the
+  `github` section; GitHub errors show per commit. CLI `internal/cli/compare.go`, MCP
+  `compare_with_github_actions`.
 
 ## Deploy engine (M4 + M9)
 
@@ -183,22 +188,15 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
 
 ## What to do next
 
-1. **M10 part 2: shadow mode and `hero compare`** (PLAN §9.1). Ends M10 with **v1.0.0**, when
-   the stability and support promises start. Open design questions to settle with the owner
-   first:
-   - Shadow mode: probably a per-repo `shadow: true` in `server.yml` that runs pipelines on
-     the same pushes but never deploys. Should shadow runs post GitHub check runs (perhaps
-     under another name, so they can't block merges), or stay silent?
-   - `hero compare`: fetch the GitHub Actions results for the same commits (Checks or Actions
-     API, with the App's token; `internal/github` has App sign-in) and show them next to
-     heroci's runs: per commit, pass/fail and duration on each side.
-   - Then: update the migration guide's "leave the GitHub workflows in place" advice to
-     point at shadow mode, and the MCP tools if `compare` gets one.
-2. Small parity gaps the converter reports, worth closing before v1.0.0: the server ignores
+1. **v1.0.0**, once the owner has set the release key (see "Waiting on the owner"): tag
+   `v1.0.0` (after or instead of `v0.1.0`; ask the owner). PLAN §14 has the support promises
+   that start then.
+2. **Parity gaps the converter reports**, best closed early: the server ignores
    `on.push.paths` / `on.pull_request.paths` and never starts runs for `on.tag`
-   (`internal/pipeline/trigger.go`). Matrix `include`/`exclude` is also missing.
-3. After M10: M11 Parity II (marketplace actions, OIDC, `workflow_run`, Windows agents),
-   M12 cloud providers, M13 visibility.
+   (`internal/pipeline/trigger.go`, and the webhook intake for tag pushes); matrix
+   `include`/`exclude`; job `outputs`.
+3. M11 Parity II (marketplace actions, OIDC, `workflow_run`, Windows agents), M12 cloud
+   providers, M13 visibility.
 
 ## Known gaps carried forward (also in PLAN §17 *As built* rows)
 
@@ -222,7 +220,7 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
 
 ## Starting prompt for a new session
 
-> Read HANDOFF.md, CLAUDE.md and PLAN.md in /home/dark/Desktop/heroci. Continue M10 with
-> part 2 (shadow mode and `hero compare`) on a new branch; settle the open design questions
-> in HANDOFF.md with me first. Commit small, run `make check` before each push, merge each
-> PR into main right away without waiting for CI, and update HANDOFF.md when you finish.
+> Read HANDOFF.md, CLAUDE.md and PLAN.md in /home/dark/Desktop/heroci. M10 is done. Close the
+> parity gaps listed in HANDOFF.md (paths filters and tag runs first) on a new branch, then
+> start M11. Commit small, run `make check` before each push, merge each PR into main right
+> away without waiting for CI, and update HANDOFF.md when you finish.

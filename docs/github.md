@@ -43,6 +43,7 @@ repos:
     webhook_secret_file: /etc/hero/acme-app.secret
     report: true      # default when github is set; false to keep a repository quiet
     badge: false      # see below
+    shadow: false     # true: run, but never deploy or report; see "Migrating from GitHub Actions"
 ```
 
 Key and token files must be readable only by their owner (`chmod 600`), or heroci refuses

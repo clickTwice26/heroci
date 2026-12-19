@@ -48,3 +48,27 @@ func TestChecks(t *testing.T) {
 		t.Errorf("bad credentials: %v (temporary %v)", err, Temporary(err))
 	}
 }
+
+func TestCommitChecks(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/repos/acme/app/commits/abc123/check-runs" || r.URL.Query().Get("filter") != "latest" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`{"total_count": 2, "check_runs": [
+			{"name": "test (1.27)", "status": "completed", "conclusion": "success",
+			 "started_at": "2026-12-19T10:00:00Z", "completed_at": "2026-12-19T10:03:00Z", "app": {"slug": "github-actions"}},
+			{"name": "heroci", "status": "completed", "conclusion": "failure", "app": {"slug": "heroci"}}]}`))
+	}))
+	defer srv.Close()
+
+	api := &API{BaseURL: srv.URL, Tokens: StaticToken("t")}
+	checks, err := api.CommitChecks(context.Background(), "acme/app", "abc123", ActionsApp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(checks) != 1 || checks[0].Name != "test (1.27)" || checks[0].Conclusion != ConclusionSuccess ||
+		checks[0].CompletedAt.Sub(checks[0].StartedAt).Minutes() != 3 || checks[0].App != ActionsApp {
+		t.Errorf("checks = %+v", checks)
+	}
+}

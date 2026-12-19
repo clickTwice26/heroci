@@ -9,6 +9,7 @@ import (
 
 	"github.com/clickTwice26/heroci/internal/errcode"
 	"github.com/clickTwice26/heroci/internal/migrate"
+	"github.com/clickTwice26/heroci/internal/server"
 )
 
 type workflowIn struct {
@@ -49,6 +50,30 @@ func (h *handlers) addMigrateTools(s *mcp.Server) {
 		summary := fmt.Sprintf("%d converted, %d mapped, %d need a person",
 			r.Count(migrate.Converted), r.Count(migrate.Mapped), r.Count(migrate.Manual))
 		return nil, convertOut{YAML: string(res.YAML), Report: r, Summary: summary}, nil
+	})
+}
+
+type compareIn struct {
+	Repo  string `json:"repo" jsonschema:"repository as owner/name"`
+	Limit int    `json:"limit,omitempty" jsonschema:"how many recent commits; default 10, at most 50"`
+}
+
+type compareOut struct {
+	Commits []server.Comparison `json:"commits"`
+}
+
+// addCompareTool offers hero compare. It needs a server, so it is added
+// with the run tools.
+func (h *handlers) addCompareTool(s *mcp.Server) {
+	mcp.AddTool(s, &mcp.Tool{
+		Name: "compare_with_github_actions",
+		Description: "For a repository tried in shadow mode: each recent commit's heroci run next to GitHub Actions' " +
+			"result on the same commit, and whether they agree. Use get_logs on runs that disagree.",
+		Annotations: readOnly,
+	}, func(ctx context.Context, req *mcp.CallToolRequest, in compareIn) (*mcp.CallToolResult, compareOut, error) {
+		var out compareOut
+		err := h.call(ctx, req, "runs.compare", server.CompareParams{Repo: in.Repo, Limit: in.Limit}, &out.Commits)
+		return nil, out, err
 	})
 }
 

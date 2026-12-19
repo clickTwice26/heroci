@@ -92,6 +92,17 @@ func TestRepoReportOff(t *testing.T) {
 	}
 }
 
+func TestShadowRepoNeverReports(t *testing.T) {
+	yml := strings.Replace(minimalServerConfig, "webhook_secret_file: SECRET", "webhook_secret_file: SECRET\n    shadow: true", 1)
+	c, err := LoadConfig(githubConfig(t, yml, "github:\n  token_file: TOKEN\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Reports("acme/app") || !c.Shadow("acme/app") || c.Shadow("acme/other") {
+		t.Error("shadow: true not applied")
+	}
+}
+
 func TestSecureURL(t *testing.T) {
 	for raw, want := range map[string]bool{
 		"https://api.github.com":         true,
