@@ -75,6 +75,8 @@ func runAction(ctx context.Context, job *pipeline.Job, step *pipeline.Step, opts
 				Github:    githubContext(job, opts),
 				Inputs:    opts.Inputs,
 				User:      currentUser(),
+				Matrix:    job.Matrix,
+				Needs:     job.NeedOutputs,
 			},
 		}
 	}

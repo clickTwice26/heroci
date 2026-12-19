@@ -61,6 +61,16 @@ func TestCompositeAction(t *testing.T) {
 		"actions/upper/action.yml": upperAction,
 		"sub/.keep":                "",
 	})
+	r.Job.Matrix = map[string]string{"os": "linux"}
+	r.Job.Needs = map[string]map[string]string{"build": {"tag": "v1"}}
+	up, err := r.Run(context.Background(), Step{Uses: "./actions/upper", With: map[string]string{
+		"text": "${{ matrix.os }}-${{ needs.build.outputs.tag }}-${{ needs.build.result }}"}}, nil, nil)
+	if err != nil || up.Outputs["upper"] != "LINUX-V1-SUCCESS" {
+		t.Fatalf("matrix and needs: %q, %v", up.Outputs, err)
+	}
+	if got := r.steps; len(got) != 0 {
+		t.Errorf("a step without an id was recorded: %v", got)
+	}
 	res, err := r.Run(context.Background(), Step{ID: "g", Uses: "./actions/greet", With: map[string]string{"who": "${{ env.NAME }}"}},
 		map[string]string{"NAME": "Ada"}, nil)
 	if err != nil {

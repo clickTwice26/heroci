@@ -60,6 +60,9 @@ type Job struct {
 	Github map[string]any    // the github context; see GithubContext
 	Inputs map[string]string // the run's inputs
 	User   string            // "uid:gid" Docker actions run as; "": the image's user
+	Matrix map[string]string // the job's matrix values
+	// Needs are the outputs of the jobs this one needs, by job.
+	Needs map[string]map[string]string
 }
 
 // Runner runs the action steps of one job, in order.
@@ -135,7 +138,19 @@ func (r *Runner) contexts(env, inputs map[string]string, steps map[string]any) C
 		"inputs": toAny(inputs),
 		"steps":  steps,
 		"job":    map[string]any{"status": "success"},
+		"matrix": toAny(r.Job.Matrix),
+		"needs":  r.needsContext(),
 	}
+}
+
+// needsContext is needs.<job>.outputs.<name>; a needed job succeeded,
+// or this one would not run.
+func (r *Runner) needsContext() map[string]any {
+	out := map[string]any{}
+	for job, outputs := range r.Job.Needs {
+		out[job] = map[string]any{"outputs": toAny(outputs), "result": "success"}
+	}
+	return out
 }
 
 func (r *Runner) runnerContext() map[string]any {
