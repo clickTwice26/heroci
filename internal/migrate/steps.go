@@ -17,7 +17,8 @@ func (c *converter) step(where string, job *config.Job, s *Step, outer scope) []
 	c.unknownKeys(where, s.Keys, "id", "name", "if", "uses", "with", "run", "shell",
 		"working-directory", "env", "timeout-minutes", "continue-on-error")
 	if s.Uses != "" {
-		return c.action(where, job, s)
+		c.action(where, job, s)
+		return nil
 	}
 	own := c.env(where+" env", s.Env)
 	script, secrets := c.script(where, s.Run)
@@ -95,12 +96,4 @@ func (c *converter) shell(where, shell, script string) string {
 	}
 	c.add(Manual, where+" shell", "shell "+shell+" not converted", "heroci runs steps with sh -e; call "+shell+" from the script", docShell)
 	return script
-}
-
-// action converts a uses: step.
-func (c *converter) action(where string, job *config.Job, s *Step) []string {
-	c.add(Manual, where, "action "+s.Uses+" not converted",
-		"replace it with the commands it runs; support for marketplace actions is planned", docActions)
-	job.Steps = append(job.Steps, placeholder("replace the action "+s.Uses+" with commands"))
-	return nil
 }
