@@ -2,6 +2,8 @@ package migrate
 
 import (
 	"fmt"
+	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -70,11 +72,27 @@ func (c *converter) needs(where string, w *Workflow, id string, needs []string) 
 	return out
 }
 
+// stepOutput matches ${{ steps.<id>.outputs.<name> }}.
+var stepOutput = regexp.MustCompile(`^\$\{\{\s*steps\.[A-Za-z_][A-Za-z0-9_-]*\.outputs\.([A-Za-z_][A-Za-z0-9_-]*)\s*\}\}$`)
+
+// outputs checks a job's outputs. A heroci job's outputs are everything
+// its steps write to $HERO_OUTPUT, so an output that is a step's output of
+// the same name needs nothing more.
+func (c *converter) outputs(where string, outputs map[string]string) {
+	for _, name := range slices.Sorted(maps.Keys(outputs)) {
+		m := stepOutput.FindStringSubmatch(strings.TrimSpace(outputs[name]))
+		if m != nil && m[1] == name {
+			c.add(Converted, where+"."+name, "the step's output", "steps write it to $HERO_OUTPUT, which makes it the job's output", docOutputs)
+			continue
+		}
+		c.add(Manual, where+"."+name, "not converted",
+			fmt.Sprintf("a heroci job's outputs are what its steps write to $HERO_OUTPUT: write %s=<value> there", name), docOutputs)
+	}
+}
+
 // jobExtras reports job settings heroci handles another way.
 func (c *converter) jobExtras(where string, j *Job) {
-	if slices.Contains(j.Keys, "outputs") {
-		c.add(Manual, where+" outputs", "not converted", "heroci jobs have no outputs yet; pass values in files with artifacts", docOutputs)
-	}
+	c.outputs(where+" outputs", j.Outputs)
 	if slices.Contains(j.Keys, "environment") {
 		c.add(Manual, where+" environment", "not converted", "deploys in heroci are deploy: entries, with approvals and rollback", docDeploys)
 	}

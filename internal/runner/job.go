@@ -324,7 +324,7 @@ func stepEnv(job *pipeline.Job, step *pipeline.Step, opts Options) []string {
 	}
 	for need, outputs := range job.NeedOutputs {
 		for name, value := range outputs {
-			env[NeedOutputEnv(need, name)] = value
+			env[pipeline.NeedOutputEnv(need, name)] = value
 		}
 	}
 	for name, value := range opts.Inputs {
@@ -342,12 +342,4 @@ func stepEnv(job *pipeline.Job, step *pipeline.Step, opts Options) []string {
 		list = append(list, key+"="+env[key])
 	}
 	return list
-}
-
-// NeedOutputEnv is the environment variable an output of a needed job is
-// given as: output "version" of job "build-image" is
-// HERO_NEEDS_BUILD_IMAGE_VERSION.
-func NeedOutputEnv(job, name string) string {
-	up := func(s string) string { return strings.ToUpper(strings.ReplaceAll(s, "-", "_")) }
-	return "HERO_NEEDS_" + up(job) + "_" + up(name)
 }

@@ -90,6 +90,14 @@ func (c Combination) Label() string {
 	return strings.Join(parts, ",")
 }
 
+// NeedOutputEnv is the environment variable an output of a needed job is
+// given as: output "version" of job "build-image" is
+// HERO_NEEDS_BUILD_IMAGE_VERSION.
+func NeedOutputEnv(job, name string) string {
+	up := func(s string) string { return strings.ToUpper(strings.ReplaceAll(s, "-", "_")) }
+	return "HERO_NEEDS_" + up(job) + "_" + up(name)
+}
+
 // EnvName is the environment variable a matrix key is exposed as:
 // "go-version" becomes "HERO_MATRIX_GO_VERSION".
 func EnvName(key string) string {

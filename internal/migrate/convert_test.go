@@ -70,7 +70,7 @@ jobs:
         if: github.ref == 'refs/heads/main'
   release:
     needs: test
-    if: startsWith(github.ref, 'refs/tags/')
+    if: contains(github.ref, 'release')
     steps:
       - run: ./release.sh
 `)
@@ -98,7 +98,7 @@ jobs:
 	if release.If != "false" || !slices.Equal(release.Needs, []string{"test"}) {
 		t.Errorf("release = %+v", release)
 	}
-	if it := item(t, r, Manual, "ci.yml jobs.release if"); !strings.Contains(it.Why, "startsWith") || it.Doc != docExpressions {
+	if it := item(t, r, Manual, "ci.yml jobs.release if"); !strings.Contains(it.Why, "contains") || it.Doc != docExpressions {
 		t.Errorf("release item = %+v", it)
 	}
 	item(t, r, Mapped, "ci.yml jobs.test runs-on")
@@ -114,7 +114,7 @@ func TestConvertKeepsGapsVisible(t *testing.T) {
 jobs:
   build:
     runs-on: [self-hosted, gpu]
-    outputs: { v: "${{ steps.v.outputs.v }}" }
+    outputs: { v: "${{ steps.v.outputs.v }}", version: "${{ steps.v.outputs.v }}" }
     environment: production
     steps:
       - uses: some/action@v1
@@ -137,13 +137,14 @@ jobs:
 		t.Errorf("reusable placeholder = %+v", s)
 	}
 	for _, where := range []string{
-		"ci.yml jobs.build outputs", "ci.yml jobs.build environment", "ci.yml jobs.build steps[0]",
+		"ci.yml jobs.build outputs.version", "ci.yml jobs.build environment", "ci.yml jobs.build steps[0]",
 		"ci.yml jobs.build steps[2] run", "ci.yml jobs.build steps[3] shell", "ci.yml jobs.reuse uses",
 	} {
 		item(t, r, Manual, where)
 	}
-	if it := item(t, r, Manual, "ci.yml jobs.build steps[1] run"); !strings.Contains(it.What, "GITHUB_OUTPUT") {
-		t.Errorf("outputs item = %+v", it)
+	item(t, r, Converted, "ci.yml jobs.build outputs.v")
+	if s := build.Steps[1]; !strings.Contains(s.Run, `"$HERO_OUTPUT"`) {
+		t.Errorf("output step = %+v", s)
 	}
 }
 

@@ -45,16 +45,16 @@ func (c *converter) step(where string, job *config.Job, s *Step, outer scope) []
 }
 
 // githubVars are GitHub's default variables that heroci also sets.
-var githubVars = regexp.MustCompile(`(\$\{?)GITHUB_(SHA|REF_NAME|WORKSPACE|EVENT_NAME|JOB)\b`)
+var githubVars = regexp.MustCompile(`(\$\{?)GITHUB_(SHA|REF_NAME|WORKSPACE|EVENT_NAME|JOB|OUTPUT)\b`)
 
 var heroNames = map[string]string{
 	"SHA": "HERO_SHA", "REF_NAME": "HERO_BRANCH", "WORKSPACE": "HERO_WORKSPACE",
-	"EVENT_NAME": "HERO_EVENT", "JOB": "HERO_JOB",
+	"EVENT_NAME": "HERO_EVENT", "JOB": "HERO_JOB", "OUTPUT": "HERO_OUTPUT",
 }
 
-// githubFiles are the files GitHub reads after a step to set outputs,
-// variables and the summary.
-var githubFiles = regexp.MustCompile(`\bGITHUB_(OUTPUT|ENV|PATH|STEP_SUMMARY|STATE)\b`)
+// githubFiles are the files GitHub reads after a step to set variables
+// and the summary. ($GITHUB_OUTPUT is $HERO_OUTPUT in heroci.)
+var githubFiles = regexp.MustCompile(`\bGITHUB_(ENV|PATH|STEP_SUMMARY|STATE)\b`)
 
 // otherVars are GitHub and runner variables heroci does not set.
 var otherVars = regexp.MustCompile(`\$\{?(GITHUB|RUNNER)_[A-Z_]+`)
@@ -75,7 +75,7 @@ func (c *converter) script(where, run string) (string, []string) {
 	}
 	if files := githubFiles.FindAllString(script, -1); len(files) > 0 {
 		c.add(Manual, where+" run", "writes "+strings.Join(appendNew(nil, files...), ", "),
-			"heroci does not read these files; pass values between steps in files of your own", docOutputs)
+			"heroci does not read these files; pass values between steps in files of your own, and to later jobs with $HERO_OUTPUT", docOutputs)
 	} else if vars := otherVars.FindAllString(script, -1); len(vars) > 0 {
 		c.add(Manual, where+" run", "uses "+strings.Join(appendNew(nil, vars...), ", "), "heroci does not set these variables", docExpressions)
 	}
