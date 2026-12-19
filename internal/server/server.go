@@ -48,7 +48,7 @@ type Server struct {
 // version is reported to the CLI.
 func New(ctx context.Context, cfg *Config, version string, logger *slog.Logger) (*Server, error) {
 	dirs := map[string]string{}
-	for _, name := range []string{"inbox", "repos", "work", "logs", "skip", "cache", "artifacts"} {
+	for _, name := range []string{"inbox", "repos", "work", "logs", "skip", "cache", "artifacts", "actions"} {
 		dirs[name] = filepath.Join(cfg.DataDir, name)
 		if err := os.MkdirAll(dirs[name], 0o750); err != nil {
 			return nil, fmt.Errorf("create %s: %w", dirs[name], err)
@@ -86,6 +86,7 @@ func (s *Server) prepare(ctx context.Context, dirs map[string]string) error {
 		LogDir:      dirs["logs"],
 		SkipDir:     dirs["skip"],
 		CacheDir:    dirs["cache"],
+		ActionsDir:  dirs["actions"],
 		ArtifactDir: dirs["artifacts"],
 	}
 	deps.Engine = s.containerEngine(ctx)
