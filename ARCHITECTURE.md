@@ -51,6 +51,7 @@ internal/agent      hero agent: join, renew, claim jobs, run them, stream logs b
 internal/support    support bundles, every secret value masked
 internal/upgrade    signed-release checks, atomic binary swap, rollback of binary and database
 internal/migrate    GitHub Actions workflows → hero.yml, with a report of what needs a person
+                    (shadow mode and `hero compare` live in server and cli)
 contrib             files installed on servers (the systemd unit), embedded for hero connect
 test/chaos          kills a real hero serve with SIGKILL and checks recovery
 test/e2e            drives a real hero serve with the real CLI
