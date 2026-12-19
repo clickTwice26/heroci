@@ -1,6 +1,6 @@
 # HANDOFF.md: where heroci stands, for the next session
 
-Updated 2026-12-19, after M9 (all backends). Written so that a session with **no memory of
+Updated 2026-12-19, after M10 part 1 (`hero migrate github-actions`). Written so that a session with **no memory of
 earlier work** (a new Claude account, a new machine) can continue exactly from here.
 
 Read in this order: this file → `CLAUDE.md` (rules, short) → `PLAN.md` (design and roadmap;
@@ -20,41 +20,18 @@ Repo: https://github.com/clickTwice26/heroci, owner's checkout `/home/dark/Deskt
 
 ## Exact state right now
 
-- `main` holds the merge of this handoff; the last code change is `87ca862` ("Merge #13: M9
-  part 2…"). The working tree is clean. There are no
-  open PRs, no tags and no releases. Old local `feat/*` branches are all merged and can be
-  deleted; the remote has only `main`.
-- **M0–M9 are all merged**: PRs #1–#13 (M8 in #9, #10 and #11; M9 in #12 and #13).
-- **Next milestone: M10, Migration** (see "What to do next").
-- Locally, everything passes on Linux: `make check` (fmt, vet, golangci-lint, `go test -race ./...`),
-  the e2e and chaos tests, and cross builds for windows, darwin, freebsd and linux/arm64.
-
-### GitHub CI: the macOS job is red. Fix this first.
-
-The `ci` workflow (`.github/workflows/ci.yml`) has four jobs:
-- lint, vulncheck and test (ubuntu-latest) **pass**;
-- **test (macos-latest) fails**.
-
-PRs were merged anyway, on the owner's standing instruction (see "How the owner wants you to
-work"). The failures on run 50263945718 are test-environment problems, not product bugs:
-
-1. **Unix socket path too long on macOS.** macOS limits socket paths to 104 bytes, and
-   `t.TempDir()` under `/var/folders/...` goes over it.
-   - Affected: `internal/cli` `TestLogsFollowExitCode/cancelled` (`logs_test.go:76`:
-     `listen unix …/hero.sock: bind: invalid argument`), and probably `test/e2e`
-     `TestSecretsReachTheRunMasked` ("hero serve did not become ready").
-   - Fix: create the socket folder with a short path (`os.MkdirTemp("/tmp", "hero")`) in
-     those helpers.
-2. **The ssh provider's remote scripts use GNU-only commands.**
-   - `internal/deploy/ssh.go` uses `mv -T`, `xargs -r` and `ls | grep`. The fake ssh test
-     runs them on the macOS runner itself, so BSD `mv` exits 64.
-   - The docs say target hosts must be Linux, so either skip `ssh_test.go` on darwin
-     (`//go:build linux`) or make the scripts portable. Portable is better: replace `mv -T`
-     with `mv -f current.next current` on a symlink made with `ln -sfn`, which is atomic on
-     both systems; check before relying on it.
-
-Check with `gh run list --repo clickTwice26/heroci --limit 5` and
-`gh run view <id> --log-failed`.
+- `main` holds the merge of this handoff; the last code change is `2c41d90` ("Merge #16: M10
+  part 1…"). The working tree is clean. There are no open PRs, no tags and no releases.
+  Old local branches are all merged and can be deleted; the remote has only `main`.
+- **M0–M9 are merged**, and **M10 part 1** (PR #16): `hero migrate github-actions`.
+- **Next: M10 part 2, shadow mode and `hero compare`** (see "What to do next").
+- Everything passes locally on Linux: `make check` (fmt, vet, golangci-lint,
+  `go test -race ./...`), the e2e and chaos tests, and cross builds for windows, darwin,
+  freebsd and linux/arm64.
+- **GitHub CI is green on all four jobs**, macOS included, since PR #15 fixed it (socket paths
+  over macOS's 104-byte limit in tests; `mv -T`/`xargs -r` in the ssh provider's remote
+  scripts, now `mv -T … || mv -h …` and a read loop, so BSD and macOS hosts work too).
+  Check with `gh run list --repo clickTwice26/heroci --limit 5`.
 
 ### Waiting on the owner (don't do these yourself)
 
@@ -122,7 +99,7 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
   - The table must stay sorted by code. Each entry is `{Code, Title, Help}`.
   - Read them with `errcode.Of(err)`, which returns `(Code, bool)`. There is no `errcode.Is`.
     The usage error is `errcode.Usage` (E0001).
-  - Highest codes in use: E1301 (inputs), E2101/E2102 (containers, no runner),
+  - Highest codes in use: E1301 (inputs), E1401/E1402 (migrate), E2101/E2102 (containers, no runner),
     E4007/E4008 (approvals), E5002, E6001/E6002 (secrets), E6101 (backup), E6201 (upgrade).
 - **Store migrations**: `internal/store/migrations/NNNN_name.sql`. The last is
   `0010_agents.sql`, so the next is 0011. They are forward-only, one transaction each.
@@ -152,7 +129,24 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
   - `unused` and `unparam` fire on code no caller uses yet, so land helpers together with
     their first user.
 
-## Deploy engine (M4 + M9), the part most recently built
+## Migration (M10 part 1), the part most recently built
+
+- `internal/migrate`: `Parse` (one workflow) → `Convert([]*Workflow)` → `Result{File, YAML, Report}`.
+  `LoadDir` reads `.github/workflows`. Files: `workflow.go` (GitHub's types; every struct keeps
+  `Keys` so unknown keys get reported), `ghexpr.go` (`${{ }}` → shell vars, `if:` → heroci
+  expressions), `convert.go`, `triggers.go` (incl. merging several workflows with per-job
+  `if:` guards), `jobs.go`, `steps.go`, `matrix.go`, `containers.go`, `actions.go`,
+  `report.go`.
+- **The promise:** the output always passes `config.Parse`. What can't convert is reported and
+  made safe (`if: false`, or a `placeholder` step that exits 1). `FuzzConvert` enforces it;
+  run `go test -run xxx -fuzz FuzzConvert -fuzztime 60s ./internal/migrate/` after changes.
+- Report items link to sections of `docs/migrate.md` (constants in `report.go`); a test checks
+  the sections exist and that the guide's example is exactly what the converter writes.
+- `config.Marshal` writes a `File` back out (all config yaml tags now have `omitempty`).
+- CLI `internal/cli/migrate.go`; MCP `internal/mcpserver/migrate_tools.go`
+  (`convert_github_actions`, preview only) and the `migrate_github_actions` prompt.
+
+## Deploy engine (M4 + M9)
 
 - `internal/deploy/job.go` runs prepare → migrate → activate → verify (health) → cleanup.
   Each step is journaled first. A failure after activate rolls back to the environment's
@@ -189,22 +183,28 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
 
 ## What to do next
 
-1. **Fix the macOS CI job** (above). It's small: a few commits on a `fix/macos-ci` branch.
-2. **Start M10, Migration** (PLAN §9.1 and the M10 row in §17). M10 ends with **v1.0.0**,
-   when the stability and support promises start. The pieces:
-   - `hero migrate github-actions`: read `.github/workflows/*.yml` and write `hero.yml`.
-     Print a report of what was converted 1:1, what was mapped (with why) and what needs
-     manual work, with a docs link for each. Nothing is silently dropped. Reuse
-     `internal/config` types for the output, and check them with the schema.
-   - **Shadow mode**: run heroci next to GitHub Actions on the same commits without
-     deploying. `hero compare` shows both results side by side.
-   - **Migration guides** in `docs/`, with examples for common workflows.
-   - The MCP tool `convert_github_actions` (PLAN mentions it for M10).
+1. **M10 part 2: shadow mode and `hero compare`** (PLAN §9.1). Ends M10 with **v1.0.0**, when
+   the stability and support promises start. Open design questions to settle with the owner
+   first:
+   - Shadow mode: probably a per-repo `shadow: true` in `server.yml` that runs pipelines on
+     the same pushes but never deploys. Should shadow runs post GitHub check runs (perhaps
+     under another name, so they can't block merges), or stay silent?
+   - `hero compare`: fetch the GitHub Actions results for the same commits (Checks or Actions
+     API, with the App's token; `internal/github` has App sign-in) and show them next to
+     heroci's runs: per commit, pass/fail and duration on each side.
+   - Then: update the migration guide's "leave the GitHub workflows in place" advice to
+     point at shadow mode, and the MCP tools if `compare` gets one.
+2. Small parity gaps the converter reports, worth closing before v1.0.0: the server ignores
+   `on.push.paths` / `on.pull_request.paths` and never starts runs for `on.tag`
+   (`internal/pipeline/trigger.go`). Matrix `include`/`exclude` is also missing.
 3. After M10: M11 Parity II (marketplace actions, OIDC, `workflow_run`, Windows agents),
    M12 cloud providers, M13 visibility.
 
 ## Known gaps carried forward (also in PLAN §17 *As built* rows)
 
+- From M10 part 1: the server ignores `paths:` filters and does not start runs for `on.tag`
+  (the converter reports both); no `include:`/`.hero/*.yml`, so workflows merge into one file;
+  matrices have no `include`/`exclude`; jobs have no `outputs`.
 - `hero init` hasn't been built. It should also write an `AGENTS.md` into user repos.
 - Per-server `mcp.toml` and the `list_servers` MCP tool are not built. Also from M6:
   run-log MCP resources, `hero mcp install`, the `--dashboard` tab, and the static docs
@@ -222,8 +222,7 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
 
 ## Starting prompt for a new session
 
-> Read HANDOFF.md, CLAUDE.md and PLAN.md in /home/dark/Desktop/heroci. First fix the
-> failing macOS CI job described in HANDOFF.md on a `fix/macos-ci` branch, then start M10
-> (migration from GitHub Actions) on a new branch. Commit small, run `make check` before
-> each push, merge each PR into main right away without waiting for CI, and update
-> HANDOFF.md when you finish.
+> Read HANDOFF.md, CLAUDE.md and PLAN.md in /home/dark/Desktop/heroci. Continue M10 with
+> part 2 (shadow mode and `hero compare`) on a new branch; settle the open design questions
+> in HANDOFF.md with me first. Commit small, run `make check` before each push, merge each
+> PR into main right away without waiting for CI, and update HANDOFF.md when you finish.
