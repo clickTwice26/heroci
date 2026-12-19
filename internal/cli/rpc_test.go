@@ -13,7 +13,7 @@ import (
 )
 
 func TestRPCPipesToTheSocket(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "hero.sock")
+	path := filepath.Join(socketDir(t), "hero.sock")
 	l, err := net.Listen("unix", path)
 	if err != nil {
 		t.Fatal(err)

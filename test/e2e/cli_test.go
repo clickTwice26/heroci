@@ -59,7 +59,14 @@ func newWorld(t *testing.T) *world {
 	if testing.Short() {
 		t.Skip("end-to-end tests build and run hero")
 	}
-	w := &world{t: t, dir: t.TempDir()}
+	// Not t.TempDir: the server's socket lives in this folder, and the test
+	// name in that path can push it past macOS's 104-byte socket limit.
+	dir, err := os.MkdirTemp("", "hero")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	w := &world{t: t, dir: dir}
 	src := filepath.Join(w.dir, "src")
 	w.git(src, "init", "-q", "-b", "main")
 	w.write(filepath.Join(src, "hero.yml"), "version: 1\njobs:\n  build:\n    steps:\n      - run: echo hello from the server\n")

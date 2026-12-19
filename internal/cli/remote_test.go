@@ -21,10 +21,23 @@ import (
 
 var quietLogger = slog.New(slog.NewTextHandler(io.Discard, nil))
 
+// socketDir returns a fresh folder with a short path for unix sockets.
+// t.TempDir puts the test name in the path, and macOS refuses socket paths
+// over 104 bytes.
+func socketDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "hero")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
+}
+
 // fakeServer serves h on a unix socket and returns "unix:<path>".
 func fakeServer(t *testing.T, h rpc.Handler) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "hero.sock")
+	path := filepath.Join(socketDir(t), "hero.sock")
 	l, err := net.Listen("unix", path)
 	if err != nil {
 		t.Fatal(err)
