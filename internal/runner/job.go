@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -183,6 +184,11 @@ func runOrSkip(ctx context.Context, job *pipeline.Job, i int, opts Options) erro
 func runStep(ctx context.Context, job *pipeline.Job, step *pipeline.Step, opts Options) error {
 	opts.Log.Printf(job.ID, "▶ %s", step.Name)
 	start := time.Now()
+	if step.Uses != "" {
+		err := fmt.Errorf("%s: this hero version cannot run actions yet", step.Uses)
+		opts.Log.Printf(job.ID, "✗ %s: %v", step.Name, err)
+		return err
+	}
 
 	out := opts.Log.Writer(job.ID)
 	dir := filepath.Join(opts.Dir, job.WorkingDir, step.WorkingDir)

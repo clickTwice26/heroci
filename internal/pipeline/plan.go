@@ -77,7 +77,10 @@ type Service struct {
 // Step is one shell command of a job.
 type Step struct {
 	Name         string            `json:"name"`
+	ID           string            `json:"id,omitempty"`
 	Run          string            `json:"run"`
+	Uses         string            `json:"uses,omitempty"` // an action; see config.Step
+	With         map[string]string `json:"with,omitempty"`
 	If           string            `json:"if,omitempty"`
 	Env          map[string]string `json:"env,omitempty"`
 	Timeout      time.Duration     `json:"timeout"`
@@ -228,13 +231,13 @@ func addContainers(job *Job, cj *config.Job) {
 }
 
 func buildStep(cs *config.Step) Step {
-	name := cs.Name
-	if name == "" {
-		name = firstLine(cs.Run)
-	}
+	name := cmp.Or(cs.Name, firstLine(cs.Run), cs.Uses)
 	return Step{
 		Name:         name,
+		ID:           cs.ID,
 		Run:          cs.Run,
+		Uses:         cs.Uses,
+		With:         maps.Clone(cs.With),
 		If:           cs.If,
 		Env:          maps.Clone(cs.Env),
 		Timeout:      orDefault(cs.Timeout, DefaultStepTimeout),

@@ -192,3 +192,22 @@ func TestAfterRules(t *testing.T) {
 		t.Errorf("default status = %v", got)
 	}
 }
+
+func TestActionStepRules(t *testing.T) {
+	for steps, want := range map[string]string{
+		"[{uses: actions/setup-node@v4, with: {node-version: '22'}, id: node}]": "",
+		"[{uses: ./.github/actions/x}, {uses: docker://alpine}]":                "",
+		"[{run: x, uses: a/b@v1}]":                                              "not both",
+		"[{name: nothing}]":                                                     "needs a `run:` command or an action",
+		"[{uses: setup-node}]":                                                  "write owner/repo@version",
+		"[{run: x, with: {a: b}}]":                                              "this step has no `uses:`",
+		"[{uses: a/b@v1, inputs: [x]}]":                                         "cannot be skipped",
+		"[{run: x, id: a}, {run: y, id: a}]":                                    `another step of the job has the id "a"`,
+		"[{run: x, id: 'a b'}]":                                                 "a step id may only use",
+	} {
+		_, err := Parse([]byte("version: 1\njobs:\n  a:\n    steps: " + steps + "\n"))
+		if (want == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), want)) {
+			t.Errorf("steps %s: error = %v, want %q", steps, err, want)
+		}
+	}
+}
