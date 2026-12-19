@@ -86,7 +86,7 @@ const (
 	docTriggers    = docsPage + "#triggers"
 	docExpressions = docsPage + "#expressions"
 	docActions     = docsPage + "#actions"
-	docMatrix      = docsPage + "#matrix"
+	docMatrix      = docsPage + "#matrix-containers-and-services"
 	docOutputs     = docsPage + "#outputs-and-files-between-jobs"
 	docDeploys     = docsPage + "#environments-and-deploys"
 	docRunners     = docsPage + "#runners"
@@ -94,3 +94,10 @@ const (
 	docSecrets     = docsPage + "#secrets"
 	docOther       = docsPage + "#other-settings"
 )
+
+// docAnchors lists every section linked from the report, so a test can
+// check the guide has them all.
+var docAnchors = []string{
+	docTriggers, docExpressions, docActions, docMatrix, docOutputs,
+	docDeploys, docRunners, docShell, docSecrets, docOther,
+}
