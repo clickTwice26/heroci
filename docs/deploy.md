@@ -85,7 +85,7 @@ deploy:
 - `migrate` runs once, on the heroci server, in the checkout.
 - Add every host to the `hero` user's `known_hosts` first (`ssh-keyscan`). heroci never
   accepts an unknown host key and never asks for a password.
-- Hosts must be Linux (GNU `mv -T`).
+- Hosts need a POSIX shell and a GNU, BusyBox or BSD `mv` (Linux, the BSDs and macOS).
 
 ### `docker`: one container
 

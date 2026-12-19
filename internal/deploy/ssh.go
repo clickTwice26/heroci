@@ -107,7 +107,11 @@ func (p *sshProvider) switchScript(id string, mustExist bool) string {
 	if mustExist {
 		s += "[ -d " + quote("releases/"+id) + " ] || { echo 'release " + id + " is gone' >&2; exit 1; }; "
 	}
-	s += "ln -sfn " + quote("releases/"+id) + " current.next; mv -T current.next current"
+	// Renaming over a symlink to a folder needs mv -T (GNU, BusyBox) or
+	// mv -h (BSD, macOS); without either, mv would move current.next into
+	// that folder. BSD mv rejects -T, so it falls through to -h.
+	s += "ln -sfn " + quote("releases/"+id) + " current.next; " +
+		"mv -T current.next current 2>/dev/null || mv -h current.next current"
 	if p.restart != "" {
 		s += "; " + p.restart
 	}
@@ -142,7 +146,7 @@ func (p *sshProvider) Cleanup(ctx context.Context, keep []string) error {
 			script += " | grep -vxF " + quote(id)
 		}
 	}
-	script += " | xargs -r rm -rf --"
+	script += ` | while IFS= read -r d; do rm -rf -- "$d"; done`
 	return p.eachHost(ctx, p.hosts, sshParallel, func(host string) error {
 		return p.ssh(ctx, host, nil, script)
 	})
