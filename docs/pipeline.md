@@ -71,6 +71,7 @@ on:
   tag: ["v*"]
   schedule: ["0 3 * * *"]
   manual: {}
+  after: [{ repo: acme/lib, branches: [main] }]
 ```
 
 - `push` runs for pushes to the listed branches, or to any branch with no list.
@@ -87,7 +88,7 @@ on:
   - `*` stays within a directory; `**` is any number of them.
   - When the changes cannot be listed (the first push of a new branch), the run goes ahead,
     and its log says why.
-- `schedule` and `manual` are below.
+- `schedule` and `manual` are below; `after` is under Runs after another repository.
 
 ## Inputs for manual runs
 
@@ -135,6 +136,28 @@ on:
 - A newly added repository starts counting from the moment the server first sees it.
 - `hero run` on your computer ignores schedules.
 
+## Runs after another repository
+
+`on.after` runs the pipeline on the repository's **default branch** when a run of another
+repository on the same server ends, like GitHub's `workflow_run` across repositories. For
+example, test an app again whenever its library's main branch passes:
+
+```yaml
+on:
+  after:
+    - repo: acme/lib          # in the server's server.yml
+      branches: [main]        # its runs on these branches; none means any
+      status: [success]       # the default; add failed to run after failures too
+```
+
+- The server reads `on.after` from the default branch, and looks for ended runs every
+  10 seconds. Runs that ended while the server was down are still seen at the next start.
+- Runs have the event `after`. `hero status <run>` shows the run that started one.
+- Several runs ending at once start one run, which builds the default branch as it is then.
+- Chains stop at three levels (a push's run, a run after it, and a run after that), so two
+  repositories that follow each other cannot run forever.
+- A repository newly added to `on.after` follows runs that end from then on.
+
 ## Conditions
 
 `if:` takes a small expression. It runs no code. You can use:
@@ -142,7 +165,7 @@ on:
 - `'strings'`, `true` and `false`.
 
 The names it knows:
-- `event` (`push`, `pull_request`, `tag`, `manual` or `schedule`), `branch`, `tag` and `sha`;
+- `event` (`push`, `pull_request`, `tag`, `manual`, `schedule` or `after`), `branch`, `tag` and `sha`;
 - in jobs and steps, also `job`, `matrix.<key>` and `inputs.<name>`;
 - `needs.<job>.outputs.<name>`, for the jobs listed in `needs`; see Outputs below.
 

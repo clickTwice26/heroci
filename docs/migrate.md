@@ -95,7 +95,12 @@ COMMIT   REF   HEROCI       TOOK   GITHUB ACTIONS   TOOK   SAME
   conditions cannot match a tag against a pattern.
 - `pull_request` `types` are not kept: heroci runs a pull request when it is opened and
   when it gets new commits.
-- `pull_request_target`, `workflow_run`, `release`, `repository_dispatch` and other events
+- `workflow_run` on another workflow converted with it becomes `needs:`: the follower's
+  first jobs need every job of the workflow it waits for, and run on that workflow's events
+  (narrowed by `branches`). `github.event.workflow_run.conclusion == 'success'` becomes
+  `success()`; a job with no `if:` gets `always()`, as `completed` runs whatever the result.
+  To run after another repository's pipeline, use [`on.after`](pipeline.md#runs-after-another-repository).
+- `pull_request_target`, `release`, `repository_dispatch` and other events
   have no trigger in heroci. Start such runs with `hero run --remote`.
 
 ## Expressions

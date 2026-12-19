@@ -17,7 +17,7 @@ import (
 
 var sampleRun = store.Run{
 	ID: 42, Repo: "acme/app", Event: "push", Ref: "main", SHA: "abc1234def", State: state.Failed,
-	Attempt: 1, Error: "failed jobs: test", CreatedAt: 1, StartedAt: 1_000, FinishedAt: 73_000,
+	Attempt: 1, Error: "failed jobs: test", Parent: 40, CreatedAt: 1, StartedAt: 1_000, FinishedAt: 73_000,
 }
 
 // runsServer answers runs.list and runs.get with sampleRun.
@@ -84,7 +84,7 @@ func TestStatusOneRun(t *testing.T) {
 	}
 
 	_, out, _ = remoteCLI(t, env, "status", "42")
-	for _, want := range []string{"run 42", "failed jobs: test", "history", "new → queued", "queued → running", "worker-1"} {
+	for _, want := range []string{"run 42", "after", "run 40 (on.after)", "failed jobs: test", "history", "new → queued", "queued → running", "worker-1"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
