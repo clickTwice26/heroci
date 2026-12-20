@@ -207,7 +207,7 @@ type Deploy struct {
 	Files   []string `yaml:"files,omitempty"`   // paths in the repository, copied into each release
 	To      string   `yaml:"to,omitempty"`      // absolute directory: releases/ and the current symlink
 	Migrate string   `yaml:"migrate,omitempty"` // command run in the new release before it goes live
-	Restart string   `yaml:"restart,omitempty"` // command run after the switch, e.g. "sudo systemctl restart app"
+	Restart string   `yaml:"restart,omitempty"` // command run after the switch, e.g. "hero app restart app" (see hero app allow)
 	Keep    int      `yaml:"keep,omitempty"`    // releases to keep (default 5); the last good one is always kept
 
 	// script provider: your own commands, with heroci's lock, health check and rollback.

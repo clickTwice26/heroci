@@ -22,7 +22,7 @@ deploy:
     files: [dist/app, migrations/]      # copied from the checkout into the release
     to: /srv/myapp
     migrate: ./dist/app migrate         # runs inside the new release, before the switch
-    restart: sudo systemctl restart myapp
+    restart: hero app restart myapp     # after `sudo hero app allow`, see below
     health: { url: http://127.0.0.1:8080/healthz, timeout: 60s, stable_for: 10s }
     keep: 5                             # releases kept on disk (default 5)
     timeout: 30m                        # the whole deploy (default 30m)
@@ -45,13 +45,23 @@ at `<to>/current`:
 ExecStart=/srv/myapp/current/dist/app
 ```
 
-`hero serve` runs as the `hero` user, so `to` must be writable by it. To let `restart`
-restart one service and nothing else, use a narrow sudoers rule:
+`hero serve` runs locked down: it writes only to its own data folder, and `sudo` does not
+work in it. Once per app, after installing the app's service, let heroci deploy it:
 
+```bash
+sudo hero app allow myapp --to /srv/myapp
 ```
-# /etc/sudoers.d/hero
-hero ALL=(root) NOPASSWD: /usr/bin/systemctl restart myapp
-```
+
+- **The folder** is created for heroci to write. Your app's group can read it (the group
+  its service runs as, or `--group`); other users cannot.
+- **The restart:** `restart: hero app restart myapp` restarts that service and nothing else.
+  It waits for systemd, and fails the deploy if the service does not start.
+- The first time, heroci itself restarts to see the folder. Running jobs get
+  `shutdown_grace` to finish.
+- Your builds run as the same `hero` user, so they can write to the folder and restart the
+  app too. Give heroci only repositories you trust with that.
+- To take it back, remove `hero.service.d/app-myapp.conf` and `hero-restart-myapp*` from
+  `/etc/systemd/system`, run `systemctl daemon-reload`, and restart `hero`.
 
 Files must stay inside the repository, and the copy refuses symlinks that point outside
 it, so a commit cannot make heroci read `/etc/shadow`.
@@ -388,6 +398,9 @@ proxy: { type: nginx, file: /etc/nginx/conf.d/hero-web.conf, name: web,
 ```nginx
 # your site: proxy_pass http://web;
 ```
+
+> With the systemd unit heroci installs, the file-based proxies below and nginx do not work
+> yet: heroci can neither write under `/etc` nor use `sudo` to reload. Use Caddy.
 
 **HAProxy** (`type: haproxy`): heroci owns a file with `backend <name>`. Load it next to your
 config (`haproxy -f /etc/haproxy/haproxy.cfg -f /etc/haproxy/hero-web.cfg`) and point a

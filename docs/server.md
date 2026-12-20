@@ -86,6 +86,9 @@ without new privileges, with a read-only system, private `/tmp` and devices, no 
 home directories, kernel settings, the clock or the hostname, and `UMask=0027` so logs and
 repository mirrors are not world-readable. Builds run under the same rules.
 
+To deploy an app to this same server, open its folder and its restart with
+`sudo hero app allow`; see [the release provider](deploy.md).
+
 ## 5. Add the webhook on GitHub
 
 Repository → **Settings → Webhooks → Add webhook**:
