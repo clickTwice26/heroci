@@ -209,6 +209,70 @@ deploy:
 - The cluster address comes from `NOMAD_ADDR` in the server's environment; put the token in
   the deploy's `secrets:`.
 
+### `cloud_run`: Google Cloud Run
+
+```yaml
+jobs:
+  image:
+    steps:
+      - run: |
+          docker build --tag "europe-docker.pkg.dev/shop/app/web:$HERO_SHA" .
+          docker push "europe-docker.pkg.dev/shop/app/web:$HERO_SHA"
+deploy:
+  production:
+    provider: cloud_run
+    cloud_run:
+      service: web
+      region: europe-west4
+      project: shop-prod             # default: gcloud's current project
+      image: "europe-docker.pkg.dev/shop/app/web:${HERO_SHA}"
+```
+
+- **Before the first deploy**, create the service yourself. heroci changes its image and its
+  traffic; variables, secrets, CPU and scaling stay as you set them on the service.
+- **Prepare:** creates a revision named `<service>-<release>` that gets no traffic. Cloud Run
+  starts it, and the deploy fails here if it does not listen on its port.
+- **Activate:** sends all traffic to that revision.
+- **Rollback:** sends all traffic back to the last good release's revision. Nothing is
+  rebuilt.
+- heroci runs `gcloud` on the server as the `hero` user. It needs the Cloud Run Developer
+  role on the service, and Service Account User on the service's own account.
+
+### `ecs`: Amazon ECS
+
+```yaml
+deploy:
+  production:
+    provider: ecs
+    ecs:
+      cluster: prod
+      service: web
+      container: web                 # default: the task definition's only container
+      region: eu-west-1              # default: the aws command's
+      image: "123456789012.dkr.ecr.eu-west-1.amazonaws.com/web:${HERO_SHA}"
+```
+
+- **Before the first deploy**, create the service yourself, and have a job push the image.
+- **Prepare:** copies the task definition the service uses now, changes that container's
+  image, and registers the result as a new revision. The service does not use it yet. Tags
+  on the task definition are not copied.
+- **Activate:** updates the service and waits until it is stable, for up to 10 minutes. If
+  ECS's own deployment circuit breaker went back to the old tasks, the deploy fails.
+- **Rollback:** updates the service to the last good release's revision and waits again.
+- heroci runs `aws` (version 2) on the server as the `hero` user. It needs
+  `ecs:DescribeServices`, `ecs:DescribeTaskDefinition`, `ecs:RegisterTaskDefinition`,
+  `ecs:UpdateService`, and `iam:PassRole` for the task's roles.
+
+### Logging in to a cloud
+
+- On a server inside the cloud, give the machine a role: nothing is stored.
+- Elsewhere, log in once as the `hero` user, for example
+  `sudo -u hero -H gcloud auth login --cred-file=key.json` or `sudo -u hero -H aws configure`.
+- Or put `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` in the deploy's `secrets:`. Then a
+  rollback after a crash of heroci itself cannot log in, because it runs without secrets.
+- `image:` must contain `${HERO_SHA}`. With a tag that moves, such as `latest`, a rollback
+  could run the broken image again.
+
 ### `plugin`: an outside provider
 
 For a platform heroci does not know, install a program called `hero-provider-<name>` on the

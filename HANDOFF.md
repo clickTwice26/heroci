@@ -1,6 +1,6 @@
 # HANDOFF.md: where heroci stands, for the next session
 
-Updated 2026-12-20, after M11 was finished: the owner dropped its last part, Windows agents. Written so that a session with **no memory of
+Updated 2026-12-20, after M12 part 1 (Cloud Run and ECS deploys). Written so that a session with **no memory of
 earlier work** (a new Claude account, a new machine) can continue exactly from here.
 
 Read in this order: this file → `CLAUDE.md` (rules, short) → `PLAN.md` (design and roadmap;
@@ -20,9 +20,9 @@ Repo: https://github.com/clickTwice26/heroci, owner's checkout `/home/dark/Deskt
 
 ## Exact state right now
 
-- `main` holds all of M11 and this handoff. The working tree is
+- `main` holds M12 part 1 and this handoff. The working tree is
   clean. There are no open PRs, no tags and no releases.
-- **M0–M11 are merged.** heroci supports **Linux and macOS only** (the owner decided on
+- **M0–M11 and M12 part 1 are merged.** heroci supports **Linux and macOS only** (the owner decided on
   2026-12-20); don't add Windows support. M10: part 1 is PR #16 (`hero migrate github-actions`), part 2 the
   PR after this file's last change (shadow mode, `hero compare`).
 - **M10 ends with v1.0.0, which cannot be tagged yet**: releases wait for the signing key
@@ -84,7 +84,7 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
 - `gh` is logged in as the repo owner. Git commits use the owner's name.
 - The Docker daemon is **not running** on the owner's machine. The real-engine container
   test is opt-in (`HERO_TEST_CONTAINERS=1`), and every deploy-provider test uses fake
-  programs (`ssh`, `docker`, `kubectl`, `helm`, `nomad`, `hero-provider-*`) written into a
+  programs (`ssh`, `docker`, `kubectl`, `helm`, `nomad`, `gcloud`, `aws`, `hero-provider-*`) written into a
   temp dir.
 
 ## Conventions you'll need
@@ -107,7 +107,7 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
   `internal/schema/*.schema.json`; a test checks it, including inside `oneOf`. Validation
   lives in `internal/config`:
   - `deploy.go`: deploy and provider checks;
-  - `providers.go`: helm, nomad and plugin;
+  - `providers.go`: helm, nomad and plugin; `cloud.go`: cloud_run and ecs;
   - `strategy.go`: blue_green, canary and proxy;
   - `rules.go`: shared checks.
 - **Docs**: `docs/*.md` are embedded into the binary. Page order is set in
@@ -227,6 +227,7 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
   - `kubernetes`
   - `helm`
   - `nomad`
+  - `cloud_run` (`cloudrun.go`) and `ecs`: existing services only, through `gcloud` and `aws`
   - `plugin`
 - Providers that can't roll back from what is live keep each release's files under
   `<data_dir>/deploys/<repo>/<env>/<release>/` with `saveRelease`/`savedDir`/`cleanupSaved`
@@ -249,7 +250,9 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
 1. **v1.0.0**, once the owner has set the release key (see "Waiting on the owner"): tag
    `v1.0.0` (after or instead of `v0.1.0`; ask the owner). PLAN §14 has the support promises
    that start then.
-2. M12 cloud providers, then M13 visibility.
+2. M12 part 2: keyless logins for `deploy:` (ID tokens from `internal/oidc`). Then part 3
+   Lambda and Azure, part 4 Fly.io and Cloudflare, part 5 Render, Railway and DigitalOcean.
+   Then M13 visibility.
 3. OIDC follow-ups, if wanted: a key rotation command (publish old and new keys for a
    while), ID tokens for `deploy:`.
 4. Actions follow-ups, if wanted: `$GITHUB_ENV`/`$GITHUB_PATH` for `run:` steps too (the
@@ -273,10 +276,11 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
   - Saved deploy files (`<data_dir>/deploys/`) are not in backups.
   - Strategies only work with docker and script.
   - A kubernetes rollback leaves objects that only the failed release added.
-  - Nothing has run against a real cluster, Nomad, helm or proxy; only fakes.
+  - Nothing has run against a real cluster, Nomad, helm or proxy; only fakes. The same goes for
+    Cloud Run and ECS (M12).
 
 ## Starting prompt for a new session
 
-> Read HANDOFF.md, CLAUDE.md and PLAN.md in /home/dark/Desktop/heroci. M0–M11 are
-> done. Start M12 (cloud providers) on a new branch. Support Linux and macOS only. Commit small, run `make check` before each push, merge each PR into main right
+> Read HANDOFF.md, CLAUDE.md and PLAN.md in /home/dark/Desktop/heroci. M0–M11 and
+> M12 part 1 are done. Start M12 part 2 (keyless logins for deploys) on a new branch. Support Linux and macOS only. Commit small, run `make check` before each push, merge each PR into main right
 > away without waiting for CI, and update HANDOFF.md when you finish.

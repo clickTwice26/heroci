@@ -222,7 +222,7 @@
       "properties": {
         "needs": { "type": "array", "items": { "type": "string" }, "description": "Jobs that must succeed first. Default: every job." },
         "when": { "$ref": "#/$defs/expression", "description": "Deploy only when this is true, such as branch == 'main'." },
-        "provider": { "enum": ["release", "script", "ssh", "docker", "compose", "kubernetes", "helm", "nomad", "plugin"] },
+        "provider": { "enum": ["release", "script", "ssh", "docker", "compose", "kubernetes", "helm", "nomad", "cloud_run", "ecs", "plugin"] },
         "timeout": { "$ref": "#/$defs/duration", "description": "The whole deploy. Default 30m." },
         "health": { "$ref": "#/$defs/health" },
         "strategy": {
@@ -348,6 +348,31 @@
             "job": { "type": "string", "description": "Job file in the repository." },
             "namespace": { "type": "string" },
             "region": { "type": "string" }
+          }
+        },
+        "cloud_run": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["service", "region", "image"],
+          "description": "cloud_run provider: a new revision per release on an existing Google Cloud Run service, then all traffic moves to it. Rollback moves the traffic back. Uses the gcloud command.",
+          "properties": {
+            "service": { "type": "string", "description": "Cloud Run service; it must exist." },
+            "region": { "type": "string", "description": "Such as europe-west4." },
+            "project": { "type": "string", "description": "Google Cloud project. Default: gcloud's current one." },
+            "image": { "type": "string", "pattern": "\\$\\{HERO_SHA\\}", "description": "Image a job pushed for this commit, with ${HERO_SHA} in its tag." }
+          }
+        },
+        "ecs": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cluster", "service", "image"],
+          "description": "ecs provider: a new task definition revision per release for an existing Amazon ECS service, differing only in the image. Rollback returns to the last good release's revision. Uses the aws command.",
+          "properties": {
+            "cluster": { "type": "string" },
+            "service": { "type": "string", "description": "ECS service; it must exist." },
+            "container": { "type": "string", "description": "Container that gets the image. Default: the task definition's only one." },
+            "region": { "type": "string", "description": "Such as eu-west-1. Default: the aws command's." },
+            "image": { "type": "string", "pattern": "\\$\\{HERO_SHA\\}", "description": "Image a job pushed for this commit, with ${HERO_SHA} in its tag." }
           }
         },
         "plugin": {

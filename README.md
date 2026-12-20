@@ -19,6 +19,7 @@ and deploys it safely with automatic rollback. You control it from your laptop w
 > M11 (parity II) is done: `on.after` runs a pipeline after another repository's runs,
 > steps can `uses:` GitHub Actions' composite, Node and Docker actions, and jobs can log in
 > to AWS, Google Cloud or Azure without stored keys (heroci is an OIDC issuer).
+> M12 (cloud providers) has started: deploys to Google Cloud Run and Amazon ECS.
 > heroci supports Linux and macOS. Nothing here is ready for production yet. See [PLAN.md](PLAN.md) for the full design and roadmap.
 
 ## Why

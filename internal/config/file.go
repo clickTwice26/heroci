@@ -194,7 +194,7 @@ type Step struct {
 type Deploy struct {
 	Needs    []string `yaml:"needs,omitempty"`    // jobs that must succeed first (default: all)
 	When     string   `yaml:"when,omitempty"`     // expression; deploy only when true, e.g. "branch == 'main'"
-	Provider string   `yaml:"provider,omitempty"` // release, script, ssh, docker, compose, kubernetes, helm, nomad or plugin
+	Provider string   `yaml:"provider,omitempty"` // release, script, ssh, docker, compose, kubernetes, helm, nomad, cloud_run, ecs or plugin
 	Timeout  Duration `yaml:"timeout,omitempty"`  // whole deploy, health checks included (default 30m)
 	Health   *Health  `yaml:"health,omitempty"`   // must pass, or the deploy is rolled back
 	Secrets  []string `yaml:"secrets,omitempty"`  // names given to the deploy commands
@@ -224,6 +224,10 @@ type Deploy struct {
 	Helm *Helm `yaml:"helm,omitempty"`
 	// nomad provider: nomad job run with each release's job file.
 	Nomad *Nomad `yaml:"nomad,omitempty"`
+	// cloud_run provider: a revision per release on Google Cloud Run.
+	CloudRun *CloudRun `yaml:"cloud_run,omitempty"`
+	// ecs provider: a task definition per release on Amazon ECS.
+	ECS *ECS `yaml:"ecs,omitempty"`
 	// plugin provider: a hero-provider-<name> program on the server.
 	Plugin *Plugin `yaml:"plugin,omitempty"`
 
@@ -261,6 +265,25 @@ type Proxy struct {
 type Plugin struct {
 	Name string         `yaml:"name,omitempty"`
 	With map[string]any `yaml:"with,omitempty"`
+}
+
+// CloudRun holds the cloud_run provider's settings. The service must
+// exist: heroci changes its image and traffic, never its other settings.
+type CloudRun struct {
+	Service string `yaml:"service,omitempty"` // Cloud Run service (required)
+	Region  string `yaml:"region,omitempty"`  // e.g. europe-west4 (required)
+	Project string `yaml:"project,omitempty"` // default: gcloud's current project
+	Image   string `yaml:"image,omitempty"`   // pushed by a job, with ${HERO_SHA} in its tag (required)
+}
+
+// ECS holds the ecs provider's settings. The service must exist: heroci
+// changes one container's image in its task definition, nothing else.
+type ECS struct {
+	Cluster   string `yaml:"cluster,omitempty"`   // ECS cluster (required)
+	Service   string `yaml:"service,omitempty"`   // ECS service in it (required)
+	Container string `yaml:"container,omitempty"` // which container gets the image; default: the only one
+	Region    string `yaml:"region,omitempty"`    // default: the aws command's
+	Image     string `yaml:"image,omitempty"`     // pushed by a job, with ${HERO_SHA} in its tag (required)
 }
 
 // Nomad holds the nomad provider's settings. ${HERO_RELEASE} and
