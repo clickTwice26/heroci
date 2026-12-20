@@ -29,3 +29,12 @@ func TestCloudRunProviderRules(t *testing.T) {
 		"cloud_run: {service: web, region: --x, image: 'x:${HERO_SHA}'}": "may not start with '-'",
 	})
 }
+
+func TestECSProviderRules(t *testing.T) {
+	checkDeployRules(t, "ecs", "ecs: {cluster: prod, service: web, image: 'acme/web:${HERO_SHA}'}", map[string]string{
+		"": "needs `ecs.cluster`",
+		"ecs: {cluster: prod, service: web, image: 'acme/web:latest'}":        "must contain ${HERO_SHA}",
+		"ecs: {cluster: --x, service: web, image: 'acme/web:${HERO_SHA}'}":    "may not start with '-'",
+		"cloud_run: {service: web, region: r, image: 'acme/web:${HERO_SHA}'}": "only the cloud_run provider",
+	})
+}

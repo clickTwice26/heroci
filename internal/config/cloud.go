@@ -28,6 +28,15 @@ func (c *checker) checkCloudRun(p []string, r *CloudRun) {
 	c.noFlags(p, r.Region, r.Project)
 }
 
+func (c *checker) checkECS(p []string, e *ECS) {
+	if e == nil || e.Cluster == "" || e.Service == "" || e.Image == "" {
+		c.add(errcode.ConfigInvalid, p, "the ecs provider needs `ecs.cluster`, `ecs.service` and `ecs.image`")
+		return
+	}
+	c.checkCloudImage(at(p, "image"), e.Image)
+	c.noFlags(p, e.Cluster, e.Service, e.Region)
+}
+
 // checkCloudImage wants one image per commit. With a moving tag such as
 // latest, going back to an earlier release could run the broken image.
 func (c *checker) checkCloudImage(p []string, image string) {
