@@ -100,7 +100,7 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
     The usage error is `errcode.Usage` (E0001).
   - Highest codes in use: E1301 (inputs), E1401/E1402 (migrate), E2101/E2102 (containers, no runner),
     E4007/E4008 (approvals), E5002, E6001/E6002 (secrets), E6101 (backup), E6201 (upgrade),
-    E6301 (hero app).
+    E6301 (hero app, hero proxy).
 - **Store migrations**: `internal/store/migrations/NNNN_name.sql`. The last is
   `0010_agents.sql`, so the next is 0011. They are forward-only, one transaction each.
 - **CLI**: commands are registered in `(a *App) commands()` in `internal/cli/cli.go`, one
@@ -258,9 +258,10 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
    the owner asks. Cloud Run and ECS (part 1) stay as they are.
    - Done: `hero app allow` / `hero app restart` (`internal/apps`), so `release` works under
      the sandboxed unit. Tested by CI's `systemd` job (`test/systemd`).
-   - **Same gap, still open:** strategies with nginx, HAProxy or Traefik files on the same
-     server. The sandbox keeps heroci from writing under `/etc` and from `sudo ... reload`.
-     Caddy works, as heroci uses its admin API.
+   - Done: `hero proxy allow`, the same for nginx, HAProxy and Traefik strategies. hero.yml
+     without `file:` sends backends to a root helper (`hero proxy apply`), which validates
+     them and writes the file. CI rolls out through real nginx; HAProxy and Traefik have
+     only unit tests.
    - Then M13 visibility.
 3. OIDC follow-ups, if wanted: a key rotation command (publish old and new keys for a
    while), ID tokens for `deploy:`.

@@ -35,7 +35,7 @@ internal/report     delivers the outbox to GitHub as check runs, with retries
 internal/inbox      durable on-disk inbox of webhook deliveries
 internal/worker     claims queued runs and executes them, then deploys; crash recovery at startup
 internal/deploy     deploy engine: providers, strategies, health checks, rollback, deploy crash recovery
-internal/apps       lets the sandboxed server write one app's folder and restart its service
+internal/apps       lets the sandboxed server write one app's folder and restart its service, or move one upstream's traffic
 internal/proxy      moves traffic between deploy slots: Caddy admin API, nginx/HAProxy/Traefik files
 internal/systemd    sd_notify: ready, watchdog, stopping
 internal/rpc        JSON-lines protocol between the CLI and hero serve
