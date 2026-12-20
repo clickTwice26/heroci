@@ -10,6 +10,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
+
+	"github.com/clickTwice26/heroci/internal/errcode"
 )
 
 // releaseProvider keeps each release in its own directory under
@@ -41,7 +44,7 @@ func (p *releaseProvider) Prepare(_ context.Context, r Release) (string, error) 
 		return "", err
 	}
 	if err := os.MkdirAll(tmp, 0o755); err != nil { //nolint:gosec // the app's own release files
-		return "", err
+		return "", p.explain(err)
 	}
 	for _, file := range p.files {
 		if err := copyFromRepo(r.Source, file, tmp); err != nil {
@@ -52,6 +55,15 @@ func (p *releaseProvider) Prepare(_ context.Context, r Release) (string, error) 
 		return "", err
 	}
 	return dir, syncDir(filepath.Dir(dir))
+}
+
+// explain says what to do when hero serve's sandbox, or the folder's
+// owner, keeps heroci from writing there.
+func (p *releaseProvider) explain(err error) error {
+	if errors.Is(err, syscall.EROFS) || errors.Is(err, fs.ErrPermission) {
+		return errcode.Wrap(errcode.AppAccess, err, "heroci may not write to %s; on the server, run: sudo hero app allow <service> --to %s", p.to, p.to)
+	}
+	return err
 }
 
 func (p *releaseProvider) Activate(ctx context.Context, r Release) error {

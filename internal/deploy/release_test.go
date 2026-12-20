@@ -147,3 +147,18 @@ func TestReleaseNeverCopiesServerFiles(t *testing.T) {
 		t.Errorf("err = %v, want refusal", err)
 	}
 }
+
+func TestReleaseFolderNotAllowed(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root may write anywhere")
+	}
+	to := t.TempDir()
+	if err := os.Chmod(to, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	p := &releaseProvider{to: to, files: []string{"app"}}
+	_, err := p.Prepare(context.Background(), Release{ID: "00000001-a", Source: t.TempDir()})
+	if err == nil || !strings.Contains(err.Error(), "sudo hero app allow <service> --to "+to) {
+		t.Errorf("err = %v, want what to run", err)
+	}
+}
