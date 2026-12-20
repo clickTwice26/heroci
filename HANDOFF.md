@@ -250,9 +250,14 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
 1. **v1.0.0**, once the owner has set the release key (see "Waiting on the owner"): tag
    `v1.0.0` (after or instead of `v0.1.0`; ask the owner). PLAN §14 has the support promises
    that start then.
-2. M12 part 2: keyless logins for `deploy:` (ID tokens from `internal/oidc`). Then part 3
-   Lambda and Azure, part 4 Fly.io and Cloudflare, part 5 Render, Railway and DigitalOcean.
-   Then M13 visibility.
+2. **Plain VPS deploys are the focus** (the owner decided on 2026-12-20). Don't build more
+   third-party cloud integrations: the rest of M12 (parts 2–5 in PLAN §17) is on hold until
+   the owner asks. Cloud Run and ECS (part 1) stay as they are.
+   - **First gap to close:** `contrib/systemd/hero.service` conflicts with `docs/deploy.md`.
+     `ProtectSystem=strict` makes `/srv/myapp` read-only for the `release` provider, and
+     `NoNewPrivileges=true` stops `restart: sudo systemctl ...`. Keep the hardening: likely a
+     `ReadWritePaths=` drop-in, and a polkit rule instead of sudo. Test on a real install.
+   - Then M13 visibility.
 3. OIDC follow-ups, if wanted: a key rotation command (publish old and new keys for a
    while), ID tokens for `deploy:`.
 4. Actions follow-ups, if wanted: `$GITHUB_ENV`/`$GITHUB_PATH` for `run:` steps too (the
@@ -282,5 +287,5 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
 ## Starting prompt for a new session
 
 > Read HANDOFF.md, CLAUDE.md and PLAN.md in /home/dark/Desktop/heroci. M0–M11 and
-> M12 part 1 are done. Start M12 part 2 (keyless logins for deploys) on a new branch. Support Linux and macOS only. Commit small, run `make check` before each push, merge each PR into main right
+> M12 part 1 are done. The rest of M12 is on hold: focus on plain VPS deploys, and ask the owner what is next. Support Linux and macOS only. Commit small, run `make check` before each push, merge each PR into main right
 > away without waiting for CI, and update HANDOFF.md when you finish.
