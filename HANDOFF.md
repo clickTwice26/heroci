@@ -1,6 +1,6 @@
 # HANDOFF.md: where heroci stands, for the next session
 
-Updated 2026-12-19, after M11 part 3 (OIDC issuer: cloud logins without keys). Written so that a session with **no memory of
+Updated 2026-12-20, after M11 was finished: the owner dropped its last part, Windows agents. Written so that a session with **no memory of
 earlier work** (a new Claude account, a new machine) can continue exactly from here.
 
 Read in this order: this file → `CLAUDE.md` (rules, short) → `PLAN.md` (design and roadmap;
@@ -20,14 +20,15 @@ Repo: https://github.com/clickTwice26/heroci, owner's checkout `/home/dark/Deskt
 
 ## Exact state right now
 
-- `main` holds the merge of M11 part 3 (OIDC issuer) and this handoff. The working tree is
+- `main` holds all of M11 and this handoff. The working tree is
   clean. There are no open PRs, no tags and no releases.
-- **M0–M10 and M11 parts 1–3 are merged.** M10: part 1 is PR #16 (`hero migrate github-actions`), part 2 the
+- **M0–M11 are merged.** heroci supports **Linux and macOS only** (the owner decided on
+  2026-12-20); don't add Windows support. M10: part 1 is PR #16 (`hero migrate github-actions`), part 2 the
   PR after this file's last change (shadow mode, `hero compare`).
 - **M10 ends with v1.0.0, which cannot be tagged yet**: releases wait for the signing key
   (below). Everything else for v1.0.0 is in place.
 - Everything passes locally on Linux: `make check`, the e2e and chaos tests, and cross builds
-  for windows, darwin, freebsd and linux/arm64. GitHub CI is green on all four jobs, macOS
+  for darwin and linux/arm64. GitHub CI is green on all four jobs, macOS
   included, since PR #15. Check with `gh run list --repo clickTwice26/heroci --limit 5`.
 
 ### Waiting on the owner (don't do these yourself)
@@ -53,8 +54,7 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
 - **Branch and PR per milestone** (for example `feat/m10-migrate`), or per part of a big
   milestone. Before opening the PR:
   - run `make check`;
-  - run the cross builds (`GOOS=windows go build ./...`, `GOOS=darwin go vet ./...`,
-    `GOOS=freebsd go build ./...`, `GOARCH=arm64 go build ./...`);
+  - run the cross builds (`GOOS=darwin go vet ./...`, `GOARCH=arm64 go build ./...`);
   - run `go test -race -count=1 ./test/... ./internal/deploy/ ./internal/server/` three
     times in a row.
 - **Merge the PR right away, without waiting for GitHub CI, then carry on with the next
@@ -249,9 +249,9 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
 1. **v1.0.0**, once the owner has set the release key (see "Waiting on the owner"): tag
    `v1.0.0` (after or instead of `v0.1.0`; ask the owner). PLAN §14 has the support promises
    that start then.
-2. M11 part 4: Windows agents (the last part of M11). OIDC follow-ups, if wanted: a key
-   rotation command (publish old and new keys for a while), ID tokens for `deploy:`.
-3. M12 cloud providers, M13 visibility.
+2. M12 cloud providers, then M13 visibility.
+3. OIDC follow-ups, if wanted: a key rotation command (publish old and new keys for a
+   while), ID tokens for `deploy:`.
 4. Actions follow-ups, if wanted: `$GITHUB_ENV`/`$GITHUB_PATH` for `run:` steps too (the
    converter still reports them), a per-run GitHub token from the GitHub App installation
    (would make `github.token` work), `hashFiles()` in actions' expressions.
@@ -277,7 +277,6 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
 
 ## Starting prompt for a new session
 
-> Read HANDOFF.md, CLAUDE.md and PLAN.md in /home/dark/Desktop/heroci. M11 parts 1–3
-> (`on.after`, marketplace actions, OIDC issuer) are done. Start M11 part 4 (Windows agents)
-> on a new branch. Commit small, run `make check` before each push, merge each PR into main right
+> Read HANDOFF.md, CLAUDE.md and PLAN.md in /home/dark/Desktop/heroci. M0–M11 are
+> done. Start M12 (cloud providers) on a new branch. Support Linux and macOS only. Commit small, run `make check` before each push, merge each PR into main right
 > away without waiting for CI, and update HANDOFF.md when you finish.

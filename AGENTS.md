@@ -35,5 +35,5 @@ Instructions for AI coding agents working on the heroci source code.
 ```bash
 make check                          # format, vet, lint, unit tests
 go test ./test/e2e/ ./test/chaos/   # real binary against a real server; kills it mid-run
-GOOS=darwin go vet ./... && GOOS=windows go build ./...
+GOOS=darwin go vet ./...            # heroci supports Linux and macOS
 ```
