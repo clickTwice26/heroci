@@ -22,3 +22,19 @@ func TestAppUsage(t *testing.T) {
 		}
 	}
 }
+
+func TestProxyUsage(t *testing.T) {
+	for _, tt := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"proxy"}, "hero proxy allow <name>"},
+		{[]string{"proxy", "allow", "web"}, "--type nginx, haproxy or traefik"},
+		{[]string{"proxy", "allow", "web", "--type", "nginx", "--file", "/etc/passwd"}, "ending in .conf"},
+	} {
+		code, _, errOut := runCLI(t, t.TempDir(), tt.args...)
+		if code == ExitOK || !strings.Contains(errOut, tt.want) {
+			t.Errorf("%v: exit %d, %q; want %q", tt.args, code, errOut, tt.want)
+		}
+	}
+}

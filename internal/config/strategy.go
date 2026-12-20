@@ -102,13 +102,17 @@ func (c *checker) checkProxy(p []string, x *Proxy) {
 			c.add(errcode.ConfigInvalid, at(p, "admin"), "%q is not the admin API's http:// address", x.Admin)
 		}
 	case ProxyNginx, ProxyHAProxy, ProxyTraefik:
-		if !filepath.IsAbs(x.File) {
-			c.add(errcode.ConfigInvalid, at(p, "file"), "set the absolute path of the file heroci writes for %s", x.Type)
+		if x.File == "" { // the server's helper has the file and the commands
+			if x.Check != "" || x.Reload != "" {
+				c.add(errcode.ConfigInvalid, at(p, "file"), "check and reload need `file:`; leave all three out after `sudo hero proxy allow` on the server")
+			}
+		} else if !filepath.IsAbs(x.File) {
+			c.add(errcode.ConfigInvalid, at(p, "file"), "must be the absolute path of the file heroci writes for %s", x.Type)
 		}
 		if !namePattern.MatchString(x.Name) {
 			c.add(errcode.ConfigInvalid, at(p, "name"), "set the name your %s config uses for it (letters, digits, '-', '_')", x.Type)
 		}
-		if x.Type != ProxyTraefik && x.Reload == "" {
+		if x.Type != ProxyTraefik && x.File != "" && x.Reload == "" {
 			c.add(errcode.ConfigInvalid, at(p, "reload"), "set the command that loads %s's new config", x.Type)
 		}
 	default:

@@ -139,5 +139,5 @@ var table = []Info{
 	{Upgrade, "The upgrade did not happen, or was rolled back",
 		"hero upgrade only installs a release signed by the heroci release key, and puts the previous binary back if the new hero serve does not start. The message says which step failed; journalctl -u hero shows why hero serve did not start. The previous binary is /usr/local/bin/hero.previous."},
 	{AppAccess, "heroci may not deploy or restart this app on its own server",
-		"hero serve runs locked down: it writes only to its data directory and cannot use sudo. Let it deploy one app with `sudo hero app allow <service> --to <folder>` on the server, and restart it with `restart: hero app restart <service>` in hero.yml. See the release provider in docs/deploy.md."},
+		"hero serve runs locked down: it writes only to its data directory and cannot use sudo. Let it deploy one app with `sudo hero app allow <service> --to <folder>` on the server, and restart it with `restart: hero app restart <service>` in hero.yml. For nginx, HAProxy and Traefik, use `sudo hero proxy allow <name> --type <proxy>`. See docs/deploy.md."},
 }

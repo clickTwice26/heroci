@@ -45,13 +45,17 @@ func allowApp(ctx context.Context, app *App, service, to, group string) error {
 	if os.Geteuid() != 0 {
 		return errcode.New(errcode.Usage, "run it with sudo: it changes systemd's configuration")
 	}
-	sys := apps.System{Run: runProgram, Own: ownByHero,
-		Printf: func(format string, args ...any) { fmt.Fprintf(app.Stdout, "  "+format+"\n", args...) }}
-	if err := apps.Allow(ctx, sys, access, group); err != nil {
+	if err := apps.Allow(ctx, app.server(), access, group); err != nil {
 		return err
 	}
 	fmt.Fprintf(app.Stdout, "\nIn hero.yml:\n    provider: release\n    to: %s\n    restart: hero app restart %s\n", access.Dir, access.Service)
 	return nil
+}
+
+// server is this machine, for the commands that set it up.
+func (a *App) server() apps.System {
+	return apps.System{Run: runProgram, Own: ownByHero,
+		Printf: func(format string, args ...any) { fmt.Fprintf(a.Stdout, "  "+format+"\n", args...) }}
 }
 
 func runProgram(ctx context.Context, argv ...string) (string, error) {

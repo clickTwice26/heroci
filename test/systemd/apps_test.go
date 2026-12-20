@@ -51,9 +51,6 @@ ExecStart=/bin/sh /srv/myapp/current/app.sh
 const appScript = "cat /srv/myapp/current/VERSION > /run/myapp/version\nexec sleep infinity\n"
 
 func TestDeployToTheSameServer(t *testing.T) {
-	if os.Getenv("HERO_TEST_SYSTEMD") == "" || os.Getenv("GITHUB_ACTIONS") == "" || os.Geteuid() != 0 {
-		t.Skip("changes the whole machine: runs only in heroci's CI")
-	}
 	install(t)
 
 	commit(t, "good 1")
@@ -89,11 +86,21 @@ func TestDeployToTheSameServer(t *testing.T) {
 	}
 }
 
-// install does what docs/server.md says, with the hero binary in HERO_BIN.
+var installed bool
+
+// install does what docs/server.md says, with the hero binary in HERO_BIN,
+// once for all tests.
 func install(t *testing.T) {
 	t.Helper()
+	if os.Getenv("HERO_TEST_SYSTEMD") == "" || os.Getenv("GITHUB_ACTIONS") == "" || os.Geteuid() != 0 {
+		t.Skip("changes the whole machine: runs only in heroci's CI")
+	}
+	if installed {
+		return
+	}
+	installed = true
 	must(t, "install", "-m", "0755", os.Getenv("HERO_BIN"), "/usr/local/bin/hero")
-	must(t, "useradd", "--system", "--home", "/var/lib/hero", "--shell", "/usr/sbin/nologin", "hero")
+	must(t, "useradd", "--system", "--home", "/var/lib/hero", "--shell", "/usr/sbin/nologin", "--groups", "docker", "hero")
 	must(t, "useradd", "--system", "--shell", "/usr/sbin/nologin", "myapp")
 	must(t, "install", "-d", "-o", "hero", "-g", "hero", "-m", "0750", "/etc/hero", "/var/lib/hero", "/srv/git/app")
 	write(t, "/etc/hero/server.yml", serverYML, 0o644)
@@ -110,13 +117,18 @@ func install(t *testing.T) {
 // commit puts a version of the app on main.
 func commit(t *testing.T, version string) {
 	t.Helper()
-	for name, content := range map[string]string{"hero.yml": heroYML, "app.sh": appScript, "VERSION": version + "\n"} {
+	commitFiles(t, version, map[string]string{"hero.yml": heroYML, "app.sh": appScript, "VERSION": version + "\n"})
+}
+
+func commitFiles(t *testing.T, message string, files map[string]string) {
+	t.Helper()
+	for name, content := range files {
 		write(t, filepath.Join("/srv/git/app", name), content, 0o644)
 	}
 	must(t, "chown", "-R", "hero:", "/srv/git/app")
 	git := []string{"-u", "hero", "--", "git", "-C", "/srv/git/app", "-c", "user.name=t", "-c", "user.email=t@example.com"}
 	must(t, "runuser", append(git, "add", ".")...)
-	must(t, "runuser", append(git, "commit", "-q", "-m", version)...)
+	must(t, "runuser", append(git, "commit", "-q", "-m", message)...)
 }
 
 // deploy runs the pipeline of main on the server and waits for its end.
@@ -134,7 +146,7 @@ func wantRunning(t *testing.T, version string) {
 }
 
 func journal() string {
-	out, _ := run("journalctl", "--no-pager", "-n", "60", "-u", "hero", "-u", "myapp", "-u", "hero-restart-myapp*")
+	out, _ := run("journalctl", "--no-pager", "-n", "60", "-u", "hero", "-u", "myapp", "-u", "hero-restart-myapp*", "-u", "hero-proxy-*", "-u", "nginx")
 	return out
 }
 

@@ -69,6 +69,7 @@ func (a *App) commands() []command {
 		{"unfreeze", "<env>", "Allow deploys again (also resumes paused automatic deploys)", runFreeze(false)},
 		{"secrets", "[list | set NAME | rm NAME]", "Manage the secrets builds and deploys get; values are read from stdin and never shown", runSecrets},
 		{"app", "allow SERVICE --to DIR | restart SERVICE", "Let heroci deploy and restart one app on its own server", runApp},
+		{"proxy", "allow NAME --type nginx|haproxy|traefik", "Let heroci move one upstream's traffic on its own server", runProxy},
 		{"keygen", "<file>", "Create the key that seals secrets on the server", runKeygen},
 		{"serve", "", "Run the heroci server daemon", runServe},
 		{"connect", "<user@host>", "Install heroci on a Linux server over SSH and start it (shows each step first)", runConnect},

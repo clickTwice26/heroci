@@ -8,9 +8,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/clickTwice26/heroci/internal/apps"
 )
 
-const header = "# Written by heroci. Do not edit: every deploy rewrites this file.\n"
+const header = apps.ProxyFileHeader + " Do not edit: every deploy rewrites this file.\n"
 
 // fileRouter writes a config file the proxy reads, then checks and
 // reloads the proxy. If the check or the reload fails, the old file is
