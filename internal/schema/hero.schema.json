@@ -244,7 +244,7 @@
                 "type": { "enum": ["caddy", "nginx", "haproxy", "traefik"] },
                 "admin": { "type": "string", "description": "caddy: admin API address. Default http://127.0.0.1:2019." },
                 "id": { "type": "string", "description": "caddy: the @id of your reverse_proxy handler." },
-                "file": { "type": "string", "description": "nginx, haproxy, traefik: absolute path of the file heroci owns and rewrites." },
+                "file": { "type": "string", "description": "nginx, haproxy, traefik: absolute path of the file heroci owns and rewrites. Leave out, with check and reload, after sudo hero proxy allow on the server." },
                 "name": { "type": "string", "description": "nginx upstream, haproxy backend or traefik service name." },
                 "check": { "type": "string", "description": "nginx, haproxy: command testing the new file, e.g. nginx -t." },
                 "reload": { "type": "string", "description": "nginx, haproxy: command loading the new file." }

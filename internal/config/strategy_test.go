@@ -14,6 +14,7 @@ func TestStrategyRules(t *testing.T) {
 			"      proxy: {type: nginx, file: /etc/nginx/conf.d/hero-web.conf, name: web, check: nginx -t, reload: nginx -s reload}}\n",
 		"    provider: script\n    script: {activate: ./start.sh, rollback: ./start.sh}\n    health: {command: curl -f http://$HERO_UPSTREAM/}\n" +
 			"    strategy: {type: blue_green, blue: '127.0.0.1:8081', green: '127.0.0.1:8082', proxy: {type: traefik, file: /etc/traefik/dyn/web.yml, name: web}}\n",
+		docker + "    strategy: {type: blue_green, blue: '127.0.0.1:8081', green: '127.0.0.1:8082', proxy: {type: nginx, name: web}}\n",
 	}
 	for _, y := range valid {
 		if _, err := Parse([]byte(base + y)); err != nil {
@@ -32,6 +33,7 @@ func TestStrategyRules(t *testing.T) {
 		{docker + "    strategy: {type: blue_green, " + slots + ", proxy: {type: caddy}}\n", "@id"},
 		{docker + "    strategy: {type: blue_green, " + slots + ", proxy: {type: nginx, file: rel.conf, name: web}}\n", "absolute path"},
 		{docker + "    strategy: {type: blue_green, " + slots + ", proxy: {type: haproxy, file: /etc/h.cfg, name: web}}\n", "loads haproxy"},
+		{docker + "    strategy: {type: blue_green, " + slots + ", proxy: {type: nginx, name: web, reload: nginx -s reload}}\n", "need `file:`"},
 		{"    provider: docker\n    docker: {name: web}\n    health: {url: 'http://127.0.0.1/health'}\n    strategy: {type: blue_green, " + slots + ", proxy: {type: caddy, id: web}}\n", "health check of the new slot"},
 		{"    provider: docker\n    docker: {name: web}\n    health: {url: 'http://${HERO_UPSTREAM}/'}\n    strategy: {type: blue_green, " + slots + ", proxy: {type: caddy, id: web}}\n", "the port the app listens on"},
 		{"    provider: release\n    files: [a]\n    to: /srv/a\n    health: {url: 'http://${HERO_UPSTREAM}/'}\n    strategy: {type: blue_green, " + slots + ", proxy: {type: caddy, id: web}}\n", "cannot run two releases"},

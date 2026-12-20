@@ -46,7 +46,7 @@ func TestCaddy(t *testing.T) {
 		"upstreams": []any{map[string]any{"dial": "127.0.0.1:8081"}}, "headers": map[string]any{"request": "kept"}}}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
-	r, _ := New(&config.Proxy{Type: config.ProxyCaddy, Admin: srv.URL, ID: "web"}, nil)
+	r, _ := New(&config.Proxy{Type: config.ProxyCaddy, Admin: srv.URL, ID: "web"}, nil, nil)
 
 	if err := r.Route(context.Background(), canary); err != nil {
 		t.Fatal(err)
@@ -70,7 +70,7 @@ func TestCaddy(t *testing.T) {
 		t.Errorf("after the switch:\n%s", got)
 	}
 
-	bad, _ := New(&config.Proxy{Type: config.ProxyCaddy, Admin: srv.URL, ID: "nope"}, nil)
+	bad, _ := New(&config.Proxy{Type: config.ProxyCaddy, Admin: srv.URL, ID: "nope"}, nil, nil)
 	if err := bad.Route(context.Background(), canary); err == nil || !strings.Contains(err.Error(), "unknown object ID") {
 		t.Errorf("unknown id: %v", err)
 	}
@@ -88,7 +88,7 @@ func TestFileRouters(t *testing.T) {
 		file := filepath.Join(t.TempDir(), "hero-web.conf")
 		var ran []string
 		run := func(_ context.Context, cmd string) error { ran = append(ran, cmd); return nil }
-		r, _ := New(&config.Proxy{Type: tt.proxy, File: file, Name: "web", Check: "check-it", Reload: "reload-it"}, run)
+		r, _ := New(&config.Proxy{Type: tt.proxy, File: file, Name: "web", Check: "check-it", Reload: "reload-it"}, run, nil)
 		if err := r.Route(context.Background(), canary); err != nil {
 			t.Fatalf("%s: %v", tt.proxy, err)
 		}
@@ -114,7 +114,7 @@ func TestFileRouterRestores(t *testing.T) {
 		}
 		return nil
 	}
-	r, _ := New(&config.Proxy{Type: config.ProxyNginx, File: file, Name: "web", Check: "nginx -t", Reload: "nginx -s reload"}, run)
+	r, _ := New(&config.Proxy{Type: config.ProxyNginx, File: file, Name: "web", Check: "nginx -t", Reload: "nginx -s reload"}, run, nil)
 	if err := r.Route(context.Background(), canary[:1]); err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func TestFileRouterRestores(t *testing.T) {
 
 	// With no earlier file, a failure removes the new one.
 	fresh := filepath.Join(t.TempDir(), "new.conf")
-	r, _ = New(&config.Proxy{Type: config.ProxyNginx, File: fresh, Name: "web", Check: "nginx -t", Reload: "x"}, run)
+	r, _ = New(&config.Proxy{Type: config.ProxyNginx, File: fresh, Name: "web", Check: "nginx -t", Reload: "x"}, run, nil)
 	_ = r.Route(context.Background(), canary)
 	if _, err := os.Stat(fresh); !os.IsNotExist(err) {
 		t.Errorf("failed first file left behind: %v", err)

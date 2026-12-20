@@ -78,7 +78,7 @@ func newStrategyProvider(c *config.Deploy, inner slotProvider, sh shell, state s
 	if p.stepTime <= 0 {
 		p.stepTime = defaultStepTime
 	}
-	router, err := proxy.New(s.Proxy, func(ctx context.Context, command string) error { return sh.run(ctx, command, "") })
+	router, err := proxy.New(s.Proxy, func(ctx context.Context, command string) error { return sh.run(ctx, command, "") }, sh.out)
 	if err != nil {
 		router = brokenRouter{err}
 	}
