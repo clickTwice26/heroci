@@ -388,30 +388,41 @@ replaces its upstreams and load balancing; everything else in the handler stays.
 { "handler": "reverse_proxy", "@id": "web", "upstreams": [{ "dial": "127.0.0.1:8081" }] }
 ```
 
-**nginx** (`type: nginx`): heroci owns one file with an `upstream`; include it and use it.
+**nginx, HAProxy and Traefik** read a file. On a server set up with the systemd unit, heroci
+cannot write it: a whole proxy configuration can do anything root can. Instead, an
+administrator installs a small helper once per upstream:
+
+```bash
+sudo hero proxy allow web --type nginx
+```
+
+```yaml
+proxy: { type: nginx, name: web }
+```
+
+heroci tells the helper which address gets which share of the traffic, and nothing else. The
+helper, running as root, writes the file, tests it and reloads the proxy. If the test or the
+reload fails, the old file goes back and the proxy keeps what it had.
+
+| Proxy | File (change it with `--file`) | Your part |
+|---|---|---|
+| nginx | `/etc/nginx/conf.d/hero-<name>.conf` | `proxy_pass http://<name>;` in your site |
+| HAProxy | `/etc/haproxy/hero-<name>.cfg` | load it next to `haproxy.cfg` with a second `-f`, and `use_backend <name>` |
+| Traefik | `/etc/traefik/dynamic/hero-<name>.yml` | a file provider watching the folder, and `service: <name>@file` |
+
+The file appears with the first deploy, so add `proxy_pass` or `use_backend` after it. Builds
+run as the same `hero` user, so they can move this upstream's traffic too.
+
+To take it back, remove `hero-proxy-<type>-<name>*` from `/etc/systemd/system` and run
+`systemctl daemon-reload`.
+
+**Without the systemd unit**, heroci can write the file itself. Give `file:`, `reload:` and,
+if you like, `check:` (Traefik needs only `file:`):
 
 ```yaml
 proxy: { type: nginx, file: /etc/nginx/conf.d/hero-web.conf, name: web,
          check: sudo nginx -t, reload: sudo systemctl reload nginx }
 ```
-
-```nginx
-# your site: proxy_pass http://web;
-```
-
-> With the systemd unit heroci installs, the file-based proxies below and nginx do not work
-> yet: heroci can neither write under `/etc` nor use `sudo` to reload. Use Caddy.
-
-**HAProxy** (`type: haproxy`): heroci owns a file with `backend <name>`. Load it next to your
-config (`haproxy -f /etc/haproxy/haproxy.cfg -f /etc/haproxy/hero-web.cfg`) and point a
-`use_backend` at it. Set `check` (e.g. `haproxy -c -f ... -f ...`) and `reload`.
-
-**Traefik** (`type: traefik`): heroci owns a dynamic configuration file with a weighted
-service `<name>`; your routers use `service: <name>@file`. Traefik's file provider sees each
-change by itself, so there is no reload.
-
-For nginx and HAProxy, heroci writes the file in one rename, runs `check`, then `reload`. If
-either fails, the old file goes back and the proxy keeps what it had.
 
 ## Health checks
 
