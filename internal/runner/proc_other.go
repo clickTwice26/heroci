@@ -4,7 +4,7 @@ package runner
 
 import "os/exec"
 
-// On systems without process groups (Windows, not supported yet) only the
+// On systems without process groups (heroci supports only Linux and macOS) only the
 // shell itself is stopped: exec.CommandContext kills it on cancel.
 func useProcessGroup(*exec.Cmd) {}
 

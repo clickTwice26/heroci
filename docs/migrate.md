@@ -247,7 +247,7 @@ heroci runs a job on the server, or on an agent whose labels match its `runs_on`
 |---|---|
 | `ubuntu-latest`, `ubuntu-24.04`, ... | `[linux]` |
 | `macos-latest`, ... | `[darwin]` |
-| `windows-latest`, ... | `[windows]` (Windows agents are planned) |
+| `windows-latest`, ... | `[windows]`, which no machine has: heroci runs on Linux and macOS only, so port the job or leave it on GitHub |
 | `[self-hosted, linux, gpu]` | `[linux, gpu]` |
 
 The job runs with the tools installed on that machine, not on a GitHub image. Install what

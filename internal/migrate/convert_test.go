@@ -266,3 +266,15 @@ jobs:
 	}
 	item(t, r, Manual, "ci.yml jobs.test strategy.matrix.include")
 }
+
+// No machine has the windows label: such a job must not look converted,
+// nor run on Linux.
+func TestConvertWindowsRunner(t *testing.T) {
+	r := convert(t, "ci.yml", "on: [push]\njobs:\n  test:\n    runs-on: windows-latest\n    steps: [{run: make}]\n")
+	if it := item(t, r, Manual, "ci.yml jobs.test runs-on"); !strings.Contains(it.Why, "Linux and macOS only") {
+		t.Errorf("runs-on item = %+v", it)
+	}
+	if got := r.File.Jobs["test"].RunsOn; !slices.Equal(got, []string{"windows"}) {
+		t.Errorf("runs_on = %v", got)
+	}
+}

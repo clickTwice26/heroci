@@ -56,7 +56,7 @@ openssl pkey -in release-signing.pem -pubout -outform DER | tail -c 32 | base64 
 
 Put the private key (the PEM) in the repository secret `RELEASE_SIGNING_KEY` and the base64
 public key in the repository variable `RELEASE_PUBLIC_KEY`. Pushing a `v*` tag runs
-`.github/workflows/release.yml`: it tests, builds five platforms with the public key built in
+`.github/workflows/release.yml`: it tests, builds for Linux and macOS (amd64 and arm64) with the public key built in
 (`-X main.releaseKey=…`), signs `SHA256SUMS`, checks the signature with hero's own verifier,
 and publishes the release. A hero built without a key (`make build`) refuses downloads and
 upgrades only with `--binary`.

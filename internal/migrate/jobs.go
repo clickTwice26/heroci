@@ -179,6 +179,11 @@ func (c *converter) runsOn(where string, r RunsOn) []string {
 			c.add(Manual, where, "label "+l+" not converted", "heroci picks machines by fixed labels, not matrix values; give each OS its own job", docRunners)
 		case !ok:
 			c.add(Manual, where, "label "+l+" not converted", "heroci labels may only use letters, digits, '-' and '_'", docRunners)
+		case label == "windows":
+			// Kept, so the job fails for want of a machine instead of
+			// running its Windows commands on Linux.
+			c.add(Manual, where, "label "+l+" has no machine", "heroci runs jobs on Linux and macOS only; port the job or leave it on GitHub", docRunners)
+			labels = appendNew(labels, label)
 		case label != "":
 			labels = appendNew(labels, label)
 		}

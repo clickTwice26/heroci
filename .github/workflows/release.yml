@@ -31,12 +31,11 @@ jobs:
         run: |
           test -n "$RELEASE_KEY" || { echo "RELEASE_PUBLIC_KEY is not set"; exit 1; }
           mkdir dist
-          for platform in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
+          for platform in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
             os=${platform%/*}; arch=${platform#*/}
-            ext=""; [ "$os" = windows ] && ext=".exe"
             GOOS=$os GOARCH=$arch CGO_ENABLED=0 go build -trimpath \
               -ldflags "-s -w -X main.version=$VERSION -X main.releaseKey=$RELEASE_KEY" \
-              -o "dist/hero_${os}_${arch}${ext}" ./cmd/hero
+              -o "dist/hero_${os}_${arch}" ./cmd/hero
           done
       - name: Sign
         env:
