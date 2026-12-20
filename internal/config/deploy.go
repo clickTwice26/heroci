@@ -22,10 +22,12 @@ const (
 	ProviderHelm    = "helm"
 	ProviderNomad   = "nomad"
 	ProviderPlugin  = "plugin"
+
+	ProviderCloudRun = "cloud_run"
 )
 
 // providers lists the providers for messages.
-var providers = []string{ProviderRelease, ProviderScript, ProviderSSH, ProviderDocker, ProviderCompose, ProviderK8s, ProviderHelm, ProviderNomad, ProviderPlugin}
+var providers = []string{ProviderRelease, ProviderScript, ProviderSSH, ProviderDocker, ProviderCompose, ProviderK8s, ProviderHelm, ProviderNomad, ProviderCloudRun, ProviderPlugin}
 
 // imageRef is a lowercase image repository, as docker requires.
 var imageRef = regexp.MustCompile(`^[a-z0-9][a-z0-9._/:-]*[a-z0-9]$`)
@@ -90,6 +92,8 @@ func (c *checker) checkDeploy(f *File, env string) {
 		c.checkHelm(at(p, "helm"), d.Helm)
 	case ProviderNomad:
 		c.checkNomad(at(p, "nomad"), d.Nomad)
+	case ProviderCloudRun:
+		c.checkCloudRun(at(p, "cloud_run"), d.CloudRun)
 	case ProviderPlugin:
 		c.checkPlugin(at(p, "plugin"), d.Plugin)
 	case "":
@@ -104,7 +108,8 @@ func (c *checker) checkDeploy(f *File, env string) {
 func (c *checker) checkProviderBlocks(p []string, d *Deploy) {
 	blocks := map[string]bool{ProviderScript: d.Script != nil, ProviderSSH: d.SSH != nil, ProviderDocker: d.Docker != nil, ProviderCompose: d.Compose != nil, ProviderK8s: d.Kubernetes != nil,
 		ProviderHelm: d.Helm != nil, ProviderNomad: d.Nomad != nil,
-		ProviderPlugin: d.Plugin != nil}
+		ProviderCloudRun: d.CloudRun != nil,
+		ProviderPlugin:   d.Plugin != nil}
 	for _, name := range sortedKeys(blocks) {
 		if blocks[name] && d.Provider != name {
 			c.add(errcode.ConfigInvalid, at(p, name), "only the %s provider uses `%s:`", name, name)
