@@ -64,16 +64,14 @@ func (a Access) dropIn() file {
 		"# Written by `hero app allow " + a.Service + "`.\n[Service]\nReadWritePaths=-" + a.Dir + "\n"}
 }
 
-// restartUnits are a socket only hero may use, and the service systemd
-// starts as root for each connection. Nothing the client sends is read.
-func (a Access) restartUnits() []file {
-	return []file{
-		{filepath.Join(unitDir, a.socketUnit()), `# Written by ` + "`hero app allow " + a.Service + "`" + `.
-[Unit]
-Description=Lets heroci restart ` + a.Service + `
+// socketUnit is a socket only hero may connect to. systemd starts the
+// service of the same name, as root, for each connection.
+func socketUnit(description, path string) string {
+	return `[Unit]
+Description=` + description + `
 
 [Socket]
-ListenStream=` + SocketPath(a.Service) + `
+ListenStream=` + path + `
 SocketUser=hero
 SocketMode=0600
 DirectoryMode=0755
@@ -83,7 +81,15 @@ RemoveOnStop=true
 
 [Install]
 WantedBy=sockets.target
-`},
+`
+}
+
+// restartUnits are a socket only hero may use, and the service systemd
+// starts as root for each connection. Nothing the client sends is read.
+func (a Access) restartUnits() []file {
+	return []file{
+		{filepath.Join(unitDir, a.socketUnit()), `# Written by ` + "`hero app allow " + a.Service + "`" + `.
+` + socketUnit("Lets heroci restart "+a.Service, SocketPath(a.Service))},
 		{filepath.Join(unitDir, "hero-restart-"+a.Service+"@.service"), `# Written by ` + "`hero app allow " + a.Service + "`" + `.
 [Unit]
 Description=Restarts ` + a.Service + ` for heroci

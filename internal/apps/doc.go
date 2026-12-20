@@ -8,5 +8,10 @@
 //   - a socket that restarts its service, and can do nothing else. systemd
 //     runs the restart as root, outside heroci's sandbox.
 //
+// AllowProxy does the same for the traffic of one nginx, HAProxy or
+// Traefik upstream: heroci says which address gets which share, and a
+// helper running as root writes the file. heroci never writes it itself,
+// because a whole nginx configuration can do anything root can.
+//
 // The package does not deploy anything: see package deploy.
 package apps

@@ -52,21 +52,30 @@ func Allow(ctx context.Context, sys System, a Access, group string) error {
 			return err
 		}
 	}
-	steps := [][]string{
-		{"systemctl", "daemon-reload"},
-		{"systemctl", "enable", "--quiet", a.socketUnit()},
-		{"systemctl", "restart", a.socketUnit()},
+	if err := sys.listen(ctx, a.socketUnit()); err != nil {
+		return err
 	}
 	if sandboxChanged {
 		sys.Printf("restarting heroci to use the folder; running jobs get time to finish")
-		steps = append(steps, []string{"systemctl", "try-restart", "hero.service"})
-	}
-	for _, argv := range steps {
-		if _, err := sys.Run(ctx, argv...); err != nil {
+		if _, err := sys.Run(ctx, "systemctl", "try-restart", "hero.service"); err != nil {
 			return err
 		}
 	}
 	sys.Printf("heroci may now write to %s and restart %s", a.Dir, a.Service)
+	return nil
+}
+
+// listen starts a socket unit that was just written, now and at boot.
+func (s System) listen(ctx context.Context, unit string) error {
+	for _, argv := range [][]string{
+		{"systemctl", "daemon-reload"},
+		{"systemctl", "enable", "--quiet", unit},
+		{"systemctl", "restart", unit},
+	} {
+		if _, err := s.Run(ctx, argv...); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
