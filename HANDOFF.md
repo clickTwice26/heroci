@@ -80,6 +80,8 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
 
 ## Environment facts
 
+- **Never run a privileged container, or one with systemd in it, on the owner's machine.** One
+  ended the owner's desktop session on 2026-12-20. Test systemd in CI (`test/systemd`).
 - go.mod says `go 1.26.0`. The owner's machine has Go 1.27.4 and golangci-lint 2.14.0 (v2 config).
 - `gh` is logged in as the repo owner. Git commits use the owner's name.
 - The Docker daemon is **not running** on the owner's machine. The real-engine container
@@ -97,7 +99,8 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
   - Read them with `errcode.Of(err)`, which returns `(Code, bool)`. There is no `errcode.Is`.
     The usage error is `errcode.Usage` (E0001).
   - Highest codes in use: E1301 (inputs), E1401/E1402 (migrate), E2101/E2102 (containers, no runner),
-    E4007/E4008 (approvals), E5002, E6001/E6002 (secrets), E6101 (backup), E6201 (upgrade).
+    E4007/E4008 (approvals), E5002, E6001/E6002 (secrets), E6101 (backup), E6201 (upgrade),
+    E6301 (hero app).
 - **Store migrations**: `internal/store/migrations/NNNN_name.sql`. The last is
   `0010_agents.sql`, so the next is 0011. They are forward-only, one transaction each.
 - **CLI**: commands are registered in `(a *App) commands()` in `internal/cli/cli.go`, one
@@ -253,10 +256,11 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
 2. **Plain VPS deploys are the focus** (the owner decided on 2026-12-20). Don't build more
    third-party cloud integrations: the rest of M12 (parts 2–5 in PLAN §17) is on hold until
    the owner asks. Cloud Run and ECS (part 1) stay as they are.
-   - **First gap to close:** `contrib/systemd/hero.service` conflicts with `docs/deploy.md`.
-     `ProtectSystem=strict` makes `/srv/myapp` read-only for the `release` provider, and
-     `NoNewPrivileges=true` stops `restart: sudo systemctl ...`. Keep the hardening: likely a
-     `ReadWritePaths=` drop-in, and a polkit rule instead of sudo. Test on a real install.
+   - Done: `hero app allow` / `hero app restart` (`internal/apps`), so `release` works under
+     the sandboxed unit. Tested by CI's `systemd` job (`test/systemd`).
+   - **Same gap, still open:** strategies with nginx, HAProxy or Traefik files on the same
+     server. The sandbox keeps heroci from writing under `/etc` and from `sudo ... reload`.
+     Caddy works, as heroci uses its admin API.
    - Then M13 visibility.
 3. OIDC follow-ups, if wanted: a key rotation command (publish old and new keys for a
    while), ID tokens for `deploy:`.

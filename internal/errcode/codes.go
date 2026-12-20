@@ -55,6 +55,7 @@ const (
 	SecretMissing Code = "HERO-E6002" //nolint:gosec // an error code, not a credential
 	Backup        Code = "HERO-E6101"
 	Upgrade       Code = "HERO-E6201"
+	AppAccess     Code = "HERO-E6301"
 )
 
 // table is the documentation of every code. Keep it sorted by code.
@@ -137,4 +138,6 @@ var table = []Info{
 		"Restore only from a file made by `hero backup`, with hero serve stopped. A damaged or incomplete archive is never restored; take another backup or use an older one (automatic snapshots are in <data_dir>/backups)."},
 	{Upgrade, "The upgrade did not happen, or was rolled back",
 		"hero upgrade only installs a release signed by the heroci release key, and puts the previous binary back if the new hero serve does not start. The message says which step failed; journalctl -u hero shows why hero serve did not start. The previous binary is /usr/local/bin/hero.previous."},
+	{AppAccess, "heroci may not deploy or restart this app on its own server",
+		"hero serve runs locked down: it writes only to its data directory and cannot use sudo. Let it deploy one app with `sudo hero app allow <service> --to <folder>` on the server, and restart it with `restart: hero app restart <service>` in hero.yml. See the release provider in docs/deploy.md."},
 }

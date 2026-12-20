@@ -258,7 +258,7 @@
         "files": { "type": "array", "items": { "type": "string" }, "description": "release: paths in the repository copied into each release." },
         "to": { "type": "string", "description": "release: absolute directory holding releases/ and the current symlink." },
         "migrate": { "type": "string", "description": "Command run in the new release before it goes live." },
-        "restart": { "type": "string", "description": "release: command run after the switch, such as sudo systemctl restart app." },
+        "restart": { "type": "string", "description": "release: command run after the switch, such as hero app restart app (after sudo hero app allow on the server)." },
         "keep": { "type": "integer", "minimum": 1, "description": "release: releases kept on disk. Default 5." },
         "script": {
           "type": "object",
