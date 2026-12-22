@@ -8,6 +8,7 @@ import (
 	"github.com/clickTwice26/heroci/internal/pipeline"
 	"github.com/clickTwice26/heroci/internal/server"
 	"github.com/clickTwice26/heroci/internal/store"
+	"github.com/clickTwice26/heroci/internal/view"
 	"github.com/clickTwice26/heroci/internal/workspace"
 )
 
@@ -47,10 +48,10 @@ func (r remoteRun) run(ctx context.Context, app *App, jobs []string) error {
 	}
 
 	if !r.remote.json {
-		fmt.Fprintf(app.Stderr, "queued run %d: %s %s@%s\n", run.ID, run.Repo, run.Ref, shortSHA(run.SHA))
+		fmt.Fprintf(app.Stderr, "queued run %d: %s %s@%s\n", run.ID, run.Repo, run.Ref, view.ShortSHA(run.SHA))
 		if r.branch == "" && local.SHA != "" && local.SHA != run.SHA {
 			fmt.Fprintf(app.Stderr, "note: your checkout is at %s, but the server has %s for %s; push to run your latest commit\n",
-				local.ShortSHA, shortSHA(run.SHA), branch)
+				local.ShortSHA, view.ShortSHA(run.SHA), branch)
 		}
 		fmt.Fprintf(app.Stderr, "following its log; Ctrl-C stops watching, not the run\n\n")
 	}

@@ -1,0 +1,57 @@
+{{define "overview"}}{{template "head" .}}
+<div id="live" data-refresh="5">
+{{- with .Data.Approvals}}
+<section class="waiting">
+<h2>Waiting for approval</h2>
+<ul>
+{{- range .}}
+  <li><a href="/dashboard/runs/{{.RunID}}">Run {{.RunID}}</a> of {{.Repo}} to <strong>{{.Env}}</strong>, asked {{ago .RequestedAt $.Now}}.
+    <code>hero approve {{.RunID}} --env {{.Env}}</code></li>
+{{- end}}
+</ul>
+</section>
+{{- end}}
+
+{{- with .Data.Envs}}
+<h2>Environments</h2>
+<table>
+<thead><tr><th>Repository</th><th>Environment</th><th>Live release</th><th>Status</th></tr></thead>
+<tbody>
+{{- range .}}
+<tr><td>{{.Repo}}</td><td>{{.Env}}</td><td>{{with .CurrentRelease}}<code>{{.}}</code>{{else}}none{{end}}</td>
+  <td><span class="badge {{envState .}}">{{envStatus .}}</span></td></tr>
+{{- end}}
+</tbody>
+</table>
+{{- end}}
+
+<h2>Runs{{with .Data.Repo}} of {{.}} <a class="all" href="/dashboard">show all</a>{{end}}</h2>
+{{- if .Data.Runs}}
+<table>
+<thead><tr><th>Run</th><th>State</th><th>Repository</th><th>Ref</th><th>Commit</th><th>Created</th><th>Took</th></tr></thead>
+<tbody>
+{{- range .Data.Runs}}
+<tr><td><a href="/dashboard/runs/{{.ID}}">{{.ID}}</a></td><td>{{template "badge" .State}}</td>
+  <td><a href="/dashboard?repo={{.Repo}}">{{.Repo}}</a></td><td>{{.Ref}}</td><td><code>{{sha .SHA}}</code></td>
+  <td>{{ago .CreatedAt $.Now}}</td><td>{{took . $.Now}}</td></tr>
+{{- end}}
+</tbody>
+</table>
+{{- else}}
+<p>No runs yet. Push a commit, or start one with <code>hero run --remote</code>.</p>
+{{- end}}
+
+{{- with .Data.Deploys}}
+<h2>Deploys</h2>
+<table>
+<thead><tr><th>Deploy</th><th>State</th><th>Repository</th><th>Environment</th><th>Commit</th><th>Run</th><th>When</th><th>Note</th></tr></thead>
+<tbody>
+{{- range .}}
+<tr><td>{{.ID}}</td><td>{{template "badge" .State}}</td><td>{{.Repo}}</td><td>{{.Env}}</td><td><code>{{sha .SHA}}</code></td>
+  <td><a href="/dashboard/runs/{{.RunID}}">{{.RunID}}</a></td><td>{{ago .CreatedAt $.Now}}</td><td>{{.Error}}</td></tr>
+{{- end}}
+</tbody>
+</table>
+{{- end}}
+</div>
+{{template "foot" .}}{{end}}

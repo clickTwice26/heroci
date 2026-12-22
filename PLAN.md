@@ -477,7 +477,7 @@ debug heroci by itself**, by reading the docs and calling safe tools.
 - Clean UI: sidebar, full-text search, dark mode, copy buttons, versioned (shows the docs of your
   installed version).
 - Same docs published at `heroci.dev/docs` (static build from the same source).
-- Optional dashboard tab (`hero docs --dashboard`): read-only view of runs, logs and deploys
+- Dashboard (`hero docs --dashboard`, built in M13): read-only view of runs, logs and deploys
   through the same SSH connection. Never exposed on a public interface.
 
 ### 12.2 Built for machines too
@@ -695,6 +695,7 @@ heroci builds, tests and releases itself with heroci once M5 is done.
 | M12 | Cloud providers (**on hold** since 2026-12-20) | AWS, GCP, Azure, Fly, Cloudflare, Render, Railway, DigitalOcean. The owner wants plain VPS deploys (`release`, `ssh`, `docker`, `compose`, `script`) to be the focus for now. Only part 1 is built. |
 |  | *As built (part 1)* | `cloud_run` and `ecs`, through the `gcloud` and `aws` commands, on services that already exist: heroci changes the image and what is live, never the service's other settings. `image:` must contain `${HERO_SHA}`, since a moving tag would make a rollback run the broken image. Cloud Run: a revision per release made with `--no-traffic`, then traffic moves to it and back. ECS: the live task definition re-registered with the new image, its ARN kept per release; after `wait services-stable` the live task definition is compared, as ECS's circuit breaker may have gone back by itself. Tested with fake commands only. Parts not started: (2) keyless logins for `deploy:` with ID tokens from the OIDC issuer, (3) Lambda and Azure, (4) Fly.io and Cloudflare, (5) Render, Railway and DigitalOcean. Elastic Beanstalk only if asked for. |
 | M13 | Visibility | Notifications (Slack, Discord, email, webhook) and the read-only dashboard (§12.1). |
+|  | *As built* | **Notifications** (`internal/notify`): `notify:` in server.yml names channels of type slack, discord, webhook (optionally HMAC-signed) or email (standard library SMTP, TLS required except to this machine), each with optional `events` and `repos`; URLs and passwords only in private files. Events (`run_failed`, `run_recovered`, `deploy_succeeded/failed/rolled_back/skipped`, `approval_waiting`) are rows written in the transaction of the change they describe (migration 0013), then one outbox row per channel. Each channel has its own loop; every failure is retried for a day, also ones that look permanent, so a fixed URL still gets the day's messages. A failed deploy sends its own event, not also `run_failed`. Shadow repositories send nothing. `hero notify`, `hero notify test`, and a doctor check. **Dashboard** (`internal/dashboard`): server-rendered pages under `/dashboard` of the local docs server, reading over the CLI's connection; read-only; a per-start key in the URL, then a cookie, keeps out other users of the computer. Nothing is served by `hero serve`. Not tried against real Slack, Discord or mail servers. |
 | Future | Metrics | Prometheus/OpenTelemetry output. Moved out of M13 by the owner on 2026-12-20: not needed for now. |
 
 ---

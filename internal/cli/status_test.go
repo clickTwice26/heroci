@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/clickTwice26/heroci/internal/errcode"
 	"github.com/clickTwice26/heroci/internal/server"
@@ -97,20 +96,5 @@ func TestStatusOneRun(t *testing.T) {
 	code, _, _ = remoteCLI(t, env, "status", "abc")
 	if code != ExitUsage {
 		t.Errorf("bad run number: exit %d", code)
-	}
-}
-
-func TestAgo(t *testing.T) {
-	now := time.UnixMilli(10 * 24 * 3600 * 1000)
-	for ms, want := range map[int64]string{
-		0:                              "-",
-		now.UnixMilli() - 5_000:        "just now",
-		now.UnixMilli() - 3*60_000:     "3m ago",
-		now.UnixMilli() - 5*3_600_000:  "5h ago",
-		now.UnixMilli() - 3*86_400_000: "3d ago",
-	} {
-		if got := ago(ms, now); got != want {
-			t.Errorf("ago(%d) = %q, want %q", ms, got, want)
-		}
 	}
 }

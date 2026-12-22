@@ -8,6 +8,7 @@ import (
 
 	"github.com/clickTwice26/heroci/internal/server"
 	"github.com/clickTwice26/heroci/internal/store"
+	"github.com/clickTwice26/heroci/internal/view"
 )
 
 func runStatus(ctx context.Context, app *App, args []string) error {
@@ -43,7 +44,7 @@ func runStatus(ctx context.Context, app *App, args []string) error {
 	w := tabwriter.NewWriter(app.Stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "RUN\tSTATE\tREPO\tREF\tCOMMIT\tCREATED\tTOOK")
 	for _, r := range runs {
-		fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\t%s\n", r.ID, r.State, r.Repo, r.Ref, shortSHA(r.SHA), ago(r.CreatedAt, now), took(r, now))
+		fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\t%s\n", r.ID, r.State, r.Repo, r.Ref, view.ShortSHA(r.SHA), view.Ago(r.CreatedAt, now), view.Took(r, now))
 	}
 	return w.Flush()
 }
@@ -71,14 +72,14 @@ func showRun(ctx context.Context, app *App, remote *remoteFlags, args []string) 
 	w := tabwriter.NewWriter(app.Stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintf(w, "run %d\t%s\n", r.ID, r.State)
 	fmt.Fprintf(w, "repo\t%s\n", r.Repo)
-	fmt.Fprintf(w, "commit\t%s @ %s (%s)\n", r.Ref, shortSHA(r.SHA), r.Event)
+	fmt.Fprintf(w, "commit\t%s @ %s (%s)\n", r.Ref, view.ShortSHA(r.SHA), r.Event)
 	if r.Parent != 0 {
 		fmt.Fprintf(w, "after\trun %d (on.after)\n", r.Parent)
 	}
 	fmt.Fprintf(w, "attempt\t%d\n", r.Attempt)
 	if r.StartedAt != 0 {
-		fmt.Fprintf(w, "started\t%s (%s)\n", clock(r.StartedAt), ago(r.StartedAt, now))
-		fmt.Fprintf(w, "took\t%s\n", took(r, now))
+		fmt.Fprintf(w, "started\t%s (%s)\n", clock(r.StartedAt), view.Ago(r.StartedAt, now))
+		fmt.Fprintf(w, "took\t%s\n", view.Took(r, now))
 	}
 	if r.Error != "" {
 		fmt.Fprintf(w, "error\t%s\n", r.Error)

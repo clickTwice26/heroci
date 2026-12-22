@@ -26,6 +26,9 @@ var pageTemplate = template.Must(template.New("page").Parse(`<!DOCTYPE html>
 <div class="layout">
 <nav>
   <a class="brand" href="/">heroci</a><span class="version">{{.Version}}</span>
+  {{- if .Dashboard}}
+  <a class="dashboard-link" href="/dashboard">Dashboard</a>
+  {{- end}}
   <input id="search" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off">
   <ul id="results"></ul>
   <ul>
@@ -51,6 +54,8 @@ type Site struct {
 	Book    *Book
 	Version string
 	Port    int // the port it listens on, for the Host check
+	// Dashboard, if set, is served under /dashboard and linked from every page.
+	Dashboard http.Handler
 }
 
 // Handler returns the routes of the docs site.
@@ -68,6 +73,10 @@ func (s *Site) Handler() http.Handler {
 	mux.HandleFunc("GET /llms-full.txt", func(w http.ResponseWriter, _ *http.Request) {
 		writeText(w, "text/plain", s.Book.LLMsFullTxt(s.Version))
 	})
+	if s.Dashboard != nil {
+		mux.Handle("GET /dashboard", s.Dashboard)
+		mux.Handle("GET /dashboard/", s.Dashboard)
+	}
 	mux.Handle("GET /assets/", http.FileServerFS(assets))
 	return s.guard(mux)
 }
@@ -108,7 +117,7 @@ func (s *Site) servePage(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = pageTemplate.Execute(w, map[string]any{
-		"Page": page, "Pages": s.Book.pages, "Version": s.Version,
+		"Page": page, "Pages": s.Book.pages, "Version": s.Version, "Dashboard": s.Dashboard != nil,
 		"Body": template.HTML(body), //nolint:gosec // goldmark's safe output (ADR 0004)
 	})
 }

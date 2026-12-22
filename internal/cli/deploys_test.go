@@ -54,10 +54,3 @@ func TestDeployCommands(t *testing.T) {
 		t.Errorf("freeze without a repository outside a checkout: exit %d", code)
 	}
 }
-
-func TestEnvStatus(t *testing.T) {
-	broken := store.Environment{CurrentRelease: "00000003-b", LastGoodRelease: "00000002-a"}
-	if got := envStatus(broken); !strings.Contains(got, "FAILED") {
-		t.Errorf("status = %q", got)
-	}
-}

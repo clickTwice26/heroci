@@ -42,6 +42,8 @@ internal/systemd    sd_notify: ready, watchdog, stopping
 internal/rpc        JSON-lines protocol between the CLI and hero serve
 internal/server     hero serve: server.yml, webhooks, reconciliation, badges, CLI API, shutdown
 internal/handbook   the embedded docs: search, safe HTML, llms.txt, the local docs web UI
+internal/dashboard  read-only web pages of runs, logs and deploys, served by hero docs --dashboard
+internal/view       words for times and states, shared by the CLI and the dashboard
 internal/schema     JSON Schemas of hero.yml and server.yml, checked against the Go structs
 internal/mcpserver  hero mcp: MCP tools for AI agents, in tiers, on top of rpc and handbook
 internal/secrets    the secrets key, sealing (AES-256-GCM) and masking of secret values in logs
@@ -73,6 +75,7 @@ cli ──▶ server ──▶ worker ──▶ runner ──▶ pipeline ──
  │        ├──▶ notify ──▶ store
  │        ├──▶ inbox, github, systemd, rpc, secrets, doctor
  ├──▶ mcpserver ──▶ handbook, schema, rpc, pipeline, doctor, migrate
+ ├──▶ dashboard ──▶ server, rpc, view
  ├──▶ migrate ──▶ config, expr, pipeline
  ├──▶ backup, upgrade ──▶ store
  ├──▶ support ──▶ server, store, secrets

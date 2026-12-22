@@ -87,3 +87,9 @@ func (b *syncBuffer) String() string {
 	defer b.mu.Unlock()
 	return b.buf.String()
 }
+
+func TestDocsDashboardNeedsAServer(t *testing.T) {
+	if code, _, errOut := remoteCLI(t, nil, "docs", "--dashboard", "--no-open"); code != ExitUsage || !strings.Contains(errOut, "HERO_SERVER") {
+		t.Errorf("exit %d, %s", code, errOut)
+	}
+}
