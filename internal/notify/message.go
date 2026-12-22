@@ -3,6 +3,7 @@ package notify
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/clickTwice26/heroci/internal/store"
 )
@@ -10,8 +11,19 @@ import (
 // maxDetail keeps messages readable, and under every service's limit.
 const maxDetail = 500
 
+// kindTest is the event of TestEvent; it is never stored.
+const kindTest = "test"
+
+// TestEvent is a message for trying a channel out.
+func TestEvent(now time.Time) store.Event {
+	return store.Event{Kind: kindTest, At: now.UnixMilli()}
+}
+
 // title says what happened, in one line.
 func title(e store.Event) string {
+	if e.Kind == kindTest {
+		return "heroci: test message"
+	}
 	run := fmt.Sprintf("run %d", e.Run.ID)
 	var what string
 	switch e.Kind {
@@ -37,6 +49,9 @@ func title(e store.Event) string {
 
 // body says which commit, why, and what to do next.
 func body(e store.Event) string {
+	if e.Kind == kindTest {
+		return "This channel works."
+	}
 	sha := e.Run.SHA[:min(7, len(e.Run.SHA))]
 	lines := []string{oneLine(fmt.Sprintf("%s at %s, run %d", e.Run.Ref, sha, e.Run.ID))}
 	if e.Detail != "" {
