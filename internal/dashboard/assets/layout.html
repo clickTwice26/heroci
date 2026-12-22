@@ -1,0 +1,32 @@
+{{define "head"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · heroci</title>
+<link rel="stylesheet" href="/assets/style.css">
+<link rel="stylesheet" href="/dashboard/assets/dashboard.css">
+</head>
+<body class="dashboard">
+<header>
+  <a class="brand" href="/dashboard">heroci</a>
+  <span class="muted">{{.Server}}</span>
+  <span id="offline" class="badge failed" role="status" hidden>not updating</span>
+  <a class="docs" href="/docs/server">Docs</a>
+</header>
+<main>
+{{end}}
+
+{{define "foot"}}</main>
+<script src="/dashboard/assets/dashboard.js"></script>
+</body>
+</html>
+{{end}}
+
+{{define "badge"}}<span class="badge {{.}}">{{.}}</span>{{end}}
+
+{{define "error"}}{{template "head" .}}
+<h1>Could not read from the server</h1>
+<p>{{.Data}}</p>
+<p><a href="">Try again</a> or go to the <a href="/dashboard">dashboard</a>.</p>
+{{template "foot" .}}{{end}}

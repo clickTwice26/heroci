@@ -1,0 +1,28 @@
+/* On top of the docs site's style.css, which has the colors. */
+:root { --good: #1a7f37; --bad: #cf222e; --busy: #9a6700; }
+@media (prefers-color-scheme: dark) { :root { --good: #3fb950; --bad: #f85149; --busy: #d29922; } }
+.dashboard header { display: flex; gap: .75rem; align-items: center; padding: .75rem 1.5rem;
+  background: var(--side); border-bottom: 1px solid var(--line); }
+.dashboard .brand { font-weight: 700; color: var(--fg); }
+.dashboard .docs { margin-left: auto; }
+.dashboard main { max-width: 80rem; margin: 0 auto; padding: 1.5rem; }
+.dashboard h1, .dashboard h2 { border: 0; padding: 0; }
+.dashboard h2 { font-size: 1.15rem; margin: 1.75rem 0 .5rem; }
+.dashboard table { font-size: .9rem; }
+.dashboard th, .dashboard td { border-width: 0 0 1px; }
+.muted { color: var(--muted); }
+.all { font-size: .85rem; font-weight: 400; margin-left: .5rem; }
+.badge { display: inline-block; padding: 0 .55rem; border: 1px solid currentcolor; border-radius: 1rem;
+  font-size: .8rem; font-weight: 500; color: var(--muted); }
+.badge.success { color: var(--good); }
+.badge.failed, .badge.rolled_back, .badge.interrupted { color: var(--bad); }
+.badge.running, .badge.queued { color: var(--busy); }
+.badge[hidden] { display: none; }
+.waiting { border: 1px solid var(--busy); border-radius: 6px; padding: 0 1rem; }
+.waiting h2 { margin-top: .75rem; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1.25rem; }
+dt { color: var(--muted); }
+dd { margin: 0; overflow-wrap: anywhere; }
+.reason { white-space: pre-wrap; }
+#log { max-height: 70vh; overflow: auto; font: .82rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre-wrap; overflow-wrap: anywhere; }

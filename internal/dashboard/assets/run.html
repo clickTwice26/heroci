@@ -1,0 +1,31 @@
+{{define "run"}}{{template "head" .}}
+{{- with .Data}}
+<div id="live"{{if not (final .Run.State)}} data-refresh="3"{{end}}>
+<h1>Run {{.Run.ID}} {{template "badge" .Run.State}}</h1>
+<dl>
+  <dt>Repository</dt><dd><a href="/dashboard?repo={{.Run.Repo}}">{{.Run.Repo}}</a></dd>
+  <dt>Commit</dt><dd>{{.Run.Ref}} at <code>{{sha .Run.SHA}}</code> ({{.Run.Event}})</dd>
+  {{- with .Run.Parent}}<dt>After</dt><dd><a href="/dashboard/runs/{{.}}">run {{.}}</a></dd>{{end}}
+  {{- if .Run.StartedAt}}<dt>Started</dt><dd>{{clock .Run.StartedAt}}, attempt {{.Run.Attempt}}</dd>
+  <dt>Took</dt><dd>{{took .Run $.Now}}</dd>{{end}}
+  {{- with .Run.Error}}<dt>Error</dt><dd class="reason">{{.}}</dd>{{end}}
+  {{- range .Approvals}}<dt>Approval</dt><dd>{{.Env}}: {{.State}}{{with .DecidedBy}} by {{.}}{{end}}{{with .Reason}} ({{.}}){{end}}
+    {{- if eq .State "pending"}} <code>hero approve {{.RunID}} --env {{.Env}}</code>{{end}}</dd>{{end}}
+</dl>
+<details>
+<summary>History</summary>
+<table>
+<thead><tr><th>When</th><th>State</th><th>By</th><th>Why</th></tr></thead>
+<tbody>
+{{- range .Transitions}}
+<tr><td>{{clock .At}}</td><td>{{template "badge" .To}}</td><td>{{.Actor}}</td><td>{{.Reason}}</td></tr>
+{{- end}}
+</tbody>
+</table>
+</details>
+</div>
+<h2>Log</h2>
+<pre id="log" data-url="/dashboard/runs/{{.Run.ID}}/log" tabindex="0" aria-label="Log of run {{.Run.ID}}"></pre>
+<noscript><a href="/dashboard/runs/{{.Run.ID}}/log">Open the log</a></noscript>
+{{- end}}
+{{template "foot" .}}{{end}}
