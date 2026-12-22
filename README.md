@@ -19,6 +19,8 @@ and deploys it safely with automatic rollback. You control it from your laptop w
 > M11 (parity II) is done: `on.after` runs a pipeline after another repository's runs,
 > steps can `uses:` GitHub Actions' composite, Node and Docker actions, and jobs can log in
 > to AWS, Google Cloud or Azure without stored keys (heroci is an OIDC issuer).
+> M13 (visibility) is done: notifications in Slack, Discord, email or a webhook, and a
+> read-only dashboard on your own computer.
 > The focus now is deploys to your own servers (any VPS). M12 (cloud providers) is on hold
 > after Google Cloud Run and Amazon ECS.
 > heroci supports Linux and macOS. Nothing here is ready for production yet. See [PLAN.md](PLAN.md) for the full design and roadmap.
@@ -89,7 +91,9 @@ Secrets are stored encrypted on the server and shown as `***` in every log
 With a GitHub App, every run shows up as a `heroci` check on its commit and pull request,
 failing lines are marked in the diff, and a badge is one line of markdown away. See
 [docs/github.md](docs/github.md). To hear about failures and deploys in Slack,
-Discord or by email, see [docs/notifications.md](docs/notifications.md).
+Discord or by email, see [docs/notifications.md](docs/notifications.md). `hero docs --dashboard`
+shows runs, live logs and deploys in your browser, read-only and over SSH
+([docs/dashboard.md](docs/dashboard.md)).
 
 ## Deploy
 

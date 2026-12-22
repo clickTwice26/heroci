@@ -1,6 +1,6 @@
 # HANDOFF.md: where heroci stands, for the next session
 
-Updated 2026-12-20, after M12 part 1 (Cloud Run and ECS deploys). Written so that a session with **no memory of
+Updated 2026-12-22, after M13 (notifications and the dashboard). Written so that a session with **no memory of
 earlier work** (a new Claude account, a new machine) can continue exactly from here.
 
 Read in this order: this file → `CLAUDE.md` (rules, short) → `PLAN.md` (design and roadmap;
@@ -20,9 +20,9 @@ Repo: https://github.com/clickTwice26/heroci, owner's checkout `/home/dark/Deskt
 
 ## Exact state right now
 
-- `main` holds M12 part 1 and this handoff. The working tree is
+- `main` holds M13 and this handoff. The working tree is
   clean. There are no open PRs, no tags and no releases.
-- **M0–M11 and M12 part 1 are merged.** heroci supports **Linux and macOS only** (the owner decided on
+- **M0–M11, M12 part 1 and M13 are merged.** heroci supports **Linux and macOS only** (the owner decided on
   2026-12-20); don't add Windows support. M10: part 1 is PR #16 (`hero migrate github-actions`), part 2 the
   PR after this file's last change (shadow mode, `hero compare`).
 - **M10 ends with v1.0.0, which cannot be tagged yet**: releases wait for the signing key
@@ -100,9 +100,9 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
     The usage error is `errcode.Usage` (E0001).
   - Highest codes in use: E1301 (inputs), E1401/E1402 (migrate), E2101/E2102 (containers, no runner),
     E4007/E4008 (approvals), E5002, E6001/E6002 (secrets), E6101 (backup), E6201 (upgrade),
-    E6301 (hero app, hero proxy).
+    E6301 (hero app, hero proxy), E6401 (notify).
 - **Store migrations**: `internal/store/migrations/NNNN_name.sql`. The last is
-  `0010_agents.sql`, so the next is 0011. They are forward-only, one transaction each.
+  `0013_notifications.sql`, so the next is 0014. They are forward-only, one transaction each.
 - **CLI**: commands are registered in `(a *App) commands()` in `internal/cli/cli.go`, one
   file per command. Helpers: `app.newFlags`, `parseFlags`, `addRemoteFlags`
   (`--server`, `--json`), `remote.connect`.
@@ -129,7 +129,20 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
   - `unused` and `unparam` fire on code no caller uses yet, so land helpers together with
     their first user.
 
-## OIDC issuer (M11 part 3), the part most recently built
+## Visibility (M13), the part most recently built
+
+- **Events**: `store/events.go` records them inside `moveRun`, `FinishDeploy`, `SkipDeploy` and
+  `RequestApproval`; `store/notifications.go` is the outbox. A new kind goes in
+  `store.EventKinds`, `notify/message.go`, the server schema and `docs/notifications.md`.
+- **`internal/notify`**: `Channel` (Slack, Discord, Webhook, Email) and `Sender` (one loop per
+  channel, wired in `server.go` next to the reporter). Channel errors must never contain the
+  webhook URL (`withoutURL`). Config and validation: `server/notify.go`.
+- **`internal/dashboard`**: templates and script in `assets/`; `sharedClient` keeps one
+  connection for pages, each log stream has its own. It must only call methods that read.
+- Not tried against real Slack, Discord or a real mail server.
+- Metrics (Prometheus/OpenTelemetry) are future scope, by the owner's decision.
+
+## OIDC issuer (M11 part 3)
 
 - `internal/oidc`: `LoadOrCreateKey`, `Key.Sign`/`JWK`, `Issuer` (`Grant`, `Token`,
   `Handler` for discovery, JWKS and the token endpoint), `Job.Claims` (GitHub's names).
@@ -262,7 +275,7 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
      without `file:` sends backends to a root helper (`hero proxy apply`), which validates
      them and writes the file. CI rolls out through real nginx; HAProxy and Traefik have
      only unit tests.
-   - Then M13 visibility.
+   - Done: M13 visibility. Nothing after it is planned; ask the owner what is next.
 3. OIDC follow-ups, if wanted: a key rotation command (publish old and new keys for a
    while), ID tokens for `deploy:`.
 4. Actions follow-ups, if wanted: `$GITHUB_ENV`/`$GITHUB_PATH` for `run:` steps too (the
@@ -275,7 +288,7 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
   `branches-ignore`/`tags-ignore`; no `steps.<id>.outputs` (only job outputs).
 - `hero init` hasn't been built. It should also write an `AGENTS.md` into user repos.
 - Per-server `mcp.toml` and the `list_servers` MCP tool are not built. Also from M6:
-  run-log MCP resources, `hero mcp install`, the `--dashboard` tab, and the static docs
+  run-log MCP resources, `hero mcp install`, and the static docs
   build for heroci.dev.
 - From M5: GitHub's redeliver API isn't used yet. Fork PRs are refused until the sandbox
   exists.
@@ -291,6 +304,6 @@ These were agreed in earlier sessions. A new account doesn't remember them, so t
 
 ## Starting prompt for a new session
 
-> Read HANDOFF.md, CLAUDE.md and PLAN.md in /home/dark/Desktop/heroci. M0–M11 and
-> M12 part 1 are done. The rest of M12 is on hold: focus on plain VPS deploys, and ask the owner what is next. Support Linux and macOS only. Commit small, run `make check` before each push, merge each PR into main right
+> Read HANDOFF.md, CLAUDE.md and PLAN.md in /home/dark/Desktop/heroci. M0–M11,
+> M12 part 1 and M13 are done. The rest of M12 is on hold: focus on plain VPS deploys, and ask the owner what is next. Support Linux and macOS only. Commit small, run `make check` before each push, merge each PR into main right
 > away without waiting for CI, and update HANDOFF.md when you finish.
