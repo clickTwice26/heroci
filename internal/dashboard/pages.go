@@ -29,7 +29,10 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{
 
 // envState picks the color of an environment's status.
 func envState(e store.Environment) string {
-	if view.EnvStatus(e) == "ok" {
+	switch {
+	case e.Frozen:
+		return "frozen" // on purpose, so not a failure
+	case view.EnvStatus(e) == "ok":
 		return "success"
 	}
 	return "failed"

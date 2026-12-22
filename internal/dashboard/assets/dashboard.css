@@ -5,9 +5,11 @@
   background: var(--side); border-bottom: 1px solid var(--line); }
 .dashboard .brand { font-weight: 700; color: var(--fg); }
 .dashboard .docs { margin-left: auto; }
+.dashboard header .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dashboard main { max-width: 80rem; margin: 0 auto; padding: 1.5rem; }
 .dashboard h1, .dashboard h2 { border: 0; padding: 0; }
 .dashboard h2 { font-size: 1.15rem; margin: 1.75rem 0 .5rem; }
+#live > h2:first-child { margin-top: 0; }
 .dashboard table { font-size: .9rem; }
 .dashboard th, .dashboard td { border-width: 0 0 1px; }
 .muted { color: var(--muted); }
@@ -16,7 +18,7 @@
   font-size: .8rem; font-weight: 500; color: var(--muted); }
 .badge.success { color: var(--good); }
 .badge.failed, .badge.rolled_back, .badge.interrupted { color: var(--bad); }
-.badge.running, .badge.queued { color: var(--busy); }
+.badge.running, .badge.queued, .badge.frozen { color: var(--busy); }
 .badge[hidden] { display: none; }
 .waiting { border: 1px solid var(--busy); border-radius: 6px; padding: 0 1rem; }
 .waiting h2 { margin-top: .75rem; }

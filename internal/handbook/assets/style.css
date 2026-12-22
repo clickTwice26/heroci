@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light dark; /* scrollbars and inputs too */
   --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --line: #d1d9e0; --side: #f6f8fa;
   --accent: #0969da; --code: #f6f8fa; --mark: #fff8c5;
 }
