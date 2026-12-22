@@ -211,7 +211,7 @@ never blocks or fails a deploy.
   binary and DB backup are restored automatically.
 - **Automatic backups:** online SQLite snapshot daily + before every upgrade/migration.
   `hero backup` / `hero restore` for disaster recovery.
-- **Self-monitoring:** `/healthz` (local), Prometheus metrics, `hero doctor`.
+- **Self-monitoring:** `/healthz` (local), `hero doctor`; Prometheus metrics later (§17, future).
 
 ### 5.8 Proving it
 Reliability is tested, not hoped for (details §16): fault-injection tests that `kill -9` the
@@ -694,7 +694,8 @@ heroci builds, tests and releases itself with heroci once M5 is done.
 |  | *As built (part 3)* | OIDC issuer (`internal/oidc`, standard library only): server.yml `oidc: { issuer: https://host }` (https, no path) makes an RSA-2048 key at `<data_dir>/oidc/signing-key.pem` (temp file, fsync, rename; never in backups: a lost key just means a new one, as clouds fetch the JWKS) and serves `/.well-known/openid-configuration`, `/.well-known/jwks` and `/oidc/token` on the public listener. Tokens are RS256 JWTs valid 10 minutes, with **GitHub's claim names and `sub` format**, so trust policies carry over. A job opts in with `id_token: true`; the runner's `IDToken` hook (worker) grants it an in-memory request token for its life and revokes it when it ends (24 h backstop; a restart forgets all grants). Jobs get GitHub's `ACTIONS_ID_TOKEN_REQUEST_URL/TOKEN` (and `HERO_OIDC_*`), so actions that log in to clouds work as they are; agents get them in the task (`agentapi.Task.Env`) and reach the issuer URL. Shadow runs get none (shadow mode never deploys). The converter maps `permissions: id-token: write`. Not done: key rotation command, tokens for deploys (`deploy:` runs on the server), custom claims. |
 | M12 | Cloud providers (**on hold** since 2026-12-20) | AWS, GCP, Azure, Fly, Cloudflare, Render, Railway, DigitalOcean. The owner wants plain VPS deploys (`release`, `ssh`, `docker`, `compose`, `script`) to be the focus for now. Only part 1 is built. |
 |  | *As built (part 1)* | `cloud_run` and `ecs`, through the `gcloud` and `aws` commands, on services that already exist: heroci changes the image and what is live, never the service's other settings. `image:` must contain `${HERO_SHA}`, since a moving tag would make a rollback run the broken image. Cloud Run: a revision per release made with `--no-traffic`, then traffic moves to it and back. ECS: the live task definition re-registered with the new image, its ARN kept per release; after `wait services-stable` the live task definition is compared, as ECS's circuit breaker may have gone back by itself. Tested with fake commands only. Parts not started: (2) keyless logins for `deploy:` with ID tokens from the OIDC issuer, (3) Lambda and Azure, (4) Fly.io and Cloudflare, (5) Render, Railway and DigitalOcean. Elastic Beanstalk only if asked for. |
-| M13 | Visibility | Notifications (Slack, Discord, email, webhook), dashboard, Prometheus/OpenTelemetry. |
+| M13 | Visibility | Notifications (Slack, Discord, email, webhook) and the read-only dashboard (§12.1). |
+| Future | Metrics | Prometheus/OpenTelemetry output. Moved out of M13 by the owner on 2026-12-20: not needed for now. |
 
 ---
 
