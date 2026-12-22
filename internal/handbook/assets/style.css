@@ -18,6 +18,7 @@ nav { background: var(--side); border-right: 1px solid var(--line); padding: 1.2
   position: sticky; top: 0; height: 100vh; overflow-y: auto; }
 nav .brand { font-weight: 700; font-size: 1.1rem; color: var(--fg); }
 nav .version { color: var(--muted); font-size: .8rem; margin-left: .4rem; }
+nav .dashboard-link { display: block; margin-top: .75rem; }
 nav ul { list-style: none; padding: 0; margin: 1rem 0; }
 nav li a { display: block; padding: .3rem .5rem; border-radius: 6px; color: var(--fg); }
 nav li a.current { background: var(--line); font-weight: 600; }
