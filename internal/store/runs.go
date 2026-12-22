@@ -198,7 +198,10 @@ func moveRun(ctx context.Context, tx *sql.Tx, id int64, m Move) error {
 	if changed, err := res.RowsAffected(); err != nil || changed == 0 {
 		return fmt.Errorf("run %d is no longer %s: %w", id, m.From, ErrConflict)
 	}
-	return recordTransition(ctx, tx, id, m, t)
+	if err := recordTransition(ctx, tx, id, m, t); err != nil {
+		return err
+	}
+	return addRunEvent(ctx, tx, id, m)
 }
 
 func recordTransition(ctx context.Context, tx *sql.Tx, runID int64, m Move, at int64) error {

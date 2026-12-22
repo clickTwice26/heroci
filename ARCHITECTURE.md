@@ -32,6 +32,7 @@ internal/state      the run life cycle as an explicit state machine (pure, no I/
 internal/store      SQLite: runs, audit trail, deliveries, outbox, deploys, environments; migrations
 internal/github     webhooks (signature, push, pull_request), App sign-in, check runs, annotations
 internal/report     delivers the outbox to GitHub as check runs, with retries
+internal/notify     tells Slack, Discord, email and webhooks about failures, deploys and approvals
 internal/inbox      durable on-disk inbox of webhook deliveries
 internal/worker     claims queued runs and executes them, then deploys; crash recovery at startup
 internal/deploy     deploy engine: providers, strategies, health checks, rollback, deploy crash recovery
@@ -69,6 +70,7 @@ cli ──▶ server ──▶ worker ──▶ runner ──▶ pipeline ──
  │        │          ├──▶ store ──▶ state
  │        │          └──▶ workspace
  │        ├──▶ report ──▶ github, store
+ │        ├──▶ notify ──▶ store
  │        ├──▶ inbox, github, systemd, rpc, secrets, doctor
  ├──▶ mcpserver ──▶ handbook, schema, rpc, pipeline, doctor, migrate
  ├──▶ migrate ──▶ config, expr, pipeline

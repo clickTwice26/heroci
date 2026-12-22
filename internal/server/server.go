@@ -15,6 +15,7 @@ import (
 
 	"github.com/clickTwice26/heroci/internal/deploy"
 	"github.com/clickTwice26/heroci/internal/inbox"
+	"github.com/clickTwice26/heroci/internal/notify"
 	"github.com/clickTwice26/heroci/internal/oidc"
 	"github.com/clickTwice26/heroci/internal/report"
 	"github.com/clickTwice26/heroci/internal/store"
@@ -33,6 +34,7 @@ type Server struct {
 	pool      *worker.Pool
 	api       *api
 	reporter  *report.Reporter
+	sender    *notify.Sender
 	reconcile *reconciler
 	schedule  *scheduler
 	follow    *follower
@@ -124,6 +126,7 @@ func (s *Server) prepare(ctx context.Context, dirs map[string]string) error {
 		DB: s.db, API: s.cfg.API(), Enabled: s.cfg.Reports,
 		LogDir: dirs["logs"], WorkDir: dirs["work"], Logger: s.logger,
 	}
+	s.sender = &notify.Sender{DB: s.db, Targets: s.cfg.notifyTargets(), Muted: s.cfg.Shadow, Logger: s.logger}
 	s.api = &api{
 		vault:       vault,
 		logger:      s.logger,
@@ -182,11 +185,12 @@ func (s *Server) Serve(ctx context.Context) error {
 	stopControl, stopControlNow := context.WithCancel(background)
 	defer stopControlNow()
 	controlDone := goDone(func() { s.serveControl(stopControl) })
-	// Reports outlive the runs, to send their final states. What is not
+	// Reports and notifications outlive the runs, to send their final states. What is not
 	// sent by shutdown stays in the outbox for the next start.
 	stopReports, stopReportsNow := context.WithCancel(background)
 	defer stopReportsNow()
 	reportsDone := goDone(func() { s.reporter.Loop(stopReports) })
+	senderDone := goDone(func() { s.sender.Loop(stopReports) })
 
 	httpServer := s.httpServer()
 	httpErr := make(chan error, 1)
@@ -227,11 +231,15 @@ func (s *Server) Serve(ctx context.Context) error {
 	}
 	stopAgentsNow()
 	<-agentsDone
-	flushCtx, cancelFlush := context.WithTimeout(background, 10*time.Second)
-	s.reporter.DeliverDue(flushCtx) // the final states, if GitHub answers quickly
-	cancelFlush()
+	// Stop the loops first: two deliveries at once would send things twice.
 	stopReportsNow()
 	<-reportsDone
+	<-senderDone
+	flushCtx, cancelFlush := context.WithTimeout(background, 10*time.Second)
+	defer cancelFlush()
+	senderFlushed := goDone(func() { s.sender.DeliverDue(flushCtx) })
+	s.reporter.DeliverDue(flushCtx) // the final states, if GitHub answers quickly
+	<-senderFlushed
 	s.logger.Info("stopped")
 	if errors.Is(serveErr, http.ErrServerClosed) {
 		return nil

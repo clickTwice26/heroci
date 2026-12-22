@@ -109,6 +109,9 @@ func (a *api) handle(ctx context.Context, method string, params json.RawMessage,
 	if result, ok, err := a.handleApprovals(ctx, method, params); ok {
 		return result, err
 	}
+	if result, ok, err := a.handleNotify(ctx, method, params); ok {
+		return result, err
+	}
 	if result, ok, err := a.handleAgents(ctx, method, params); ok {
 		return result, err
 	}

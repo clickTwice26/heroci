@@ -34,6 +34,28 @@
         "issuer": { "type": "string", "pattern": "^https://[^/?#]+/?$", "description": "This server's public https URL, without a path, e.g. https://ci.example.com. Clouds fetch /.well-known/openid-configuration from it." }
       }
     },
+    "notify": {
+      "type": "object",
+      "description": "Channels to tell about failures, deploys and waiting approvals, by a name of your choice. See hero notify.",
+      "propertyNames": { "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type"],
+        "properties": {
+          "type": { "enum": ["slack", "discord", "webhook", "email"] },
+          "events": { "type": "array", "items": { "enum": ["run_failed", "run_recovered", "deploy_succeeded", "deploy_failed", "deploy_rolled_back", "deploy_skipped", "approval_waiting"] }, "description": "What to hear about. Default everything." },
+          "repos": { "type": "array", "items": { "type": "string" }, "description": "Only these repositories. Default all." },
+          "url_file": { "type": "string", "description": "slack, discord, webhook: a file with the webhook URL; must be chmod 600." },
+          "secret_file": { "type": "string", "description": "webhook: signs the body in X-Hero-Signature-256; at least 16 characters, chmod 600." },
+          "smtp": { "type": "string", "description": "email: host:port. 465 uses TLS from the start, other ports STARTTLS." },
+          "username": { "type": "string" },
+          "password_file": { "type": "string", "description": "email: the SMTP password; must be chmod 600." },
+          "from": { "type": "string" },
+          "to": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
     "secrets_key_file": { "type": "string", "description": "Key that seals secrets (hero keygen). Default: the systemd credential secrets.key if set, else /etc/hero/secrets.key." },
     "github": {
       "type": "object",

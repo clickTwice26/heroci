@@ -43,7 +43,26 @@ func (a *api) doctor(ctx context.Context) []doctor.Check {
 	} else {
 		checks = append(checks, doctor.Okf("database", "intact, schema %d", schema))
 	}
-	return append(checks, commonChecks(ctx, a.cfg)...)
+	checks = append(checks, commonChecks(ctx, a.cfg)...)
+	return append(checks, a.notifyChecks(ctx)...)
+}
+
+// notifyChecks warns about channels whose last message did not arrive.
+func (a *api) notifyChecks(ctx context.Context) []doctor.Check {
+	channels, err := a.notifyChannels(ctx)
+	if err != nil {
+		return []doctor.Check{doctor.Failf("notify", "", "%v", err)}
+	}
+	var checks []doctor.Check
+	for _, c := range channels {
+		name := "notify " + c.Name
+		if c.LastError != "" {
+			checks = append(checks, doctor.Warnf(name, "check the channel in server.yml, then: hero notify test "+c.Name, "%d waiting; last error: %s", c.Pending, c.LastError))
+		} else {
+			checks = append(checks, doctor.Okf(name, "%s", c.Type))
+		}
+	}
+	return checks
 }
 
 func commonChecks(ctx context.Context, cfg *Config) []doctor.Check {

@@ -46,6 +46,9 @@ type Config struct {
 	Labels []string `yaml:"labels"`
 	Agents *Agents  `yaml:"agents"` // optional: other machines that run jobs
 	OIDC   *OIDC    `yaml:"oidc"`   // optional: sign ID tokens for jobs to log in to clouds
+	// Notify are the channels that hear about failures, deploys and
+	// waiting approvals, by a name of your choice.
+	Notify map[string]*Notify `yaml:"notify"`
 }
 
 // OIDC makes the server an OpenID Connect issuer.
@@ -111,7 +114,7 @@ func ParseLoose(data []byte) (*Config, error) {
 }
 
 // KeyFiles lists the secret files the config names: the secrets key, the
-// webhook secrets, the GitHub credentials and, with agents:, the agents
+// webhook secrets, the GitHub and notify credentials and, with agents:, the agents
 // CA (without it, a restored server would have to join every agent again).
 func (c *Config) KeyFiles() []string {
 	files := []string{c.SecretsKeyFile}
@@ -122,6 +125,11 @@ func (c *Config) KeyFiles() []string {
 	}
 	if c.GitHub != nil {
 		files = append(files, c.GitHub.PrivateKeyFile, c.GitHub.TokenFile)
+	}
+	for _, n := range c.Notify {
+		if n != nil {
+			files = append(files, n.URLFile, n.SecretFile, n.PasswordFile)
+		}
 	}
 	if c.Agents != nil {
 		files = append(files, filepath.Join(c.DataDir, "agents", "ca-key.pem"), filepath.Join(c.DataDir, "agents", "ca.pem"))
@@ -195,6 +203,7 @@ func (c *Config) validate() []string {
 	if c.GitHub != nil {
 		problems = append(problems, c.GitHub.validate()...)
 	}
+	problems = append(problems, c.validateNotify()...)
 	for _, l := range c.Labels {
 		if !labelPattern.MatchString(l) {
 			problems = append(problems, fmt.Sprintf("labels: %q may only use letters, digits, '-' and '_'", l))
