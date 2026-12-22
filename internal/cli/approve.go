@@ -7,6 +7,7 @@ import (
 
 	"github.com/clickTwice26/heroci/internal/server"
 	"github.com/clickTwice26/heroci/internal/store"
+	"github.com/clickTwice26/heroci/internal/view"
 )
 
 // runApprove is `hero approve <run>`: let a waiting deploy go ahead.
@@ -73,7 +74,7 @@ func runApprovals(ctx context.Context, app *App, args []string) error {
 	}
 	for _, a := range list {
 		waiting := time.Since(time.UnixMilli(a.RequestedAt)).Round(time.Minute)
-		fmt.Fprintf(app.Stdout, "run %-6d %-20s %-12s %s  waiting %s\n", a.RunID, a.Repo, a.Env, shortSHA(a.SHA), waiting)
+		fmt.Fprintf(app.Stdout, "run %-6d %-20s %-12s %s  waiting %s\n", a.RunID, a.Repo, a.Env, view.ShortSHA(a.SHA), waiting)
 	}
 	fmt.Fprintln(app.Stdout, "\nDecide with: hero approve <run> [--env E]  or  hero reject <run> --reason ...")
 	return nil

@@ -9,6 +9,7 @@ import (
 	"github.com/clickTwice26/heroci/internal/errcode"
 	"github.com/clickTwice26/heroci/internal/server"
 	"github.com/clickTwice26/heroci/internal/store"
+	"github.com/clickTwice26/heroci/internal/view"
 	"github.com/clickTwice26/heroci/internal/workspace"
 )
 
@@ -42,7 +43,7 @@ func runDeploys(ctx context.Context, app *App, args []string) error {
 	w := tabwriter.NewWriter(app.Stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "DEPLOY\tENV\tSTATE\tREPO\tCOMMIT\tRUN\tWHEN\tNOTE")
 	for _, d := range deploys {
-		fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%d\t%s\t%s\n", d.ID, d.Env, d.State, d.Repo, shortSHA(d.SHA), d.RunID, ago(d.CreatedAt, now), d.Error)
+		fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%d\t%s\t%s\n", d.ID, d.Env, d.State, d.Repo, view.ShortSHA(d.SHA), d.RunID, view.Ago(d.CreatedAt, now), d.Error)
 	}
 	return w.Flush()
 }
@@ -72,21 +73,9 @@ func runEnvs(ctx context.Context, app *App, args []string) error {
 	w := tabwriter.NewWriter(app.Stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "REPO\tENV\tLIVE\tLAST GOOD\tSTATUS")
 	for _, e := range envs {
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", e.Repo, e.Env, orDash(e.CurrentRelease), orDash(e.LastGoodRelease), envStatus(e))
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", e.Repo, e.Env, orDash(e.CurrentRelease), orDash(e.LastGoodRelease), view.EnvStatus(e))
 	}
 	return w.Flush()
-}
-
-func envStatus(e store.Environment) string {
-	switch {
-	case e.Frozen:
-		return "frozen: " + e.FrozenReason
-	case e.CurrentRelease != "" && e.CurrentRelease != e.LastGoodRelease:
-		return "LIVE RELEASE FAILED ITS HEALTH CHECK"
-	case e.FailuresInRow > 0:
-		return fmt.Sprintf("%d failed deploy(s) in a row", e.FailuresInRow)
-	}
-	return "ok"
 }
 
 func orDash(s string) string {

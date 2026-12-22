@@ -10,6 +10,7 @@ import (
 	"github.com/clickTwice26/heroci/internal/errcode"
 	"github.com/clickTwice26/heroci/internal/server"
 	"github.com/clickTwice26/heroci/internal/store"
+	"github.com/clickTwice26/heroci/internal/view"
 )
 
 // runAgents is `hero agents [list | add NAME --labels a,b | revoke NAME]`,
@@ -72,7 +73,7 @@ func runAgents(ctx context.Context, app *App, args []string) error {
 	for _, a := range list {
 		seen := "never"
 		if a.LastSeen > 0 {
-			seen = ago(a.LastSeen, time.Now())
+			seen = view.Ago(a.LastSeen, time.Now())
 		}
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", a.Name, a.State, strings.Join(a.Labels, ","), seen)
 	}

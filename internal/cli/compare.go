@@ -9,6 +9,7 @@ import (
 
 	"github.com/clickTwice26/heroci/internal/errcode"
 	"github.com/clickTwice26/heroci/internal/server"
+	"github.com/clickTwice26/heroci/internal/view"
 	"github.com/clickTwice26/heroci/internal/workspace"
 )
 
@@ -70,14 +71,14 @@ func printComparison(app *App, rows []server.Comparison) error {
 		case "no":
 			differ++
 		}
-		fmt.Fprintf(w, "%s\t%s\t#%d %s\t%s\t%s\t%s\t%s\n", shortSHA(c.SHA), c.Ref, c.Hero.ID, c.Hero.State, took(c.Hero, now), gh, ghTook, same)
+		fmt.Fprintf(w, "%s\t%s\t#%d %s\t%s\t%s\t%s\t%s\n", view.ShortSHA(c.SHA), c.Ref, c.Hero.ID, c.Hero.State, view.Took(c.Hero, now), gh, ghTook, same)
 	}
 	if err := w.Flush(); err != nil {
 		return err
 	}
 	for _, c := range rows {
 		if c.GitHub.Error != "" {
-			fmt.Fprintf(app.Stderr, "%s: could not read GitHub Actions' result: %s\n", shortSHA(c.SHA), c.GitHub.Error)
+			fmt.Fprintf(app.Stderr, "%s: could not read GitHub Actions' result: %s\n", view.ShortSHA(c.SHA), c.GitHub.Error)
 		}
 	}
 	fmt.Fprintf(app.Stdout, "\n%d commit(s) agree, %d differ.", agree, differ)

@@ -6,6 +6,7 @@ import (
 
 	"github.com/clickTwice26/heroci/internal/server"
 	"github.com/clickTwice26/heroci/internal/store"
+	"github.com/clickTwice26/heroci/internal/view"
 )
 
 func runRerun(ctx context.Context, app *App, args []string) error {
@@ -34,7 +35,7 @@ func runRerun(ctx context.Context, app *App, args []string) error {
 	case remote.json && !*follow:
 		return writeJSON(app, run)
 	case !remote.json:
-		fmt.Fprintf(app.Stdout, "queued run %d (rerun of %d: %s %s@%s)\n", run.ID, id, run.Repo, run.Ref, shortSHA(run.SHA))
+		fmt.Fprintf(app.Stdout, "queued run %d (rerun of %d: %s %s@%s)\n", run.ID, id, run.Repo, run.Ref, view.ShortSHA(run.SHA))
 	}
 	if !*follow {
 		return nil
