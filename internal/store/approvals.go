@@ -48,11 +48,19 @@ func scanApproval(row interface{ Scan(...any) error }) (Approval, error) {
 func (db *DB) RequestApproval(ctx context.Context, runID int64, repo, env, sha string) (Approval, error) {
 	var a Approval
 	err := db.tx(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO approvals (run_id, repo, env, sha, state, requested_at)
+		res, err := tx.ExecContext(ctx, `INSERT INTO approvals (run_id, repo, env, sha, state, requested_at)
 			VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (run_id, env) DO NOTHING`,
 			runID, repo, env, sha, ApprovalPending, now())
 		if err != nil {
 			return fmt.Errorf("request approval: %w", err)
+		}
+		// Only a new request is news, not a retried run finding its old one.
+		if n, err := res.RowsAffected(); err != nil {
+			return err
+		} else if n > 0 {
+			if err := addEvent(ctx, tx, EventApprovalWaiting, runID, env, ""); err != nil {
+				return err
+			}
 		}
 		a, err = scanApproval(tx.QueryRowContext(ctx, "SELECT "+approvalColumns+" FROM approvals WHERE run_id = ? AND env = ?", runID, env))
 		return err

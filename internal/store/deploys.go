@@ -83,8 +83,10 @@ func (db *DB) SkipDeploy(ctx context.Context, n NewDeploy, reason string) (int64
 	var id int64
 	err := db.tx(ctx, func(tx *sql.Tx) error {
 		var err error
-		id, err = insertDeploy(ctx, tx, n, DeploySkipped, reason)
-		return err
+		if id, err = insertDeploy(ctx, tx, n, DeploySkipped, reason); err != nil {
+			return err
+		}
+		return addEvent(ctx, tx, EventDeploySkipped, n.RunID, n.Env, reason)
 	})
 	return id, err
 }
@@ -157,7 +159,10 @@ func (db *DB) FinishDeploy(ctx context.Context, id int64, state, reason string) 
 		if n, err := res.RowsAffected(); err != nil || n == 0 {
 			return fmt.Errorf("deploy %d is not running: %w", id, ErrConflict)
 		}
-		return updateEnvironment(ctx, tx, d, state)
+		if err := updateEnvironment(ctx, tx, d, state); err != nil {
+			return err
+		}
+		return addEvent(ctx, tx, deployEvents[state], d.RunID, d.Env, reason)
 	})
 }
 
