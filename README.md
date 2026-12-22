@@ -88,7 +88,8 @@ Secrets are stored encrypted on the server and shown as `***` in every log
 
 With a GitHub App, every run shows up as a `heroci` check on its commit and pull request,
 failing lines are marked in the diff, and a badge is one line of markdown away. See
-[docs/github.md](docs/github.md).
+[docs/github.md](docs/github.md). To hear about failures and deploys in Slack,
+Discord or by email, see [docs/notifications.md](docs/notifications.md).
 
 ## Deploy
 

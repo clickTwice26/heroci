@@ -63,7 +63,8 @@ repos:
 ```
 
 To let jobs log in to clouds without stored keys, add `oidc: { issuer: https://ci.example.com }`;
-see [oidc.md](oidc.md).
+see [oidc.md](oidc.md). To hear about failures, deploys and waiting approvals, add
+`notify:`; see [notifications.md](notifications.md).
 
 Unknown keys are errors. Check the file without starting anything:
 
